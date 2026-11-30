@@ -68,6 +68,7 @@ export default function CreateNewPropertyForm({
   currentOwner = null,
   organizations = [],
   organizationId = "",
+  organizationName = "",
   userRole = "admin",
   initialData = null,
   isEditMode = false,
@@ -343,25 +344,25 @@ export default function CreateNewPropertyForm({
             </select>
           </FormInput>
 
-          {organizations.length > 0 && (
-            <FormInput label="Organization *" id="organizationId">
-              <select
-                id="organizationId"
-                name="organizationId"
-                value={form.organizationId}
-                onChange={updateField}
-                className={inputClass}
-                required
-              >
-                <option value="">Select an organization</option>
-                {organizations.map((org) => (
-                  <option key={org.id} value={org.id}>
-                    {org.name}
-                  </option>
-                ))}
-              </select>
-            </FormInput>
-          )}
+          <FormInput label="Organization *" id="organizationName">
+            <input
+              id="organizationName"
+              type="text"
+              value={
+                organizationName ||
+                organizations.find(
+                  (org) =>
+                    String(org?.id || org?._id || "") ===
+                    String(form.organizationId || organizationId || "")
+                )?.name ||
+                initialData?.organization?.name ||
+                "No organization selected"
+              }
+              disabled
+              className="w-full cursor-not-allowed rounded-lg border border-line bg-soft px-4 py-3 text-mute outline-none"
+            />
+            <input type="hidden" name="organizationId" value={form.organizationId} />
+          </FormInput>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">

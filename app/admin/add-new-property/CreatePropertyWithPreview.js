@@ -8,6 +8,7 @@ export default function CreatePropertyWithPreview({
     currentOwner = null,
     organizations = [],
     organizationId = "",
+    organizationName = "",
     userRole = "admin",
     initialData = null,
     isEditMode = false,
@@ -48,6 +49,7 @@ export default function CreatePropertyWithPreview({
                     currentOwner={currentOwner}
                     organizations={organizations}
                     organizationId={organizationId}
+                    organizationName={organizationName}
                     userRole={userRole}
                     initialData={initialData}
                     isEditMode={isEditMode}

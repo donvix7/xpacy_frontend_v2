@@ -505,14 +505,8 @@ export default async function SubscriptionPage() {
                             <tbody className="divide-y divide-gray-100">
                                 {[
                                     {
-                                        label: "Subscription ID",
-                                        value: subscription.id,
-                                        mono: true,
-                                    },
-                                    {
-                                        label: "Plan ID",
-                                        value: plan?.id,
-                                        mono: true,
+                                        label: "Plan",
+                                        value: plan?.name,
                                     },
                                     {
                                         label: "Plan type",

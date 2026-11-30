@@ -3,6 +3,7 @@ import {
   getPropertyOwner,
   getUserProfile,
   getAllOrganization,
+  getOrganizationById,
   getPropertyById,
 } from "@/app/_lib/data-services";
 import { SAMPLE_PROPERTY_DETAIL } from "@/app/_lib/sample-properties";
@@ -101,12 +102,34 @@ export default async function Page({ searchParams }) {
     cookieOrgId ||
     String(orgsList[0]?.id || orgsList[0]?._id || "");
 
+  let organizationName =
+    initialData?.organization?.name ||
+    orgsList.find(
+      (org) => String(org?.id || org?._id || "") === String(organizationId)
+    )?.name ||
+    "";
+
+  if (!organizationName && organizationId) {
+    try {
+      const orgDetail = await getOrganizationById(organizationId);
+      const unwrapped =
+        orgDetail?.data?.organization ||
+        orgDetail?.organization ||
+        orgDetail?.data ||
+        orgDetail;
+      organizationName = unwrapped?.name || "";
+    } catch {
+      organizationName = "";
+    }
+  }
+
   return (
     <CreatePropertyWithPreview
       owners={ownersList}
       currentOwner={currentOwner}
       organizations={orgsList}
       organizationId={organizationId}
+      organizationName={organizationName}
       userRole={userRole}
       initialData={initialData}
       isEditMode={isEditMode}

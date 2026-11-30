@@ -124,7 +124,7 @@ function AddNewOrganizationContent() {
                 }
                 router.refresh();
                 setTimeout(() => {
-                    router.push(backHref);
+                    router.push("/auth/proceed");
                 }, 600);
                 return res?.message || "Organization created successfully!";
             },

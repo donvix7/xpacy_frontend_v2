@@ -64,7 +64,7 @@ export default async function SubscriptionPage() {
     const dataErrorMessages = getSettledErrorMessages(results);
 
     const raw = results[0].status === "fulfilled" ? results[0].value : null;
-
+    console.log(raw)
     /* ---------- Normalize response ---------- */
     const subscription =
         raw?.subscription ?? raw?.data?.subscription ?? raw?.data ?? null;
@@ -505,14 +505,8 @@ export default async function SubscriptionPage() {
                             <tbody className="divide-y divide-gray-100">
                                 {[
                                     {
-                                        label: "Subscription ID",
-                                        value: subscription.id,
-                                        mono: true,
-                                    },
-                                    {
-                                        label: "Plan ID",
-                                        value: plan?.id,
-                                        mono: true,
+                                        label: "Plan",
+                                        value: plan?.name,
                                     },
                                     {
                                         label: "Plan type",
