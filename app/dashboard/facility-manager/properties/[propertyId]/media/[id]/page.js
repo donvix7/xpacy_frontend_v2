@@ -31,7 +31,7 @@ export async function generateMetadata({ params }) {
     }
 }
 
-export default async function PropertyManagerMediaDetailsPage({ params }) {
+export default async function FacilityManagerMediaDetailsPage({ params }) {
     const resolved = await params;
     const propertyId = resolved?.propertyId || resolved?.id;
     const mediaId = resolved?.id;
@@ -43,7 +43,7 @@ export default async function PropertyManagerMediaDetailsPage({ params }) {
     return (
         <MediaDetailsView
             media={media}
-            basePath="/dashboard/property-manager"
+            basePath="/dashboard/facility-manager"
             propertyId={propertyId}
             dataErrorMessages={dataErrorMessages}
         />

@@ -7,7 +7,7 @@ export const metadata = {
     description: "View and manage photos, videos, floor plans, and virtual tours linked to this property.",
 };
 
-export default async function PropertyManagerMediaPage({ params }) {
+export default async function FacilityManagerMediaPage({ params }) {
     const resolved = await params;
     const propertyId = resolved?.propertyId || resolved?.id;
 
@@ -27,7 +27,7 @@ export default async function PropertyManagerMediaPage({ params }) {
     return (
         <MediaListView
             media={media}
-            basePath="/dashboard/property-manager"
+            basePath="/dashboard/facility-manager"
             propertyId={propertyId}
             propertyName={property?.name || property?.property_name || null}
             dataErrorMessages={dataErrorMessages}

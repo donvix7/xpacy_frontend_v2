@@ -4,6 +4,7 @@ import { ensureApiSuccess, logApiFailure, toDataServiceError } from "./api-error
 import { SAMPLE_TENANTS, SAMPLE_TENANT_DETAIL } from "./sample-tenants";
 
 import { SERVICES_URL, url } from "./constants";
+import { resolveMediaUrl } from "./media-url";
 export { url };
 
 const SERVICE_URL = "https://services.xpacy.com/api/v1";
@@ -1049,30 +1050,117 @@ export async function getDocumentById(id) {
   }
 }
 
-export async function getAllMedia(options = {}) {
+function normalizeMediaRecord(item, fallbackProp = null) {
+  if (!item || typeof item !== "object") return item;
+  const nested = item?.media && typeof item.media === "object" ? item.media : null;
+  const recordId = String(item?.id || item?._id || "").trim();
+  const resolvedMediaId = String(
+    item?.mediaId || nested?.id || nested?._id || recordId || ""
+  ).trim();
+  const rawUrl = String(
+    item?.rawUrl ||
+      item?.url ||
+      nested?.url ||
+      nested?.secureUrl ||
+      nested?.fileUrl ||
+      item?.fileUrl ||
+      ""
+  ).trim();
+  const resolvedUrl = resolveMediaUrl(rawUrl);
+  const resolvedFileName =
+    item?.fileName ||
+    nested?.fileName ||
+    nested?.originalName ||
+    nested?.name ||
+    item?.name ||
+    "";
+  const resolvedMimeType =
+    item?.mimeType || nested?.mimeType || nested?.contentType || "";
+  const resolvedFileSize =
+    item?.fileSize ?? nested?.fileSize ?? nested?.size ?? null;
+  const resolvedKind =
+    item?.kind ||
+    nested?.kind ||
+    item?.type ||
+    nested?.type ||
+    (String(resolvedMimeType).toLowerCase().startsWith("video/")
+      ? "VIDEO"
+      : "IMAGE");
+  const resolvedPropertyId =
+    item?.propertyId ||
+    item?.property?.id ||
+    fallbackProp?.id ||
+    fallbackProp?._id ||
+    "";
+
+  return {
+    ...item,
+    id: recordId || resolvedMediaId,
+    mediaId: resolvedMediaId,
+    uploadedById: item?.uploadedById || nested?.uploadedById || "",
+    createdAt:
+      item?.createdAt || nested?.createdAt || item?.created_at || "",
+    updatedAt:
+      item?.updatedAt || nested?.updatedAt || item?.updated_at || "",
+    propertyId: resolvedPropertyId,
+    propertyName:
+      item?.propertyName ||
+      item?.property?.name ||
+      fallbackProp?.name ||
+      fallbackProp?.property_name ||
+      fallbackProp?.title ||
+      "",
+    unitId: item?.unitId || item?.unit?.id || "",
+    unitName:
+      item?.unitName ||
+      item?.unit?.name ||
+      item?.unit?.unitNumber ||
+      item?.unit?.code ||
+      "",
+    isPropertyMedia: Boolean(resolvedPropertyId),
+    rawUrl,
+    url: resolvedUrl,
+    fileName: resolvedFileName,
+    fileSize: resolvedFileSize,
+    mimeType: resolvedMimeType,
+    kind: resolvedKind,
+    caption: item?.caption ?? "",
+    sortOrder: item?.sortOrder ?? 0,
+  };
+}
+
+export async function getAllMedia(propertyId = "", unitId = "") {
+
+  console.log("media Ids",propertyId,unitId)
   const token = await getRawToken();
   if (!token) return [];
-  const propertyId =
-    typeof options === "string"
-      ? options.trim()
-      : String(options?.propertyId || options?.id || "").trim();
+  const isObj = propertyId && typeof propertyId === "object";
+  const resolvedPropertyId = String(
+    isObj ? propertyId?.propertyId || propertyId?.id || "" : propertyId || ""
+  ).trim();
+  const resolvedUnitId = String(
+    isObj ? propertyId?.unitId || unitId || "" : unitId || ""
+  ).trim();
 
-  if (!propertyId) return [];
+  if (!resolvedPropertyId) return [];
+
+  const endpoint = resolvedUnitId
+    ? `${SERVICE_URL}/property-media/property/${encodeURIComponent(resolvedPropertyId)}?unitId=${encodeURIComponent(resolvedUnitId)}`
+    : `${SERVICE_URL}/property-media/property/${encodeURIComponent(resolvedPropertyId)}`;
 
   try {
-    const response = await safeFetch(
-      `${SERVICE_URL}/property-media/property/${encodeURIComponent(propertyId)}`,
-      {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/json",
-        },
-        cache: "no-store",
-      }
-    );
+    const response = await safeFetch(endpoint, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      cache: "no-store",
+    });
+
     await ensureApiSuccess(response, "getAllMedia");
     const payload = await response.json();
+
     const list =
       [
         payload,
@@ -1084,10 +1172,209 @@ export async function getAllMedia(options = {}) {
         payload?.data?.data,
       ].find(Array.isArray) || [];
 
-    return list;
+    return list.map((item) =>
+      normalizeMediaRecord(
+        {
+          ...item,
+          unitId: item?.unitId || item?.unit?.id || resolvedUnitId,
+        },
+        { id: resolvedPropertyId }
+      )
+    );
   } catch (error) {
     throw toDataServiceError(error, "getAllMedia");
   }
+}
+
+export async function getUploadedMediaLibrary() {
+  const token = await getRawToken();
+  if (!token) return [];
+
+  try {
+    const response = await safeFetch(
+      `${SERVICE_URL}/media?page=1&limit=100&sortBy=createdAt&sortOrder=desc`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        },
+        cache: "no-store",
+      }
+    );
+    if (!response.ok) return [];
+    const payload = await response.json().catch(() => null);
+    const list =
+      [
+        payload,
+        payload?.data,
+        payload?.media,
+        payload?.items,
+        payload?.data?.media,
+        payload?.data?.items,
+        payload?.data?.data,
+      ].find(Array.isArray) || [];
+    return list.map((item) => normalizeMediaRecord(item));
+  } catch {
+    return [];
+  }
+}
+
+export async function getOrganizationMedia(passedOrgId = "", options = {}) {
+  const token = await getRawToken();
+  if (!token) return { media: [], properties: [] };
+
+  let selectedOrgId = String(passedOrgId || "").trim();
+  if (!selectedOrgId) {
+    try {
+      const cookieStore = await cookies();
+      selectedOrgId = String(
+        cookieStore.get("organizationId")?.value ||
+          cookieStore.get("organization_id")?.value ||
+          ""
+      ).trim();
+    } catch {
+      selectedOrgId = "";
+    }
+  }
+
+  const propResults = await Promise.allSettled([
+    selectedOrgId ? getOrganizationProperties(selectedOrgId) : Promise.resolve([]),
+    getMyProperties(),
+    getManagedProperties(),
+    getUploadedMediaLibrary(),
+  ]);
+
+  const unwrap = (res) =>
+    res.status === "fulfilled" && Array.isArray(res.value) ? res.value : [];
+
+  const orgProps = unwrap(propResults[0]);
+  const orgPropIds = new Set(
+    orgProps.map((p) => String(p?.id || p?._id || "").trim()).filter(Boolean)
+  );
+
+  const combined = [...orgProps, ...unwrap(propResults[1]), ...unwrap(propResults[2])];
+  const propertyMap = new Map();
+  for (const prop of combined) {
+    const pid = String(prop?.id || prop?._id || "").trim();
+    if (!pid) continue;
+    if (selectedOrgId) {
+      const pOrgId = String(
+        prop?.organizationId ||
+          prop?.organization_id ||
+          prop?.organization?.id ||
+          prop?.organization?._id ||
+          ""
+      ).trim();
+      if (pOrgId && pOrgId !== selectedOrgId) continue;
+      if (!pOrgId && orgPropIds.size > 0 && !orgPropIds.has(pid)) continue;
+    }
+    if (!propertyMap.has(pid)) {
+      propertyMap.set(pid, prop);
+    }
+  }
+
+  const properties = Array.from(propertyMap.values());
+  const standaloneMedia = unwrap(propResults[3]);
+  const requestedPropertyId = String(options?.propertyId || "").trim();
+  const requestedUnitId = String(options?.unitId || "").trim();
+
+  if (requestedPropertyId) {
+    const directMedia = await getAllMedia(
+      requestedPropertyId,
+      requestedUnitId
+    ).catch(() => []);
+    const matchedProp = propertyMap.get(requestedPropertyId) || { id: requestedPropertyId };
+    return {
+      media: directMedia.map((item) => normalizeMediaRecord(item, matchedProp)),
+      properties,
+    };
+  }
+
+  // Fetch property-level and unit-level media for every property via PropertyMediaController_findByProperty
+  const perPropertyBatches = await Promise.allSettled(
+    properties.map(async (prop) => {
+      const pid = String(prop?.id || prop?._id || "").trim();
+      const [propMediaRes, unitsRes] = await Promise.allSettled([
+        getAllMedia(pid).catch(() => []),
+        getAllUnits(pid).catch(() => []),
+      ]);
+
+      const propMedia =
+        propMediaRes.status === "fulfilled" && Array.isArray(propMediaRes.value)
+          ? propMediaRes.value.map((item) => normalizeMediaRecord(item, prop))
+          : [];
+
+      const units =
+        unitsRes.status === "fulfilled" && Array.isArray(unitsRes.value)
+          ? unitsRes.value
+          : [];
+
+      if (units.length === 0) {
+        return propMedia;
+      }
+
+      const unitMediaResults = await Promise.allSettled(
+        units.map((unit) => {
+          const uid = String(unit?.id || unit?._id || "").trim();
+          return uid ? getAllMedia(pid, uid).catch(() => []) : Promise.resolve([]);
+        })
+      );
+
+      const unitMedia = [];
+      unitMediaResults.forEach((uRes, uIdx) => {
+        if (uRes.status !== "fulfilled" || !Array.isArray(uRes.value)) return;
+        const unit = units[uIdx];
+        const unitLabel = unit?.name || unit?.unitNumber || unit?.code || "";
+        for (const rawItem of uRes.value) {
+          unitMedia.push(
+            normalizeMediaRecord(
+              {
+                ...rawItem,
+                unitId: rawItem?.unitId || unit?.id || unit?._id || "",
+                unitName: rawItem?.unitName || unitLabel,
+              },
+              prop
+            )
+          );
+        }
+      });
+
+      return [...propMedia, ...unitMedia];
+    })
+  );
+
+  const mediaMap = new Map();
+  for (const batch of perPropertyBatches) {
+    if (batch.status !== "fulfilled" || !Array.isArray(batch.value)) continue;
+    for (const item of batch.value) {
+      const key = String(item?.id || item?.mediaId || item?.url || "").trim();
+      if (!key || mediaMap.has(key)) continue;
+      mediaMap.set(key, item);
+    }
+  }
+
+  for (const rawItem of standaloneMedia) {
+    const item = normalizeMediaRecord(rawItem);
+    const key = String(item?.mediaId || item?.id || item?.url || "").trim();
+    if (!key) continue;
+    const alreadyPresent = Array.from(mediaMap.values()).some(
+      (existing) =>
+        (item.mediaId && existing.mediaId === item.mediaId) ||
+        (item.url && existing.url === item.url)
+    );
+    if (!alreadyPresent && !mediaMap.has(key)) {
+      mediaMap.set(key, item);
+    }
+  }
+
+  const media = Array.from(mediaMap.values()).sort((a, b) => {
+    const da = new Date(a?.createdAt || a?.created_at || 0).getTime();
+    const db = new Date(b?.createdAt || b?.created_at || 0).getTime();
+    return db - da;
+  });
+
+  return { media, properties };
 }
 
 export async function getMediaById(id) {
@@ -1107,13 +1394,13 @@ export async function getMediaById(id) {
     );
     await ensureApiSuccess(response, "getMediaById");
     const payload = await response.json();
-    return (
+    const raw =
       payload?.data?.media ||
       payload?.data ||
       payload?.media ||
       payload ||
-      null
-    );
+      null;
+    return raw ? normalizeMediaRecord(raw) : null;
   } catch (error) {
     throw toDataServiceError(error, "getMediaById");
   }

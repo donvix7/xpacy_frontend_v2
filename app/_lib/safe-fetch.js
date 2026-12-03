@@ -53,8 +53,11 @@ export async function safeFetch(input, init) {
                 const details = payload && typeof payload === "object" && !Array.isArray(payload)
                     ? payload
                     : {};
+                const formattedDetailsMessage = Array.isArray(details.message)
+                    ? details.message.filter(Boolean).join(", ")
+                    : details.message;
                 const message = [
-                    details.message,
+                    formattedDetailsMessage,
                     typeof details.error === "string" ? details.error : details.error?.message,
                     response.statusText,
                 ].find((value) => typeof value === "string" && value.trim());

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import MediaForm from "@/app/_components/MediaForm";
 import {
+    getAllUnits,
     getManagedProperties,
     getMediaById,
     getMyProperties,
@@ -13,8 +14,8 @@ export async function generateMetadata({ searchParams }) {
     return {
         title: isEdit ? "Edit Media | Xpacy" : "Add New Media | Xpacy",
         description: isEdit
-            ? "Update media details, kind, caption, or URL."
-            : "Add photos or videos to a property.",
+            ? "Update attached property/unit media details, caption, or order."
+            : "Attach uploaded or new media to a property or unit.",
     };
 }
 
@@ -29,6 +30,11 @@ export default async function AddNewMediaPage({ searchParams }) {
         ? rawPropertyId[0]
         : rawPropertyId || "";
 
+    const rawUnitId = resolved?.unitId;
+    const unitIdFromQuery = Array.isArray(rawUnitId)
+        ? rawUnitId[0]
+        : rawUnitId || "";
+
     const rawReturnTo = resolved?.returnTo;
     const returnTo = Array.isArray(rawReturnTo)
         ? rawReturnTo[0]
@@ -42,6 +48,10 @@ export default async function AddNewMediaPage({ searchParams }) {
     const cleanQueryPropId =
         typeof propertyIdFromQuery === "string" && propertyIdFromQuery.trim()
             ? propertyIdFromQuery.trim()
+            : "";
+    const cleanQueryUnitId =
+        typeof unitIdFromQuery === "string" && unitIdFromQuery.trim()
+            ? unitIdFromQuery.trim()
             : "";
 
     const [mediaRes, propRes, ownedRes, managedRes] = await Promise.allSettled([
@@ -107,6 +117,14 @@ export default async function AddNewMediaPage({ searchParams }) {
         initialData?.propertyName ||
         "";
 
+    const unitsList = finalPropertyId
+        ? await getAllUnits(finalPropertyId).catch(() => [])
+        : [];
+
+    const finalUnitId =
+        cleanQueryUnitId ||
+        String(initialData?.unitId || initialData?.unit?.id || "").trim();
+
     return (
         <Suspense fallback={null}>
             <MediaForm
@@ -114,6 +132,8 @@ export default async function AddNewMediaPage({ searchParams }) {
                 isEditMode={isEditMode}
                 defaultPropertyId={finalPropertyId}
                 propertyName={finalPropertyName}
+                units={Array.isArray(unitsList) ? unitsList : []}
+                defaultUnitId={finalUnitId}
                 defaultReturnTo={returnTo}
             />
         </Suspense>

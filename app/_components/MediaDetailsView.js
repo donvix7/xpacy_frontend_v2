@@ -19,6 +19,7 @@ import EmptyState from "@/app/_components/EmptyState";
 import HeroBand from "@/app/_components/HeroBand";
 import KeyValueDataTable from "@/app/_components/KeyValueDataTable";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
+import { resolveMediaUrl } from "@/app/_lib/media-url";
 
 const formatDateTime = (value) => {
     if (!value) return "—";
@@ -95,53 +96,68 @@ export default function MediaDetailsView({
     }
 
     const mediaId = media.id || media._id || "";
+    const assetMediaId = media.mediaId || media.media?.id || media.media?._id || mediaId;
+    const uploadedById = media.uploadedById || media.media?.uploadedById || "";
+    const resolvedUrl = resolveMediaUrl(media.url || media.media?.url || "");
+    const resolvedFileName = media.fileName || media.media?.fileName || "";
     const title =
-        media.fileName || media.caption || media.title || media.name || "Untitled Media";
-    const kindValue = media.kind || media.type || "IMAGE";
+        resolvedFileName || media.caption || media.title || media.name || "Untitled Media";
+    const kindValue = media.kind || media.media?.kind || media.type || "IMAGE";
     const typeLabel = titleCase(kindValue);
-    const sizeText = formatFileSize(media.fileSize);
-    const mimeType = media.mimeType || "—";
+    const rawFileSize = media.fileSize ?? media.media?.fileSize ?? null;
+    const sizeText = formatFileSize(rawFileSize);
+    const mimeType = media.mimeType || media.media?.mimeType || "—";
+    const createdAt = media.createdAt || media.created_at || "";
+    const updatedAt = media.updatedAt || media.updated_at || "";
     const sortOrder = media.sortOrder ?? 0;
     const propertyName = media.property?.name || media.propertyName || null;
     const propertyId = media.property?.id || media.propertyId || null;
+    const unitName = media.unitName || media.unit?.name || media.unit?.unitNumber || null;
 
     const isImage =
         String(mimeType).startsWith("image/") ||
         String(kindValue).toUpperCase() === "IMAGE" ||
         String(kindValue).toUpperCase() === "FLOOR_PLAN" ||
-        /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(String(media.url || ""));
+        /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(String(resolvedUrl));
     const isVideo =
         String(mimeType).startsWith("video/") ||
         String(kindValue).toUpperCase() === "VIDEO" ||
-        /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(String(media.url || ""));
+        /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(String(resolvedUrl));
 
     const detailRows = [
-        { label: "File Name", value: media.fileName || title, icon: ImageIcon },
+        ...(assetMediaId
+            ? [{ label: "Media ID", value: assetMediaId, icon: Tag, mono: true }]
+            : []),
+        { label: "File Name", value: resolvedFileName || title, icon: ImageIcon },
         { label: "Kind", value: typeLabel, icon: Tag },
         ...(media.caption
             ? [{ label: "Caption", value: media.caption, icon: Tag }]
             : []),
         {
             label: "Property",
-            value: propertyName || (propertyId ? "Linked Property" : "—"),
+            value: propertyName || (propertyId ? "Linked Property" : "General Media Library"),
             icon: Home,
             href: propertyId
                 ? `${basePath}/properties/${encodeURIComponent(propertyId)}`
                 : null,
         },
+        ...(unitName ? [{ label: "Unit", value: unitName, icon: Home }] : []),
         { label: "MIME Type", value: mimeType, icon: FileCode2, mono: true },
         { label: "File Size", value: sizeText, icon: HardDrive, mono: true },
+        ...(uploadedById
+            ? [{ label: "Uploaded By ID", value: uploadedById, icon: Tag, mono: true }]
+            : []),
         { label: "Sort Order", value: String(sortOrder), icon: Tag, mono: true },
         {
             label: "Media URL",
-            value: media.url ? (
+            value: resolvedUrl ? (
                 <a
-                    href={media.url}
+                    href={resolvedUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 break-all text-primary hover:underline"
                 >
-                    <span>{media.url}</span>
+                    <span>{resolvedUrl}</span>
                     <ExternalLink className="h-3.5 w-3.5 shrink-0" />
                 </a>
             ) : (
@@ -152,12 +168,12 @@ export default function MediaDetailsView({
         },
         {
             label: "Uploaded",
-            value: formatDateTime(media.createdAt || media.created_at),
+            value: formatDateTime(createdAt),
             icon: Calendar,
         },
         {
             label: "Last Updated",
-            value: formatDateTime(media.updatedAt || media.updated_at),
+            value: formatDateTime(updatedAt),
             icon: CalendarCheck,
         },
     ];
@@ -204,13 +220,19 @@ export default function MediaDetailsView({
                                 Edit media
                             </Link>
                         )}
-                        {media.url && (
+                        {resolvedUrl && (
                             <MediaPreviewModalButton
-                                url={media.url}
+                                url={resolvedUrl}
                                 title={title}
                                 caption={media.caption || ""}
                                 kind={kindValue}
-                                mimeType={mimeType}
+                                mimeType={mimeType !== "—" ? mimeType : ""}
+                                fileName={resolvedFileName}
+                                fileSize={rawFileSize}
+                                createdAt={createdAt}
+                                updatedAt={updatedAt}
+                                mediaId={assetMediaId}
+                                uploadedById={uploadedById}
                                 variant="hero"
                                 label="Open asset"
                             />
@@ -228,19 +250,19 @@ export default function MediaDetailsView({
                 }
             />
 
-            {media.url && (isImage || isVideo) && (
+            {resolvedUrl && (isImage || isVideo) && (
                 <DashboardGridItem title="Preview">
                     <div className="flex items-center justify-center overflow-hidden rounded-xl border border-line bg-soft/40 p-4">
                         {isImage ? (
                             /* eslint-disable-next-line @next/next/no-img-element */
                             <img
-                                src={media.url}
+                                src={resolvedUrl}
                                 alt={title}
                                 className="max-h-[460px] w-auto rounded-lg object-contain"
                             />
                         ) : (
                             <video
-                                src={media.url}
+                                src={resolvedUrl}
                                 controls
                                 className="max-h-[460px] w-full rounded-lg"
                             />

@@ -10,7 +10,7 @@ import { RiUserSettingsLine } from "react-icons/ri";
 import { LuBell, LuLayoutDashboard, LuMessageCircleQuestion, LuMessageSquare, LuWrench } from "react-icons/lu";
 import { IoCalendarOutline } from "react-icons/io5";
 import { RiHome2Line, RiSearchLine, RiSettings3Line, RiPulseLine } from "react-icons/ri";
-import { Archive, Calendar1, File, MessageSquare, PlayIcon, Settings, User, User2 } from "lucide-react";
+import { Archive, Calendar1, File, Image as ImageIcon, MessageSquare, PlayIcon, Settings, User, User2 } from "lucide-react";
 import { FaBroom, FaCheck, FaClipboardList, FaFile, FaHandshake, FaWallet, FaWrench } from "react-icons/fa6";
 import { TbBuilding, TbBuildingCommunity, TbFileText, TbHelp, TbReportAnalytics, TbSettings, TbUsers } from "react-icons/tb";
 import { HiOutlineClipboardList } from "react-icons/hi";
@@ -256,6 +256,11 @@ export default function SidebarNav({
             icon: <FaFile className="w-5 h-5" />,
         },
         {
+            text: "Media Library",
+            link: "/dashboard/property-owner/media",
+            icon: <ImageIcon className="w-5 h-5" />,
+        },
+        {
             text: "Profile Settings",
             link: "/dashboard/property-owner/settings",
             icon: <RiSettings3Line className="w-5 h-5" />,
@@ -379,6 +384,11 @@ export default function SidebarNav({
             icon: <FaFile className="w-5 h-5" />
         },
         {
+            text: "Media Library",
+            link: "/dashboard/facility-manager/media",
+            icon: <ImageIcon className="w-5 h-5" />
+        },
+        {
             text: "Reports & Analytics",
             link: "/dashboard/facility-manager/reports",
             icon: <RiUserSettingsLine />
@@ -500,6 +510,11 @@ export default function SidebarNav({
             text: "Documents",
             link: "/dashboard/property-manager/documents",
             icon: <FaFile className="w-5 h-5" />
+        },
+        {
+            text: "Media Library",
+            link: "/dashboard/property-manager/media",
+            icon: <ImageIcon className="w-5 h-5" />
         },
         {
             text: "Reports & Analytics",

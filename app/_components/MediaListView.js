@@ -16,6 +16,7 @@ import MediaPreviewModalButton from "@/app/_components/MediaPreviewModalButton";
 import EmptyState from "@/app/_components/EmptyState";
 import HeroBand from "@/app/_components/HeroBand";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
+import { resolveMediaUrl } from "@/app/_lib/media-url";
 
 const formatDate = (value) => {
     if (!value) return "—";
@@ -46,9 +47,9 @@ function formatFileSize(bytes) {
 }
 
 function isImageMedia(item) {
-    const mime = String(item?.mimeType || "").toLowerCase();
-    const kind = String(item?.kind || item?.type || "").toUpperCase();
-    const url = String(item?.url || "");
+    const mime = String(item?.mimeType || item?.media?.mimeType || "").toLowerCase();
+    const kind = String(item?.kind || item?.media?.kind || item?.type || "").toUpperCase();
+    const url = String(item?.url || item?.media?.url || "");
     return (
         mime.startsWith("image/") ||
         kind === "IMAGE" ||
@@ -57,9 +58,9 @@ function isImageMedia(item) {
 }
 
 function isVideoMedia(item) {
-    const mime = String(item?.mimeType || "").toLowerCase();
-    const kind = String(item?.kind || item?.type || "").toUpperCase();
-    const url = String(item?.url || "");
+    const mime = String(item?.mimeType || item?.media?.mimeType || "").toLowerCase();
+    const kind = String(item?.kind || item?.media?.kind || item?.type || "").toUpperCase();
+    const url = String(item?.url || item?.media?.url || "");
     return (
         mime.startsWith("video/") ||
         kind === "VIDEO" ||
@@ -105,8 +106,11 @@ export default function MediaListView({
             heading: "Media",
             render: (item) => {
                 const id = item?.id || item?._id;
+                const itemUrl = resolveMediaUrl(item?.url || item?.media?.url || "");
+                const itemFileName = item?.fileName || item?.media?.fileName || "";
+                const itemMime = item?.mimeType || item?.media?.mimeType || "";
                 const title =
-                    item?.fileName ||
+                    itemFileName ||
                     item?.caption ||
                     item?.title ||
                     item?.name ||
@@ -118,11 +122,19 @@ export default function MediaListView({
                 return (
                     <div className="flex items-center gap-3">
                         <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-soft">
-                            {isImg && item?.url ? (
+                            {isImg && itemUrl ? (
                                 /* eslint-disable-next-line @next/next/no-img-element */
                                 <img
-                                    src={item.url}
+                                    src={itemUrl}
                                     alt={title}
+                                    className="h-full w-full object-cover"
+                                />
+                            ) : isVid && itemUrl ? (
+                                <video
+                                    src={itemUrl}
+                                    preload="metadata"
+                                    muted
+                                    playsInline
                                     className="h-full w-full object-cover"
                                 />
                             ) : isVid ? (
@@ -148,6 +160,10 @@ export default function MediaListView({
                                 <p className="mt-0.5 max-w-[260px] truncate text-xs text-mute">
                                     {item.caption}
                                 </p>
+                            ) : itemMime ? (
+                                <p className="mt-0.5 max-w-[260px] truncate font-mono text-[11px] text-mute">
+                                    {itemMime}
+                                </p>
                             ) : null}
                         </div>
                     </div>
@@ -158,24 +174,30 @@ export default function MediaListView({
             heading: "Kind",
             render: (item) => (
                 <span className="inline-flex items-center rounded-full border border-line bg-soft px-2.5 py-0.5 text-[11px] font-semibold text-ink">
-                    {titleCase(item?.kind || item?.type)}
+                    {titleCase(item?.kind || item?.media?.kind || item?.type)}
                 </span>
             ),
         },
         {
-            heading: "Property",
+            heading: "Property / Unit",
             render: (item) => {
                 const propName = item?.property?.name || item?.propertyName;
                 const propId = item?.property?.id || item?.propertyId;
+                const unitLabel = item?.unitName || item?.unit?.name || item?.unit?.unitNumber;
                 if (propId) {
                     return (
-                        <Link
-                            href={`${basePath}/properties/${encodeURIComponent(propId)}`}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-ink transition-colors hover:text-primary hover:underline"
-                        >
-                            <span>{propName || "View property"}</span>
-                            <ArrowUpRight className="h-3 w-3 text-mute" />
-                        </Link>
+                        <div className="flex flex-col">
+                            <Link
+                                href={`${basePath}/properties/${encodeURIComponent(propId)}`}
+                                className="inline-flex items-center gap-1 text-xs font-medium text-ink transition-colors hover:text-primary hover:underline"
+                            >
+                                <span>{propName || "View property"}</span>
+                                <ArrowUpRight className="h-3 w-3 text-mute" />
+                            </Link>
+                            {unitLabel ? (
+                                <span className="text-[11px] text-mute">Unit: {unitLabel}</span>
+                            ) : null}
+                        </div>
                     );
                 }
                 return <span className="text-xs text-mute">Organization-wide</span>;
@@ -184,7 +206,7 @@ export default function MediaListView({
         {
             heading: "Added",
             render: (item) => {
-                const sizeText = formatFileSize(item?.fileSize);
+                const sizeText = formatFileSize(item?.fileSize ?? item?.media?.fileSize);
                 return (
                     <div className="text-xs text-mute">
                         <p className="font-medium text-ink">
@@ -200,10 +222,14 @@ export default function MediaListView({
             align: "right",
             render: (item) => {
                 const id = item?.id || item?._id;
+                const assetMediaId = item?.mediaId || item?.media?.id || item?.media?._id || id;
+                const itemUrl = resolveMediaUrl(item?.url || item?.media?.url || "");
                 const itemPropertyId =
                     propertyId || item?.property?.id || item?.propertyId || "";
+                const itemFileName = item?.fileName || item?.media?.fileName || "";
+                const itemFileSize = item?.fileSize ?? item?.media?.fileSize ?? null;
                 const title =
-                    item?.fileName ||
+                    itemFileName ||
                     item?.caption ||
                     item?.title ||
                     item?.name ||
@@ -213,13 +239,19 @@ export default function MediaListView({
                     : null;
                 return (
                     <div className="inline-flex items-center justify-end gap-2">
-                        {item?.url && (
+                        {itemUrl && (
                             <MediaPreviewModalButton
-                                url={item.url}
+                                url={itemUrl}
                                 title={title}
                                 caption={item?.caption || ""}
-                                kind={item?.kind || item?.type || "IMAGE"}
-                                mimeType={item?.mimeType || ""}
+                                kind={item?.kind || item?.media?.kind || item?.type || "IMAGE"}
+                                mimeType={item?.mimeType || item?.media?.mimeType || ""}
+                                fileName={itemFileName}
+                                fileSize={itemFileSize}
+                                createdAt={item?.createdAt || item?.created_at || ""}
+                                updatedAt={item?.updatedAt || item?.updated_at || ""}
+                                mediaId={assetMediaId}
+                                uploadedById={item?.uploadedById || ""}
                                 variant="compact"
                                 label="Open"
                             />

@@ -4,9 +4,11 @@ import { NextResponse } from "next/server";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers"
 import { revalidatePath, revalidateTag } from "next/cache";
-import { getAdminOrganizationMembers, getOrganizationMembers, getAccountSubscriptions, getOrganizationSubscription } from "./data-services";
+import { getAdminOrganizationMembers, getOrganizationMembers, getAccountSubscriptions, getOrganizationSubscription, getOrganizationMedia, getAllUnits, getAllMedia } from "./data-services";
 import { getOrganizationMemberRole, normalizeOrganizationMembers } from "./organization-members";
+import { getDashboardPath, getDashboardRole, parseUserFlags } from "./role-routing";
 import { toDataServiceError } from "./api-error";
+import { resolveMediaUrl } from "./media-url";
 
 const URL = "https://app.xpacy.com";
 const dashboardByRole = {
@@ -247,6 +249,7 @@ export async function handleUserLogin(userData, requestedRedirectUrl = "") {
   const user = auth?.user || data?.user || auth?.profile || {};
   const rawRole = user.role || auth.role || data.role || user.user_role || data.user_role;
   const role = normalizeRole(rawRole);
+  const userFlags = parseUserFlags(user?.flags || auth?.flags || data?.flags);
   const roleDestination = dashboardByRole[role];
   if (!roleDestination) {
     return { success: false, message: "Your account role is not supported for dashboard access." };
@@ -277,6 +280,17 @@ export async function handleUserLogin(userData, requestedRedirectUrl = "") {
     path: "/",
     maxAge: 60 * 60 * 24,
   });
+  if (userFlags) {
+    cookieStore.set("userFlags", JSON.stringify(userFlags), {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24,
+    });
+  } else {
+    cookieStore.delete("userFlags");
+  }
   const userId = user.id || user._id || user.userId || user.user_id || auth.userId || auth.user_id;
   const email = user.email || auth.email;
   if (userId) cookieStore.set("userId", String(userId), { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 });
@@ -303,6 +317,39 @@ export async function handleUserLogin(userData, requestedRedirectUrl = "") {
     ? requestedRedirectUrl
     : "";
 
+  const isAdminRole = ["admin", "administrator", "superadmin", "superadministrator"].includes(role);
+  if (isAdminRole) {
+    return {
+      success: true,
+      message: "Logged in successfully",
+      role: rawRole,
+      flags: userFlags,
+      redirectTo: "/dashboard/admin",
+    };
+  }
+
+  // Use user.flags as an additional routing signal when not an org owner/manager
+  if (userFlags && !userFlags.isOrgOwner && !userFlags.isManager) {
+    if (userFlags.isPropertyOwner) {
+      return {
+        success: true,
+        message: "Logged in successfully",
+        role: rawRole,
+        flags: userFlags,
+        redirectTo: "/dashboard/property-owner",
+      };
+    }
+    if (userFlags.isTenant) {
+      return {
+        success: true,
+        message: "Logged in successfully",
+        role: rawRole,
+        flags: userFlags,
+        redirectTo: safeRequestedRedirectUrl || "/dashboard/user",
+      };
+    }
+  }
+
   const proceedParams = new URLSearchParams({ role });
   if (safeRequestedRedirectUrl) proceedParams.set("returnTo", safeRequestedRedirectUrl);
 
@@ -310,6 +357,7 @@ export async function handleUserLogin(userData, requestedRedirectUrl = "") {
     success: true,
     message: "Logged in successfully",
     role: rawRole,
+    flags: userFlags,
     redirectTo: `/auth/proceed?${proceedParams.toString()}`,
   };
 }
@@ -391,13 +439,20 @@ export async function completeProceedSelection(organizationId, requestedReturnTo
     cookieStore.delete("organizationRole");
   }
 
+  const userFlags = parseUserFlags(cookieStore.get("userFlags")?.value);
+  const resolvedDashboardRole = getDashboardRole(role, organizationRole, userFlags);
+  const flagOrRoleDestination = resolvedDashboardRole
+    ? getDashboardPath(resolvedDashboardRole)
+    : redirectTo;
   const organizationDashboard = dashboardByOrganizationRole[normalizeRole(organizationRole)];
-  const returnTo = organizationDashboard || (role === "user" &&
+  const returnTo =
+    organizationDashboard ||
+    (role === "user" &&
     typeof requestedReturnTo === "string" &&
     requestedReturnTo.startsWith("/") &&
     !requestedReturnTo.startsWith("//")
-    ? requestedReturnTo
-    : redirectTo);
+      ? requestedReturnTo
+      : flagOrRoleDestination);
 
   return { success: true, redirectTo: returnTo };
 }
@@ -864,7 +919,7 @@ export async function deleteCurrentUserProfile() {
       return { success: false, message: result?.message || result?.error || "Could not delete your profile." };
     }
 
-    ["token", "refreshToken", "userRole", "userId", "userEmail", "organizationAdmin", "organizationId", "organizationRole", "organizationSubscription", "organizationSubscriptionPlan"].forEach((name) => cookieStore.delete(name));
+    ["token", "refreshToken", "userRole", "userFlags", "userId", "userEmail", "organizationAdmin", "organizationId", "organizationRole", "organizationSubscription", "organizationSubscriptionPlan"].forEach((name) => cookieStore.delete(name));
     return { success: true };
   } catch {
     return { success: false, message: "Could not delete your profile. Please try again." };
@@ -2120,6 +2175,143 @@ export async function deleteDocument(id, propertyId = null) {
   }
 }
 
+export async function getUploadedMediaAction(options = {}) {
+  try {
+    const propertyId = String(options?.propertyId || "").trim();
+    const unitId = String(options?.unitId || "").trim();
+    if (propertyId) {
+      const media = await getAllMedia(propertyId, unitId);
+      return { success: true, media, properties: [] };
+    }
+    const { media, properties } = await getOrganizationMedia();
+    return { success: true, media, properties };
+  } catch (error) {
+    return {
+      success: false,
+      media: [],
+      properties: [],
+      message: error?.message || "Failed to load media library.",
+    };
+  }
+}
+
+export async function getPropertyUnitsAction(propertyId) {
+  try {
+    const cleanId = String(propertyId || "").trim();
+    if (!cleanId) return { success: true, units: [] };
+    const units = await getAllUnits(cleanId);
+    return { success: true, units: Array.isArray(units) ? units : [] };
+  } catch (error) {
+    return {
+      success: false,
+      units: [],
+      message: error?.message || "Failed to load property units.",
+    };
+  }
+}
+
+export async function uploadMediaFile(formData) {
+  try {
+    const cookieStore = await cookies();
+    const tokenVal = cookieStore.get("token")?.value;
+    if (!tokenVal) {
+      return { success: false, message: "Please log in to upload files.", status: 401 };
+    }
+
+    const file = formData?.get?.("file");
+    if (!file) {
+      return { success: false, message: "Select a file to upload.", status: 400 };
+    }
+
+    const rawKind = String(formData.get("kind") || "")
+      .trim()
+      .toUpperCase();
+    const fileMime = String(file?.type || "").toLowerCase();
+    const resolvedKind =
+      rawKind ||
+      (fileMime.startsWith("video/")
+        ? "VIDEO"
+        : fileMime === "application/pdf" ||
+            fileMime.includes("word") ||
+            fileMime === "text/plain"
+          ? "DOCUMENT"
+          : "IMAGE");
+    const orgId =
+      String(formData.get("organizationId") || "").trim() ||
+      cookieStore.get("organizationId")?.value ||
+      "";
+
+    const endpoints = [
+      `https://services.xpacy.com/api/v1/media/upload?kind=${encodeURIComponent(resolvedKind)}`,
+      `https://services.xpacy.com/api/v1/media?kind=${encodeURIComponent(resolvedKind)}`,
+    ];
+
+    let lastError = "Failed to upload file.";
+    for (const endpoint of endpoints) {
+      const uploadBody = new FormData();
+      // Append scalar fields BEFORE file so Multer fileFilter sees req.body.kind
+      uploadBody.append("kind", resolvedKind);
+      if (orgId) uploadBody.append("organizationId", orgId);
+      uploadBody.append("file", file);
+
+      const response = await safeFetch(endpoint, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${tokenVal}`,
+          Accept: "application/json",
+        },
+        body: uploadBody,
+      });
+
+      const resData = await response.json().catch(() => ({}));
+      if (response.ok) {
+        const record = resData?.data?.media || resData?.data || resData?.media || resData || {};
+        const mediaId = String(record?.id || record?._id || record?.mediaId || "").trim();
+        const rawUrl = record?.url || record?.secureUrl || record?.fileUrl || "";
+        const resolvedUrl = resolveMediaUrl(rawUrl);
+        revalidatePath("/dashboard/facility-manager/media");
+        revalidatePath("/dashboard/property-owner/media");
+        revalidatePath("/dashboard/property-manager/media");
+        return {
+          success: true,
+          mediaId,
+          rawUrl,
+          url: resolvedUrl,
+          fileName: record?.fileName || record?.originalName || file.name || "",
+          fileSize: record?.fileSize ?? record?.size ?? file.size ?? 0,
+          mimeType: record?.mimeType || file.type || "",
+          kind:
+            record?.kind ||
+            (String(file.type || "").toLowerCase().startsWith("video/") ? "VIDEO" : "IMAGE"),
+          uploadedById: record?.uploadedById || "",
+          createdAt: record?.createdAt || "",
+          updatedAt: record?.updatedAt || "",
+          data: {
+            ...record,
+            rawUrl,
+            url: resolvedUrl || rawUrl,
+          },
+          message: resData?.message || "File uploaded successfully!",
+        };
+      }
+
+      lastError = Array.isArray(resData?.message)
+        ? resData.message.join(", ")
+        : resData?.message || resData?.error || `Upload failed (${response.status}).`;
+      if (response.status !== 404 && response.status !== 405) {
+        return { success: false, message: lastError, status: response.status };
+      }
+    }
+
+    return { success: false, message: lastError, status: 400 };
+  } catch (error) {
+    return {
+      success: false,
+      message: error?.message || "Failed to upload media file.",
+    };
+  }
+}
+
 export async function createMedia(data) {
   try {
     const cookieStore = await cookies();
@@ -2134,40 +2326,9 @@ export async function createMedia(data) {
     }
 
     const propertyId = String(data?.propertyId || "").trim();
-    const url = String(data?.url || "").trim();
-
-    if (!propertyId) {
-      return {
-        success: false,
-        message: "Property ID is required.",
-        status: 400,
-      };
-    }
-    if (!url) {
-      return {
-        success: false,
-        message: "Media URL is required.",
-        status: 400,
-      };
-    }
-
-    const ALLOWED_MEDIA_KINDS = ["IMAGE", "VIDEO", "FLOOR_PLAN", "DOCUMENT"];
-    const normalizedKind = String(data?.kind || "IMAGE")
-      .trim()
-      .toUpperCase();
-    const kind = ALLOWED_MEDIA_KINDS.includes(normalizedKind)
-      ? normalizedKind
-      : "IMAGE";
-
+    const unitId = String(data?.unitId || "").trim();
+    const mediaId = String(data?.mediaId || "").trim();
     const caption = String(data?.caption || "").trim();
-    const fileName = String(data?.fileName || "").trim();
-    const mimeType = String(data?.mimeType || "").trim();
-    const hasFileSize =
-      data?.fileSize !== undefined &&
-      data?.fileSize !== null &&
-      data?.fileSize !== "" &&
-      Number.isFinite(Number(data.fileSize)) &&
-      Number(data.fileSize) >= 0;
     const sortOrder =
       data?.sortOrder !== undefined &&
       data?.sortOrder !== null &&
@@ -2176,15 +2337,26 @@ export async function createMedia(data) {
         ? Number(data.sortOrder)
         : 0;
 
-    // CreatePropertyMediaDto
+    if (!propertyId) {
+      return {
+        success: false,
+        message: "Property ID is required.",
+        status: 400,
+      };
+    }
+    if (!mediaId) {
+      return {
+        success: false,
+        message: "Media ID is required. Select an uploaded media asset or upload a file first.",
+        status: 400,
+      };
+    }
+
     const payload = {
       propertyId,
-      kind,
-      url,
+      ...(unitId ? { unitId } : {}),
+      mediaId,
       ...(caption ? { caption } : {}),
-      ...(fileName ? { fileName } : {}),
-      ...(hasFileSize ? { fileSize: Number(data.fileSize) } : {}),
-      ...(mimeType ? { mimeType } : {}),
       sortOrder,
     };
 
@@ -2232,6 +2404,12 @@ export async function createMedia(data) {
     revalidatePath(
       `/dashboard/property-manager/properties/${propertyId}/media`
     );
+    revalidatePath(
+      `/dashboard/facility-manager/properties/${propertyId}/media`
+    );
+    revalidatePath("/dashboard/facility-manager/media");
+    revalidatePath("/dashboard/property-owner/media");
+    revalidatePath("/dashboard/property-manager/media");
 
     return {
       success: true,
@@ -2259,39 +2437,24 @@ export async function updateMedia(id, data, propertyId = null) {
       };
     }
 
-    const ALLOWED_MEDIA_KINDS = ["IMAGE", "VIDEO", "FLOOR_PLAN", "DOCUMENT"];
-    const normalizedKind = String(data?.kind || "")
-      .trim()
-      .toUpperCase();
-    const caption = String(data?.caption || "").trim();
-    const fileName = String(data?.fileName || "").trim();
-    const mimeType = String(data?.mimeType || "").trim();
-    const url = String(data?.url || "").trim();
-    const hasFileSize =
-      data?.fileSize !== undefined &&
-      data?.fileSize !== null &&
-      data?.fileSize !== "" &&
-      Number.isFinite(Number(data.fileSize)) &&
-      Number(data.fileSize) >= 0;
+    const resolvedPropertyId = String(
+      data?.propertyId || propertyId || ""
+    ).trim();
+    const unitId = String(data?.unitId || "").trim();
+    const mediaId = String(data?.mediaId || "").trim();
+    const caption =
+      data?.caption !== undefined ? String(data.caption).trim() : undefined;
     const hasSortOrder =
       data?.sortOrder !== undefined &&
       data?.sortOrder !== null &&
       data?.sortOrder !== "" &&
       Number.isFinite(Number(data.sortOrder));
 
-    const resolvedPropertyId = String(
-      data?.propertyId || propertyId || ""
-    ).trim();
-
     const payload = {
-      ...(ALLOWED_MEDIA_KINDS.includes(normalizedKind)
-        ? { kind: normalizedKind }
-        : {}),
-      ...(url ? { url } : {}),
-      ...(caption ? { caption } : {}),
-      ...(fileName ? { fileName } : {}),
-      ...(hasFileSize ? { fileSize: Number(data.fileSize) } : {}),
-      ...(mimeType ? { mimeType } : {}),
+      ...(resolvedPropertyId ? { propertyId: resolvedPropertyId } : {}),
+      ...(unitId ? { unitId } : {}),
+      ...(mediaId ? { mediaId } : {}),
+      ...(caption !== undefined ? { caption } : {}),
       ...(hasSortOrder ? { sortOrder: Number(data.sortOrder) } : {}),
     };
 
@@ -2346,7 +2509,16 @@ export async function updateMedia(id, data, propertyId = null) {
       revalidatePath(
         `/dashboard/property-manager/properties/${resolvedPropertyId}/media/${id}`
       );
+      revalidatePath(
+        `/dashboard/facility-manager/properties/${resolvedPropertyId}/media`
+      );
+      revalidatePath(
+        `/dashboard/facility-manager/properties/${resolvedPropertyId}/media/${id}`
+      );
     }
+    revalidatePath("/dashboard/facility-manager/media");
+    revalidatePath("/dashboard/property-owner/media");
+    revalidatePath("/dashboard/property-manager/media");
 
     return {
       success: true,
@@ -2415,7 +2587,13 @@ export async function deleteMedia(id, propertyId = null) {
       revalidatePath(
         `/dashboard/property-manager/properties/${propertyId}/media`
       );
+      revalidatePath(
+        `/dashboard/facility-manager/properties/${propertyId}/media`
+      );
     }
+    revalidatePath("/dashboard/facility-manager/media");
+    revalidatePath("/dashboard/property-owner/media");
+    revalidatePath("/dashboard/property-manager/media");
 
     return {
       success: true,

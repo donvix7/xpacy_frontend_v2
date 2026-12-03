@@ -23,7 +23,8 @@ import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DataTable from "@/app/_components/DataTable";
 import EmptyState from "@/app/_components/EmptyState";
 import StatusChips from "@/app/_components/StatusChips";
-import { getUnitById, getPropertyById } from "@/app/_lib/data-services";
+import UnitMediaSection from "@/app/_components/UnitMediaSection";
+import { getAllMedia, getUnitById, getPropertyById } from "@/app/_lib/data-services";
 import { formatCurrency } from "@/app/_lib/utils";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages, toDataServiceError } from "@/app/_lib/api-error";
@@ -140,13 +141,21 @@ export default async function ViewUnitDetailsPage({ params }) {
 
     let property = null;
     const propertyId = unit?.propertyId || id;
-    if (propertyId) {
-        try {
-            property = await getPropertyById(propertyId);
-        } catch (error) {
-            dataErrorMessages.push(toDataServiceError(error, "getPropertyById").message);
-        }
+    const [propRes, mediaRes] = await Promise.allSettled([
+        propertyId ? getPropertyById(propertyId) : Promise.resolve(null),
+        propertyId && unitId
+            ? getAllMedia(propertyId, unitId).catch(() => [])
+            : Promise.resolve([]),
+    ]);
+    if (propRes.status === "fulfilled") {
+        property = propRes.value;
+    } else {
+        dataErrorMessages.push(toDataServiceError(propRes.reason, "getPropertyById").message);
     }
+    const fetchedUnitMedia =
+        mediaRes.status === "fulfilled" && Array.isArray(mediaRes.value)
+            ? mediaRes.value
+            : [];
 
     if (!unit || typeof unit !== "object") {
         return (
@@ -218,6 +227,10 @@ export default async function ViewUnitDetailsPage({ params }) {
     // Lists
     const listings = Array.isArray(unit.listings) ? unit.listings : [];
     const leases = Array.isArray(unit.leases) ? unit.leases : [];
+    const unitMedia = [
+        ...fetchedUnitMedia,
+        ...(Array.isArray(unit?.media) ? unit.media : []),
+    ];
 
     const leaseHeaders = [
         { heading: "Lease" },
@@ -457,6 +470,15 @@ export default async function ViewUnitDetailsPage({ params }) {
                     </p>
                 )}
             </DashboardGridItem>
+
+            {/* Media */}
+            <UnitMediaSection
+                media={unitMedia}
+                propertyId={propertyId || ""}
+                unitId={unit.id || unitId}
+                unitLabel={unitLabel}
+                canManage={false}
+            />
 
             {/* Leases */}
             <DashboardGridItem title="Lease History">

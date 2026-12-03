@@ -25,7 +25,8 @@ import EmptyState from "@/app/_components/EmptyState";
 import HeroBand from "@/app/_components/HeroBand";
 import DeleteUnitButton from "@/app/_components/DeleteUnitButton";
 import StatusChips from "@/app/_components/StatusChips";
-import { getUnitById, getPropertyById } from "@/app/_lib/data-services";
+import UnitMediaSection from "@/app/_components/UnitMediaSection";
+import { getAllMedia, getUnitById, getPropertyById } from "@/app/_lib/data-services";
 import { formatCurrency } from "@/app/_lib/utils";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { toDataServiceError } from "@/app/_lib/api-error";
@@ -141,10 +142,12 @@ export default async function ViewUnitDetailsPage({ params }) {
     const dataErrorMessages = [];
     let unit = null;
     let property = null;
+    let fetchedUnitMedia = [];
 
-    const [unitRes, propertyRes] = await Promise.allSettled([
+    const [unitRes, propertyRes, mediaRes] = await Promise.allSettled([
         fetchUnitData(unitId),
         id ? getPropertyById(id) : Promise.resolve(null),
+        id && unitId ? getAllMedia(id, unitId).catch(() => []) : Promise.resolve([]),
     ]);
 
     if (unitRes.status === "fulfilled") {
@@ -156,6 +159,10 @@ export default async function ViewUnitDetailsPage({ params }) {
     if (propertyRes.status === "fulfilled" && propertyRes.value) {
         const rawProp = propertyRes.value;
         property = rawProp?.data ?? rawProp?.property ?? rawProp;
+    }
+
+    if (mediaRes.status === "fulfilled" && Array.isArray(mediaRes.value)) {
+        fetchedUnitMedia = mediaRes.value;
     }
 
     if (!unit) {
@@ -202,6 +209,10 @@ export default async function ViewUnitDetailsPage({ params }) {
         "—";
 
     const leases = Array.isArray(unit.leases) ? unit.leases : [];
+    const unitMedia = [
+        ...fetchedUnitMedia,
+        ...(Array.isArray(unit.media) ? unit.media : []),
+    ];
 
     const unitDetailsRows = [
         { label: "Unit Number", value: unit.unitNumber, icon: DoorOpen },
@@ -356,6 +367,16 @@ export default async function ViewUnitDetailsPage({ params }) {
                     </p>
                 )}
             </DashboardGridItem>
+
+            {/* Media */}
+            <UnitMediaSection
+                media={unitMedia}
+                propertyId={id}
+                unitId={unit.id || unitId}
+                unitLabel={unitLabel}
+                baseHref={baseHref}
+                canManage
+            />
 
             {/* Leases */}
             <DashboardGridItem title={`Leases (${leases.length})`}>

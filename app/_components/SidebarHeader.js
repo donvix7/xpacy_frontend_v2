@@ -4,7 +4,7 @@ import SearchInput from "./SearchInput";
 import ProfileDisplay from "./ProfileDisplay";
 import DashboardHeading from "./DashboardHeading";
 import MobileProfileMenu from "./MobileProfileMenu";
-import { getPropertyOwnerProfile, getUserProfile } from "../_lib/data-services";
+import { getAllOrganization, getPropertyOwnerProfile, getUserProfile } from "../_lib/data-services";
 import { cookies } from "next/headers";
 import MobileNav from "./MobileNav";
 import { UserPlus } from "lucide-react";
@@ -15,11 +15,28 @@ import ThemeToggle from "./ThemeToggle";
 export default async function SidebarHeader({ role = "user", isOrganizationAdmin = false }) {
     const cookieStore = await cookies();
     const organizationRole = cookieStore.get("organizationRole")?.value || "";
-    const activeRole = getDashboardRole(cookieStore.get("userRole")?.value, organizationRole) || role;
+    const userFlags = cookieStore.get("userFlags")?.value || "";
+    const activeRole = getDashboardRole(cookieStore.get("userRole")?.value, organizationRole, userFlags) || role;
     const normalizedOrganizationRole = normalizeOrganizationRole(organizationRole);
     const organizationRoleIsAdmin = ["admin", "organizationadmin", "organizationadministrator", "organizationowner", "orgadmin", "owner"].includes(normalizedOrganizationRole);
     const activeOrganizationAdmin = isOrganizationAdmin || organizationRoleIsAdmin;
     const activeOrganizationId = cookieStore.get("organizationId")?.value || "";
+    let userHasOrganization = false;
+    if (activeRole === "user") {
+        const rawOrgs = await getAllOrganization().catch(() => []);
+        const orgList = Array.isArray(rawOrgs)
+            ? rawOrgs
+            : Array.isArray(rawOrgs?.organizations)
+              ? rawOrgs.organizations
+              : Array.isArray(rawOrgs?.data?.organizations)
+                ? rawOrgs.data.organizations
+                : Array.isArray(rawOrgs?.items)
+                  ? rawOrgs.items
+                  : Array.isArray(rawOrgs?.data)
+                    ? rawOrgs.data
+                    : [];
+        userHasOrganization = orgList.length > 0;
+    }
     const canCreateOwner = !["admin", "administrator", "superadmin", "superadministrator"].includes(normalizeOrganizationRole(cookieStore.get("userRole")?.value))
         && ["property-owner", "property-manager", "facility-manager"].includes(role)
         && ["property-owner", "property-manager", "facility-manager"].includes(activeRole)
@@ -40,7 +57,9 @@ export default async function SidebarHeader({ role = "user", isOrganizationAdmin
                 {/* Static Navigations hoisted out of Suspense to ensure they always load instantly */}
                 {activeRole === "user" && (
                     <>
-                        <Link href="/admin/add-new-organization" className="xp-btn xp-btn-fill hidden text-sm lg:inline-flex">Create Organization</Link>
+                        {userHasOrganization && (
+                            <Link href="/admin/add-new-organization" className="xp-btn xp-btn-fill hidden text-sm lg:inline-flex">Create Organization</Link>
+                        )}
                         <Link href="/auth/proceed" className="xp-btn xp-btn-fill hidden text-sm lg:inline-flex">Switch organization</Link>
                         <div className="hidden h-10 w-px bg-line lg:block"></div>
                     </>

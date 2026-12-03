@@ -19,8 +19,12 @@ import {
     X,
 } from "lucide-react";
 import SpinnerMini from "../SpinnerMini";
-import { createBlog, updateBlog } from "../../_lib/action";
-import { compressImages } from "../../_lib/image-compression";
+import MediaLibraryPickerModal from "../MediaLibraryPickerModal";
+import { createBlog, updateBlog, uploadMediaFile } from "../../_lib/action";
+import {
+    compressMediaFile,
+    formatCompressionSize,
+} from "../../_lib/media-compression";
 import { buildAutoSlug, randomAlphaNum } from "../../_lib/slug";
 
 /* -------------------------------------------------------------------------- */
@@ -85,6 +89,7 @@ export default function BlogForm({ initialData = null, isEditMode = false }) {
         initialData?.status ?? "DRAFT"
     );
     const [isCompressing, setIsCompressing] = useState(false);
+    const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
 
     const [errors, setErrors] = useState({});
 
@@ -102,14 +107,31 @@ export default function BlogForm({ initialData = null, isEditMode = false }) {
 
         setIsCompressing(true);
         try {
-            const compressed = await compressImages(file);
-            // If createBlog/updateBlog accept a File via FormData, we keep it.
-            // If they expect a URL, you'd upload first and set the returned URL.
-            const previewUrl = URL.createObjectURL(compressed);
-            setCoverImage(previewUrl);
-            // Stash the File on a ref-like state so we can send it:
-            setCoverFile(compressed);
-            toast.success("Cover image ready");
+            const {
+                file: compressed,
+                originalSize,
+                compressedSize,
+                compressed: didCompress,
+            } = await compressMediaFile(file);
+            const fd = new FormData();
+            fd.append("file", compressed);
+            fd.append("kind", "IMAGE");
+            const uploadRes = await uploadMediaFile(fd).catch(() => null);
+
+            if (uploadRes?.success && uploadRes?.url) {
+                setCoverImage(uploadRes.url);
+                setCoverFile(null);
+                toast.success(
+                    didCompress
+                        ? `Cover uploaded (${formatCompressionSize(originalSize)} → ${formatCompressionSize(compressedSize)})`
+                        : "Cover image uploaded"
+                );
+            } else {
+                const previewUrl = URL.createObjectURL(compressed);
+                setCoverImage(previewUrl);
+                setCoverFile(compressed);
+                toast.success("Cover image ready");
+            }
         } catch (err) {
             console.error("Compression error:", err);
             toast.error("Failed to process image");
@@ -380,7 +402,7 @@ export default function BlogForm({ initialData = null, isEditMode = false }) {
                                         className="h-3.5 w-3.5"
                                         aria-hidden="true"
                                     />
-                                    Replace image
+                                    Replace from device
                                     <input
                                         type="file"
                                         accept="image/jpeg,image/png,image/gif,image/webp"
@@ -390,6 +412,27 @@ export default function BlogForm({ initialData = null, isEditMode = false }) {
                                     />
                                 </label>
                             )}
+
+                            <button
+                                type="button"
+                                onClick={() => setMediaPickerOpen(true)}
+                                className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-[11.5px] font-semibold text-primary transition-colors hover:bg-primary/10"
+                            >
+                                <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                                Choose from Media Library
+                            </button>
+
+                            <MediaLibraryPickerModal
+                                open={mediaPickerOpen}
+                                onClose={() => setMediaPickerOpen(false)}
+                                accept="image"
+                                title="Select Cover Image from Media Library"
+                                onSelect={(item) => {
+                                    setCoverImage(item.url || "");
+                                    setCoverFile(null);
+                                    toast.success("Cover image selected from Media Library");
+                                }}
+                            />
 
                             <p className="text-[11px] text-gray-500">
                                 Recommended 1200×630 · max 5 MB

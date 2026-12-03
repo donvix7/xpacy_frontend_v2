@@ -1,15 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import toast from "react-hot-toast";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Receipt } from "lucide-react";
+import { Image as ImageIcon, Receipt, UploadCloud } from "lucide-react";
 import AdminHeader from "@/app/_components/AdminHeader";
 import FormInput from "@/app/_components/FormInput";
+import MediaLibraryPickerModal from "@/app/_components/MediaLibraryPickerModal";
 import SpinnerMini from "@/app/_components/SpinnerMini";
-import { createExpense, updateExpense } from "@/app/_lib/action";
+import { createExpense, updateExpense, uploadMediaFile } from "@/app/_lib/action";
+import {
+    compressMediaFile,
+    formatCompressionSize,
+} from "@/app/_lib/media-compression";
 
 const EXPENSE_CATEGORIES = [
     { value: "REPAIRS", label: "Repairs" },
@@ -78,10 +83,14 @@ export default function ExpenseForm({
 
     const propertiesList = Array.isArray(properties) ? properties : [];
     const [isPending, setIsPending] = useState(false);
+    const [isUploadingReceipt, setIsUploadingReceipt] = useState(false);
+    const [pickerOpen, setPickerOpen] = useState(false);
+    const receiptFileInputRef = useRef(null);
 
     const {
         register,
         handleSubmit,
+        setValue,
         formState: { errors },
         reset,
     } = useForm({
@@ -295,7 +304,67 @@ export default function ExpenseForm({
                             </FormInput>
                         )}
 
-                        <FormInput label="Receipt URL (Optional)" id="receipt">
+                        <div className="flex flex-col gap-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <label htmlFor="receipt" className="text-sm font-medium text-ink">
+                                    Receipt URL (Optional)
+                                </label>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setPickerOpen(true)}
+                                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
+                                    >
+                                        <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                                        Choose from Media Library
+                                    </button>
+                                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-soft/60 px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-primary hover:text-primary">
+                                        <UploadCloud className="h-3.5 w-3.5" aria-hidden="true" />
+                                        {isUploadingReceipt ? "Uploading…" : "Upload file"}
+                                        <input
+                                            ref={receiptFileInputRef}
+                                            type="file"
+                                            accept="image/*,application/pdf"
+                                            disabled={isUploadingReceipt}
+                                            className="hidden"
+                                            onChange={async (e) => {
+                                                const file = e.target.files?.[0];
+                                                if (!file) return;
+                                                setIsUploadingReceipt(true);
+                                                try {
+                                                    const {
+                                                        file: readyFile,
+                                                        originalSize,
+                                                        compressedSize,
+                                                        compressed,
+                                                    } = await compressMediaFile(file);
+                                                    const fd = new FormData();
+                                                    fd.append("file", readyFile);
+                                                    fd.append("kind", "DOCUMENT");
+                                                    const res = await uploadMediaFile(fd);
+                                                    if (res?.success && res?.url) {
+                                                        setValue("receipt", res.url, { shouldDirty: true });
+                                                        toast.success(
+                                                            compressed
+                                                                ? `Receipt uploaded (compressed ${formatCompressionSize(originalSize)} → ${formatCompressionSize(compressedSize)})`
+                                                                : "Receipt uploaded!"
+                                                        );
+                                                    } else {
+                                                        toast.error(res?.message || "Failed to upload receipt.");
+                                                    }
+                                                } catch (err) {
+                                                    toast.error(err?.message || "Failed to upload receipt.");
+                                                } finally {
+                                                    setIsUploadingReceipt(false);
+                                                    if (receiptFileInputRef.current) {
+                                                        receiptFileInputRef.current.value = "";
+                                                    }
+                                                }
+                                            }}
+                                        />
+                                    </label>
+                                </div>
+                            </div>
                             <input
                                 {...register("receipt")}
                                 type="url"
@@ -303,7 +372,18 @@ export default function ExpenseForm({
                                 placeholder="https://storage.example.com/receipts/invoice.pdf"
                                 className={`font-mono ${inputClass(errors.receipt)}`}
                             />
-                        </FormInput>
+                        </div>
+
+                        <MediaLibraryPickerModal
+                            open={pickerOpen}
+                            onClose={() => setPickerOpen(false)}
+                            accept="all"
+                            title="Choose Receipt from Media Library"
+                            onSelect={(item) => {
+                                setValue("receipt", item.url || "", { shouldDirty: true });
+                                toast.success("Selected from Media Library");
+                            }}
+                        />
 
                         <FormInput label="Description" id="description">
                             <textarea

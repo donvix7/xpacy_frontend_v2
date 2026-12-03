@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ExternalLink, Eye, Film, Image as ImageIcon, X } from "lucide-react";
+import { Check, Copy, ExternalLink, Eye, Film, Image as ImageIcon, X } from "lucide-react";
+import toast from "react-hot-toast";
+import {
+    formatMediaDate,
+    formatMediaFileSize,
+    resolveMediaUrl,
+} from "@/app/_lib/media-url";
 
 function detectVideo(url, kind, mimeType) {
     const mime = String(mimeType || "").toLowerCase();
@@ -31,10 +37,18 @@ export default function MediaPreviewModalButton({
     caption = "",
     kind = "IMAGE",
     mimeType = "",
+    fileName = "",
+    fileSize = null,
+    createdAt = "",
+    updatedAt = "",
+    mediaId = "",
+    uploadedById = "",
+    rawUrl = "",
     variant = "compact", // "compact" | "hero"
     label = "Open",
 }) {
     const [open, setOpen] = useState(false);
+    const [copiedField, setCopiedField] = useState("");
 
     useEffect(() => {
         if (!open) return;
@@ -52,10 +66,36 @@ export default function MediaPreviewModalButton({
         };
     }, [open]);
 
-    if (!url) return null;
+    const resolvedUrl = resolveMediaUrl(url || rawUrl);
+    if (!resolvedUrl) return null;
 
-    const isVideo = detectVideo(url, kind, mimeType);
-    const isImage = detectImage(url, kind, mimeType);
+    const isVideo = detectVideo(resolvedUrl, kind, mimeType);
+    const isImage = detectImage(resolvedUrl, kind, mimeType);
+    const displayTitle = fileName || title || "Media Preview";
+    const formattedSize = formatMediaFileSize(fileSize);
+    const formattedCreated = formatMediaDate(createdAt, { withTime: true });
+    const formattedUpdated = formatMediaDate(updatedAt, { withTime: true });
+    const hasMetadata = Boolean(
+        kind ||
+            mimeType ||
+            formattedSize !== "—" ||
+            formattedCreated !== "—" ||
+            formattedUpdated !== "—" ||
+            mediaId ||
+            uploadedById
+    );
+
+    const handleCopy = async (text, field) => {
+        if (!text) return;
+        try {
+            await navigator.clipboard.writeText(String(text));
+            setCopiedField(field);
+            toast.success(`${field === "id" ? "Media ID" : "Media URL"} copied`);
+            setTimeout(() => setCopiedField(""), 1800);
+        } catch {
+            toast.error("Failed to copy to clipboard");
+        }
+    };
 
     const buttonClass =
         variant === "hero"
@@ -81,7 +121,7 @@ export default function MediaPreviewModalButton({
                     className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
                     role="dialog"
                     aria-modal="true"
-                    aria-label={title}
+                    aria-label={displayTitle}
                     onClick={() => setOpen(false)}
                 >
                     <div
@@ -100,9 +140,9 @@ export default function MediaPreviewModalButton({
                                 </span>
                                 <div className="min-w-0">
                                     <h3 className="truncate text-sm font-semibold text-ink">
-                                        {title}
+                                        {displayTitle}
                                     </h3>
-                                    {caption && caption !== title ? (
+                                    {caption && caption !== displayTitle ? (
                                         <p className="truncate text-xs text-mute">
                                             {caption}
                                         </p>
@@ -112,7 +152,7 @@ export default function MediaPreviewModalButton({
 
                             <div className="flex shrink-0 items-center gap-2">
                                 <a
-                                    href={url}
+                                    href={resolvedUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-primary hover:text-primary"
@@ -135,16 +175,16 @@ export default function MediaPreviewModalButton({
                         <div className="flex flex-1 items-center justify-center overflow-auto bg-black/90 p-4">
                             {isVideo ? (
                                 <video
-                                    src={url}
+                                    src={resolvedUrl}
                                     controls
-                                    className="max-h-[75vh] w-full rounded-lg"
+                                    className="max-h-[70vh] w-full rounded-lg"
                                 />
                             ) : isImage ? (
                                 /* eslint-disable-next-line @next/next/no-img-element */
                                 <img
-                                    src={url}
-                                    alt={title}
-                                    className="max-h-[75vh] w-auto max-w-full rounded-lg object-contain"
+                                    src={resolvedUrl}
+                                    alt={displayTitle}
+                                    className="max-h-[70vh] w-auto max-w-full rounded-lg object-contain"
                                 />
                             ) : (
                                 <div className="flex flex-col items-center gap-3 py-10 text-center text-white">
@@ -152,7 +192,7 @@ export default function MediaPreviewModalButton({
                                         Preview is not available for this file type.
                                     </p>
                                     <a
-                                        href={url}
+                                        href={resolvedUrl}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-side hover:bg-white/90"
@@ -163,10 +203,73 @@ export default function MediaPreviewModalButton({
                                 </div>
                             )}
                         </div>
+
+                        {/* Metadata Footer */}
+                        {hasMetadata && (
+                            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line bg-soft/40 px-5 py-3 text-xs text-mute">
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                                    {kind && (
+                                        <span>
+                                            <strong className="font-semibold text-ink">Kind:</strong>{" "}
+                                            {String(kind).toUpperCase()}
+                                        </span>
+                                    )}
+                                    {mimeType && (
+                                        <span className="font-mono">
+                                            <strong className="font-sans font-semibold text-ink">MIME:</strong>{" "}
+                                            {mimeType}
+                                        </span>
+                                    )}
+                                    {formattedSize !== "—" && (
+                                        <span className="font-mono">
+                                            <strong className="font-sans font-semibold text-ink">Size:</strong>{" "}
+                                            {formattedSize}
+                                        </span>
+                                    )}
+                                    {formattedCreated !== "—" && (
+                                        <span>
+                                            <strong className="font-semibold text-ink">Uploaded:</strong>{" "}
+                                            {formattedCreated}
+                                        </span>
+                                    )}
+                                    {formattedUpdated !== "—" && formattedUpdated !== formattedCreated && (
+                                        <span>
+                                            <strong className="font-semibold text-ink">Updated:</strong>{" "}
+                                            {formattedUpdated}
+                                        </span>
+                                    )}
+                                    {uploadedById && (
+                                        <span className="font-mono" title={uploadedById}>
+                                            <strong className="font-sans font-semibold text-ink">Uploader:</strong>{" "}
+                                            {String(uploadedById).slice(0, 8)}…
+                                        </span>
+                                    )}
+                                </div>
+
+                                {mediaId && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleCopy(mediaId, "id")}
+                                        title={`Copy Media ID: ${mediaId}`}
+                                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-line bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-ink transition-colors hover:border-primary hover:text-primary"
+                                    >
+                                        {copiedField === "id" ? (
+                                            <Check className="h-3 w-3 text-emerald-600" />
+                                        ) : (
+                                            <Copy className="h-3 w-3" />
+                                        )}
+                                        <span>
+                                            {copiedField === "id"
+                                                ? "Copied ID"
+                                                : `ID: ${String(mediaId).slice(0, 8)}…`}
+                                        </span>
+                                    </button>
+                                )}
+                            </div>
+                        )}
                     </div>
                 </div>
             )}
         </>
     );
 }
-

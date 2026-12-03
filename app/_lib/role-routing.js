@@ -25,14 +25,58 @@ const dashboardRoleByOrganizationRole = {
     tenant: "user",
 };
 
-export function getDashboardRole(userRole, organizationRole) {
+export function parseUserFlags(flagsInput) {
+    if (!flagsInput) return null;
+    if (typeof flagsInput === "object" && !Array.isArray(flagsInput)) {
+        return {
+            isTenant: Boolean(flagsInput.isTenant),
+            isPropertyOwner: Boolean(flagsInput.isPropertyOwner),
+            isManager: Boolean(flagsInput.isManager),
+            isOrgOwner: Boolean(flagsInput.isOrgOwner),
+        };
+    }
+    if (typeof flagsInput === "string") {
+        try {
+            const parsed = JSON.parse(flagsInput);
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                return {
+                    isTenant: Boolean(parsed.isTenant),
+                    isPropertyOwner: Boolean(parsed.isPropertyOwner),
+                    isManager: Boolean(parsed.isManager),
+                    isOrgOwner: Boolean(parsed.isOrgOwner),
+                };
+            }
+        } catch {
+            return null;
+        }
+    }
+    return null;
+}
+
+export function getDashboardRoleFromFlags(flagsInput) {
+    const flags = parseUserFlags(flagsInput);
+    if (!flags) return null;
+    if (flags.isOrgOwner) return "facility-manager";
+    if (flags.isManager) return "property-manager";
+    if (flags.isPropertyOwner) return "property-owner";
+    if (flags.isTenant) return "user";
+    return null;
+}
+
+export function getDashboardRole(userRole, organizationRole, userFlags) {
     const normalizedUserRole = normalizeRole(userRole);
     const baseDashboardRole = dashboardRoleByUserRole[normalizedUserRole];
     if (baseDashboardRole === "admin") return baseDashboardRole;
 
-    return dashboardRoleByOrganizationRole[normalizeRole(organizationRole)]
-        || baseDashboardRole
-        || null;
+    const orgDashboardRole = dashboardRoleByOrganizationRole[normalizeRole(organizationRole)];
+    if (orgDashboardRole) return orgDashboardRole;
+
+    if (!baseDashboardRole || baseDashboardRole === "user") {
+        const flagDashboardRole = getDashboardRoleFromFlags(userFlags);
+        if (flagDashboardRole) return flagDashboardRole;
+    }
+
+    return baseDashboardRole || null;
 }
 
 export function getDashboardPath(role) {

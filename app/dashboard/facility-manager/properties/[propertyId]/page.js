@@ -54,7 +54,7 @@ export default async function Page({ params }) {
         return (
             <div className="space-y-6 p-2 sm:p-4">
                 <Link
-                    href="/dashboard/property-owner/properties"
+                    href="/dashboard/facility-manager/properties"
                     className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.2em] text-gray-500 transition-colors hover:text-primary"
                 >
                     <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -131,7 +131,7 @@ export default async function Page({ params }) {
                     <DataErrorNotice messages={dataErrorMessages} />
                 ) : null}
                 <Link
-                    href="/dashboard/property-owner/properties"
+                    href="/dashboard/facility-manager/properties"
                     className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.2em] text-gray-500 transition-colors hover:text-primary"
                 >
                     <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -174,7 +174,7 @@ export default async function Page({ params }) {
             availableOwners={availableOwners}
             availableMembers={availableMembers}
             organizationName={organizationName}
-            basePath="/dashboard/property-owner"
+            basePath="/dashboard/facility-manager"
             dataErrorMessages={dataErrorMessages}
         />
     );
