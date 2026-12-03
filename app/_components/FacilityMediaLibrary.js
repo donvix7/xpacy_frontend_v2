@@ -12,7 +12,6 @@ import {
   Image as ImageIcon,
   Layers,
   LayoutGrid,
-  Link2,
   List,
   Pencil,
   Plus,
@@ -315,30 +314,6 @@ export default function FacilityMediaLibrary({
       setTimeout(() => setCopiedId(null), 1800);
     } catch {
       toast.error("Could not copy Media ID");
-    }
-  };
-
-  const handleAttachExisting = (mediaItem) => {
-    if (objectPreviewUrl) URL.revokeObjectURL(objectPreviewUrl);
-    const assetId = String(mediaItem?.mediaId || mediaItem?.id || mediaItem?._id || "").trim();
-    const resolvedUrl = getMediaUrl(mediaItem);
-    const itemFileName = mediaItem?.fileName || mediaItem?.media?.fileName || "";
-    const itemFileSize = mediaItem?.fileSize ?? mediaItem?.media?.fileSize;
-    const itemMime = mediaItem?.mimeType || mediaItem?.media?.mimeType || "";
-    const itemKind = getMediaKind(mediaItem) || "IMAGE";
-
-    setSelectedFile(null);
-    setObjectPreviewUrl("");
-    setMediaId(assetId);
-    setPreviewUrl(resolvedUrl);
-    setFileName(itemFileName);
-    setFileSize(itemFileSize != null ? String(itemFileSize) : "");
-    setMimeType(itemMime);
-    setKind(itemKind);
-    if (mediaItem?.caption) setCaption(mediaItem.caption);
-    setUploadOpen(true);
-    if (typeof window !== "undefined") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
     }
   };
 
@@ -834,23 +809,19 @@ export default function FacilityMediaLibrary({
                       </div>
                     )}
 
-                    <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wider text-primary shadow-sm">
-                      {titleCase(itemKind)}
-                    </span>
+                    
                     {item?.unitName ? (
                       <span className="absolute right-3 top-3 rounded-full bg-slate-900/80 px-2.5 py-0.5 text-[10px] font-semibold text-white">
                         {item.unitName}
                       </span>
                     ) : itemMime ? (
-                      <span className="absolute right-3 top-3 rounded-full bg-slate-900/75 px-2.5 py-0.5 font-mono text-[10px] font-medium text-white">
-                        {itemMime}
-                      </span>
+                      <></>
                     ) : null}
                   </div>
 
                   <div className="flex flex-1 flex-col gap-2 p-4">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-ink" title={title}>
+                      <p className="truncate text-xs font-semibold text-ink" title={title}>
                         {title}
                       </p>
                       {item?.caption && item.caption !== title && (
@@ -938,16 +909,6 @@ export default function FacilityMediaLibrary({
                       </div>
 
                       <div className="flex items-center gap-1.5">
-                        {!isAttached && assetMediaId && properties.length > 0 ? (
-                          <button
-                            type="button"
-                            onClick={() => handleAttachExisting(item)}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-primary/30 bg-primary/5 px-2.5 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
-                          >
-                            <Link2 className="h-3 w-3" />
-                            Attach
-                          </button>
-                        ) : null}
                         {editHref && (
                           <Link
                             href={editHref}
@@ -956,11 +917,12 @@ export default function FacilityMediaLibrary({
                             <Pencil className="h-3 w-3" />
                           </Link>
                         )}
-                        {isAttached && (item?.id || item?._id) && (
+                        {(isAttached ? item?.id || item?._id : assetMediaId) && (
                           <DeleteMediaButton
-                            mediaId={item.id || item._id}
+                            mediaId={isAttached ? item.id || item._id : assetMediaId}
                             mediaTitle={title}
-                            propertyId={itemPropId || null}
+                            propertyId={isAttached ? itemPropId || null : null}
+                            scope={isAttached ? "property" : "library"}
                             variant="compact"
                           />
                         )}
@@ -1116,21 +1078,12 @@ export default function FacilityMediaLibrary({
                               {copiedId === id ? "Copied" : "Copy URL"}
                             </button>
                           )}
-                          {!isAttached && assetMediaId && properties.length > 0 ? (
-                            <button
-                              type="button"
-                              onClick={() => handleAttachExisting(item)}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-primary/30 bg-primary/5 px-2.5 py-1 text-xs font-semibold text-primary hover:bg-primary/10"
-                            >
-                              <Link2 className="h-3 w-3" />
-                              Attach
-                            </button>
-                          ) : null}
-                          {isAttached && (item?.id || item?._id) && (
+                          {(isAttached ? item?.id || item?._id : assetMediaId) && (
                             <DeleteMediaButton
-                              mediaId={item.id || item._id}
+                              mediaId={isAttached ? item.id || item._id : assetMediaId}
                               mediaTitle={title}
-                              propertyId={itemPropId || null}
+                              propertyId={isAttached ? itemPropId || null : null}
+                              scope={isAttached ? "property" : "library"}
                               variant="compact"
                             />
                           )}

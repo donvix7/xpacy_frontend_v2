@@ -240,7 +240,6 @@ export async function handleUserLogin(userData, requestedRedirectUrl = "") {
     body: JSON.stringify({ ...userData }),
   });
   const data = await response.json();
-  console.log(data)
   if (!response.ok || data?.success === false) {
     return { success: false, message: data?.message || "Unable to log in. Check your details and try again." };
   }
@@ -2558,7 +2557,6 @@ export async function deleteMedia(id, propertyId = null) {
         body: JSON.stringify({}),
       }
     );
-    console.log(response)
 
     let resData = null;
     try {
@@ -2591,6 +2589,76 @@ export async function deleteMedia(id, propertyId = null) {
         `/dashboard/facility-manager/properties/${propertyId}/media`
       );
     }
+    revalidatePath("/dashboard/facility-manager/media");
+    revalidatePath("/dashboard/property-owner/media");
+    revalidatePath("/dashboard/property-manager/media");
+
+    return {
+      success: true,
+      data: resData?.data ?? resData,
+      message: resData?.message || "Media deleted successfully!",
+    };
+  } catch (error) {
+    return {
+      success: false,
+      message: error?.message || "Failed to delete media.",
+    };
+  }
+}
+
+export async function deleteUploadedMedia(id) {
+  try {
+    const cookieStore = await cookies();
+    const tokenVal = cookieStore.get("token")?.value;
+
+    if (!tokenVal) {
+      return {
+        success: false,
+        message: "Please log in to delete this media item.",
+        status: 401,
+      };
+    }
+
+    const cleanId = String(id || "").trim();
+    if (!cleanId) {
+      return {
+        success: false,
+        message: "Media ID is required to delete.",
+        status: 400,
+      };
+    }
+
+    const response = await safeFetch(
+      `https://services.xpacy.com/api/v1/media/${encodeURIComponent(cleanId)}`,
+      {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${tokenVal}`,
+          Accept: "application/json",
+        },
+      }
+    );
+
+    let resData = null;
+    try {
+      resData = await response.json();
+    } catch {
+      resData = { message: response.statusText };
+    }
+
+    if (!response.ok) {
+      const errorMessage = Array.isArray(resData?.message)
+        ? resData.message.join(", ")
+        : resData?.message ||
+          resData?.error ||
+          `Failed to delete media (${response.status}).`;
+      return {
+        success: false,
+        message: errorMessage,
+        status: response.status,
+      };
+    }
+
     revalidatePath("/dashboard/facility-manager/media");
     revalidatePath("/dashboard/property-owner/media");
     revalidatePath("/dashboard/property-manager/media");

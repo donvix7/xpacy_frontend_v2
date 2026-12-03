@@ -4,13 +4,14 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Trash2, AlertTriangle, Loader2, X } from "lucide-react";
-import { deleteMedia } from "@/app/_lib/action";
+import { deleteMedia, deleteUploadedMedia } from "@/app/_lib/action";
 
 export default function DeleteMediaButton({
     mediaId,
     mediaTitle = "this media item",
     propertyId = null,
     redirectTo = null,
+    scope = "property", // "property" | "library"
     variant = "hero", // "hero" | "compact"
 }) {
     const router = useRouter();
@@ -20,7 +21,11 @@ export default function DeleteMediaButton({
     const handleDelete = () => {
         if (!mediaId || isPending) return;
         setIsPending(true);
-        toast.promise(deleteMedia(mediaId, propertyId), {
+        const deletePromise =
+            scope === "library"
+                ? deleteUploadedMedia(mediaId)
+                : deleteMedia(mediaId, propertyId);
+        toast.promise(deletePromise, {
             loading: "Deleting media...",
             success: (res) => {
                 setIsPending(false);
