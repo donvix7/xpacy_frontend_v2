@@ -1,11 +1,12 @@
 "use client";
 
 import FormInput from "@/app/_components/FormInput";
+import MediaAttachmentField from "@/app/_components/MediaAttachmentField";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import toast from "react-hot-toast";
 import SpinnerMini from "@/app/_components/SpinnerMini";
-import { createUnit, updateUnit } from "@/app/_lib/action";
+import { createMedia, createUnit, updateUnit } from "@/app/_lib/action";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import AdminHeader from "@/app/_components/AdminHeader";
@@ -60,6 +61,8 @@ export default function UnitForm({
               : "/dashboard/property-owner/properties");
 
     const [isPending, setIsPending] = useState(false);
+    const [mediaItems, setMediaItems] = useState([]);
+    const [isUploadingMedia, setIsUploadingMedia] = useState(false);
     const buildingsList = Array.isArray(buildings) ? buildings : [];
 
     const {
@@ -82,15 +85,17 @@ export default function UnitForm({
             squareMeters: effectiveData?.squareMeters ?? "",
             furnished: Boolean(effectiveData?.furnished),
             status: (effectiveData?.status || "AVAILABLE").toUpperCase(),
-            monthlyRent: effectiveData?.monthlyRent ?? "",
+            /*monthlyRent: effectiveData?.monthlyRent ?? "",
             securityDeposit: effectiveData?.securityDeposit ?? "",
             salePrice: effectiveData?.salePrice ?? "",
             shortletPrice: effectiveData?.shortletPrice ?? "",
-            description: effectiveData?.description || "",
+            */description: effectiveData?.description || "",
         },
     });
 
     const onSubmit = (data) => {
+        if (isPending || isUploadingMedia) return;
+
         const payload = {
             unitNumber: (data.unitNumber || "").trim(),
             buildingId: (data.buildingId || "").trim(),
@@ -108,27 +113,87 @@ export default function UnitForm({
             description: (data.description || "").trim(),
         };
 
-        const actionPromise =
-            isEditMode && unitId
-                ? updateUnit(unitId, payload, propertyId)
-                : createUnit(payload, propertyId);
+        const runSave = async () => {
+            const res =
+                isEditMode && unitId
+                    ? await updateUnit(unitId, payload, propertyId)
+                    : await createUnit(payload, propertyId);
+
+            if (!res?.success) {
+                throw new Error(
+                    res?.message ||
+                        res?.errors?.[0]?.message ||
+                        "Failed to save unit."
+                );
+            }
+
+            const createdUnitId = String(
+                res?.data?.id ||
+                    res?.data?._id ||
+                    res?.data?.unit?.id ||
+                    res?.data?.unit?._id ||
+                    ""
+            ).trim();
+            const targetUnitId = String(
+                isEditMode ? unitId : createdUnitId
+            ).trim();
+            const targetPropId = String(
+                propertyId ||
+                    res?.data?.propertyId ||
+                    effectiveData?.propertyId ||
+                    ""
+            ).trim();
+
+            let failedMediaCount = 0;
+            if (targetPropId && targetUnitId && mediaItems.length > 0) {
+                const mediaRes = await createMedia({
+                    propertyId: targetPropId,
+                    unitId: targetUnitId,
+                    items: mediaItems.map((item, idx) => ({
+                        mediaId: item.mediaId,
+                        ...(item.caption?.trim()
+                            ? { caption: item.caption.trim() }
+                            : {}),
+                        sortOrder: idx,
+                    })),
+                });
+                failedMediaCount = Array.isArray(mediaRes?.failed)
+                    ? mediaRes.failed.length
+                    : mediaRes?.success
+                      ? 0
+                      : mediaItems.length;
+            }
+
+            return { res, createdUnitId, failedMediaCount };
+        };
 
         setIsPending(true);
-        toast.promise(actionPromise, {
+        toast.promise(runSave(), {
             loading: isEditMode ? "Updating unit..." : "Creating unit...",
-            success: (res) => {
+            success: ({ res, createdUnitId, failedMediaCount }) => {
                 setIsPending(false);
-                if (!res?.success) {
-                    throw new Error(
-                        res?.message ||
-                            res?.errors?.[0]?.message ||
-                            "Failed to save unit."
+                if (!isEditMode) {
+                    reset();
+                    setMediaItems([]);
+                }
+                if (failedMediaCount > 0) {
+                    toast.error(
+                        `${failedMediaCount} media attachment${failedMediaCount === 1 ? "" : "s"} could not be linked to this unit.`
                     );
                 }
-                if (!isEditMode) reset();
+                let nextHref = backHref;
+                if (!isEditMode) {
+                    const params = new URLSearchParams();
+                    if (propertyId) params.set("propertyId", String(propertyId).trim());
+                    if (createdUnitId) params.set("unitId", createdUnitId);
+                    if (returnTo) params.set("returnTo", returnTo);
+                    nextHref = params.toString()
+                        ? `/admin/add-new-listing?${params.toString()}`
+                        : "/admin/add-new-listing";
+                }
                 router.refresh();
                 setTimeout(() => {
-                    router.push(backHref);
+                    router.push(nextHref);
                 }, 600);
                 return (
                     res?.message ||
@@ -332,10 +397,8 @@ export default function UnitForm({
 
                     {/* Section 3: Pricing & Description */}
                     <div className="flex flex-col gap-6">
-                        <p className="text-base font-semibold text-ink border-b border-line pb-3">
-                            Pricing & Description
-                        </p>
-
+                       
+                        {/*
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                             <FormInput label="Monthly Rent (₦)" id="monthlyRent">
                                 <input
@@ -392,7 +455,7 @@ export default function UnitForm({
                                     className={inputClass(errors.shortletPrice)}
                                 />
                             </FormInput>
-                        </div>
+                        </div>*/}
 
                         <div className="w-full flex flex-col space-y-2 font-mono">
                             <label
@@ -413,6 +476,17 @@ export default function UnitForm({
                     </div>
 
                     {!isReadOnly && (
+                        <MediaAttachmentField
+                            items={mediaItems}
+                            onChange={setMediaItems}
+                            onUploadingChange={setIsUploadingMedia}
+                            disabled={isPending}
+                            heading="Unit Media (Optional)"
+                            description="Upload photos or walkthrough videos, or select from your Media Library to attach to this unit."
+                        />
+                    )}
+
+                    {!isReadOnly && (
                         <div className="flex items-center justify-end gap-3 pt-4 border-t border-line">
                             <Link
                                 href={backHref}
@@ -421,7 +495,7 @@ export default function UnitForm({
                                 Cancel
                             </Link>
                             <button
-                                disabled={isPending}
+                                disabled={isPending || isUploadingMedia}
                                 type="submit"
                                 className="xp-btn xp-btn-fill px-5 py-2 font-mono text-sm disabled:cursor-not-allowed disabled:opacity-50"
                             >

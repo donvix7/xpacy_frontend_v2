@@ -1131,7 +1131,6 @@ function normalizeMediaRecord(item, fallbackProp = null) {
 
 export async function getAllMedia(propertyId = "", unitId = "") {
 
-  console.log("media Ids",propertyId,unitId)
   const token = await getRawToken();
   if (!token) return [];
   const isObj = propertyId && typeof propertyId === "object";
@@ -1160,6 +1159,7 @@ export async function getAllMedia(propertyId = "", unitId = "") {
 
     await ensureApiSuccess(response, "getAllMedia");
     const payload = await response.json();
+    console.log("payload",payload)
 
     const list =
       [

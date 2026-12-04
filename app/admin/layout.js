@@ -1,8 +1,89 @@
-export default function AdminLayout({ children }) {
-    return (
-        <div className="xp-dashboard min-h-screen bg-canvas text-ink flex flex-col">
-            {children}
-        </div>
-    );
+import { cookies, headers } from "next/headers";
+import AppHeader from "@/app/_components/AppHeader";
+import Footer from "@/app/_components/Footer";
+import EmptyState from "@/app/_components/EmptyState";
+import { getActiveOrganizationRole } from "@/app/_lib/data-services";
+import { parseUserFlags } from "@/app/_lib/role-routing";
+
+function normalizeRole(role) {
+  return String(role || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]/g, "");
 }
 
+const ALLOWED_MANAGEMENT_ROLES = new Set([
+  "propertyowner",
+  "owner",
+  "organizationowner",
+  "organizationadmin",
+  "organizationadministrator",
+  "orgowner",
+  "orgadmin",
+  "facilitymanager",
+  "propertymanager",
+  "admin",
+  "administrator",
+  "superadmin",
+  "superadministrator",
+]);
+
+const GENERAL_AUTH_ADMIN_PREFIXES = [
+  "/admin/fund-wallet",
+  "/admin/add-new-organization",
+];
+
+export default async function AdminLayout({ children }) {
+  const cookieStore = await cookies();
+  const headerStore = await headers();
+  const pathname = headerStore.get("x-pathname") || "";
+  const token = cookieStore.get("token")?.value;
+
+  const userRole = normalizeRole(cookieStore.get("userRole")?.value);
+  let organizationRole = normalizeRole(
+    cookieStore.get("organizationRole")?.value
+  );
+  if (!organizationRole && token) {
+    organizationRole = normalizeRole(
+      await getActiveOrganizationRole().catch(() => "")
+    );
+  }
+
+  const flags = parseUserFlags(cookieStore.get("userFlags")?.value);
+  const isOrgAdminCookie =
+    cookieStore.get("organizationAdmin")?.value === "1";
+
+  const isGeneralAuthRoute = GENERAL_AUTH_ADMIN_PREFIXES.some((prefix) =>
+    pathname.startsWith(prefix)
+  );
+
+  const isAllowedRole =
+    isGeneralAuthRoute ||
+    isOrgAdminCookie ||
+    Boolean(flags?.isOrgOwner || flags?.isManager || flags?.isPropertyOwner) ||
+    ALLOWED_MANAGEMENT_ROLES.has(userRole) ||
+    ALLOWED_MANAGEMENT_ROLES.has(organizationRole);
+
+  const hasAccess = Boolean(token) && isAllowedRole;
+
+  return (
+    <div className="flex min-h-screen flex-col bg-canvas text-ink">
+      <main className="w-full max-w-7xl flex-1 mx-auto p-3 sm:p-6 lg:p-8 space-y-6">
+        {hasAccess ? (
+          children
+        ) : (
+          <EmptyState
+            message={
+              token
+                ? "Only property owners, property managers, facility managers, and administrators can access this page."
+                : "Please log in to access this page."
+            }
+            cta={token ? "Go to Dashboard" : "Log in"}
+            link={token ? "/dashboard" : "/auth/log-in"}
+          />
+        )}
+      </main>
+      <Footer />
+    </div>
+  );
+}

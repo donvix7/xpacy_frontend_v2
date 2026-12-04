@@ -43,24 +43,8 @@ function toListingArray(payload) {
   return [];
 }
 
-function propertyToCardItem(property) {
-  const propertyId = property?.id || property?._id || property?.propertyId;
-  return {
-    id: propertyId,
-    propertyId,
-    title: property?.name || property?.property_name || property?.title || "Property",
-    description: property?.description || property?.property_description || "",
-    status: property?.status || property?.property_status || "ACTIVE",
-    listingType:
-      property?.listingType ||
-      property?.listing_type ||
-      property?.propertyType ||
-      property?.property_type ||
-      "RESIDENTIAL",
-    price: property?.price ?? property?.property_price ?? null,
-    currency: property?.currency || "NGN",
-    property,
-  };
+function isPublishedListing(listing) {
+  return String(listing?.status || "").trim().toUpperCase() === "PUBLISHED";
 }
 
 export default async function AdminListingsPage({ searchParams }) {
@@ -138,28 +122,39 @@ export default async function AdminListingsPage({ searchParams }) {
     ...rentedProperties,
   ];
 
-  let listings = [];
+  let uniqueProperties = [];
 
   if (hasValidOrgId) {
+    const scopedFromUser = filterPropertiesByOrganization(
+      allUserProperties,
+      organizationId
+    );
+    const merged = [...orgProperties, ...scopedFromUser];
+    const seenIds = new Set();
+    uniqueProperties = merged.filter((property) => {
+      const propId = String(
+        property?.id || property?._id || property?.propertyId || ""
+      ).trim();
+      if (!propId || seenIds.has(propId)) return false;
+      seenIds.add(propId);
+      return true;
+    });
+  } else {
+    const seenIds = new Set();
+    uniqueProperties = allUserProperties.filter((property) => {
+      const propId = String(
+        property?.id || property?._id || property?.propertyId || ""
+      ).trim();
+      if (!propId || seenIds.has(propId)) return false;
+      seenIds.add(propId);
+      return true;
+    });
+  }
+
+  let listings = [];
+
+  if (uniqueProperties.length > 0) {
     try {
-      const scopedFromUser = filterPropertiesByOrganization(
-        allUserProperties,
-        organizationId
-      );
-
-      // Merge org properties + user's org-scoped properties and dedupe by property id
-      const merged = [...orgProperties, ...scopedFromUser];
-      const seenIds = new Set();
-      const uniqueProperties = merged.filter((property) => {
-        const propId = String(
-          property?.id || property?._id || property?.propertyId || ""
-        ).trim();
-        if (!propId || seenIds.has(propId)) return false;
-        seenIds.add(propId);
-        return true;
-      });
-
-      // Enrich each property with its listings if available, otherwise display the property itself
       const itemsByProperty = await Promise.all(
         uniqueProperties.map(async (property) => {
           const propertyId = String(
@@ -168,48 +163,41 @@ export default async function AdminListingsPage({ searchParams }) {
 
           try {
             const fetchedListings = await getListingById(propertyId, token);
-            const propertyListings = toListingArray(fetchedListings);
+            const publishedListings = toListingArray(fetchedListings).filter(
+              isPublishedListing
+            );
 
-            if (propertyListings.length > 0) {
-              return propertyListings.map((listing) => ({
-                ...listing,
-                property: {
-                  ...property,
-                  ...(listing.property &&
-                  typeof listing.property === "object" &&
-                  !Array.isArray(listing.property)
-                    ? listing.property
-                    : {}),
-                },
-                propertyId: listing.propertyId || propertyId,
-              }));
-            }
+            return publishedListings.map((listing) => ({
+              ...listing,
+              property: {
+                ...property,
+                ...(listing.property &&
+                typeof listing.property === "object" &&
+                !Array.isArray(listing.property)
+                  ? listing.property
+                  : {}),
+              },
+              propertyId: listing.propertyId || propertyId,
+            }));
           } catch {
-            // Fall back to showing the property card itself
+            return [];
           }
-
-          return [propertyToCardItem(property)];
         })
       );
 
-      listings = itemsByProperty.flat();
+      const seenListingIds = new Set();
+      listings = itemsByProperty.flat().filter((listing) => {
+        const lid = String(listing?.id || listing?._id || "").trim();
+        if (lid && seenListingIds.has(lid)) return false;
+        if (lid) seenListingIds.add(lid);
+        return true;
+      });
     } catch (error) {
       console.warn(
-        "Failed to load organization properties for listings page:",
+        "Failed to load published listings for listings page:",
         error
       );
     }
-  } else {
-    // No organizationId in URL or session → show user's properties as fallback
-    const seenIds = new Set();
-    listings = allUserProperties
-      .filter((property) => {
-        const propId = String(property?.id || property?._id || "").trim();
-        if (!propId || seenIds.has(propId)) return false;
-        seenIds.add(propId);
-        return true;
-      })
-      .map(propertyToCardItem);
   }
 
   return (

@@ -24,6 +24,7 @@ import {
     UserRound,
     Wrench,
     Files,
+    Play,
 } from "lucide-react";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import AuditLogSection from "@/app/_components/AuditLogSection";
@@ -390,11 +391,61 @@ export default function PropertyDetailsView({
     ];
 
     const countCards = [
-        { label: "Units", href: `${basePath}/properties/${property.id}/units`, value: property.counts.units, icon: DoorOpen },
-        { label: "Buildings", href: `${basePath}/properties/${property.id}/buildings`, value: property.counts.buildings, icon: Building2 },
-        { label: "Listings", href: `${basePath}/properties/${property.id}/listings`, value: property.counts.listings, icon: Tag },
-        { label: "Leases", href: `${basePath}/properties/${property.id}/leases`, value: property.counts.leases, icon: FileText },
-        { label: "Bookings", href: `${basePath}/properties/${property.id}/bookings`, value: property.counts.bookings, icon: BookOpen },
+        {
+            label: "Media",
+            href: `${basePath}/media`,
+            value: property?.media?.length || 0,
+            icon: Play,
+            description: "Photos & walkthroughs",
+            cta: "View media",
+            iconBg: "bg-violet-500/12 text-violet-600 ring-violet-500/20 dark:text-violet-400",
+            topBar: "from-violet-500/80 to-fuchsia-500/70",
+            glow: "bg-violet-500/20",
+        },
+        {
+            label: "Buildings",
+            href: `${basePath}/properties/${property.id}/buildings`,
+            value: property.counts.buildings,
+            icon: Building2,
+            description: "Blocks & structures",
+            cta: "View buildings",
+            iconBg: "bg-sky-500/12 text-sky-600 ring-sky-500/20 dark:text-sky-400",
+            topBar: "from-sky-500/80 to-cyan-500/70",
+            glow: "bg-sky-500/20",
+        },
+        {
+            label: "Listings",
+            href: `${basePath}/properties/${property.id}/listings`,
+            value: property.counts.listings,
+            icon: Tag,
+            description: "Published spaces",
+            cta: "View listings",
+            iconBg: "bg-amber-500/12 text-amber-600 ring-amber-500/20 dark:text-amber-400",
+            topBar: "from-amber-500/80 to-orange-500/70",
+            glow: "bg-amber-500/20",
+        },
+        {
+            label: "Leases",
+            href: `${basePath}/properties/${property.id}/leases`,
+            value: property.counts.leases,
+            icon: FileText,
+            description: "Tenant agreements",
+            cta: "View leases",
+            iconBg: "bg-emerald-500/12 text-emerald-600 ring-emerald-500/20 dark:text-emerald-400",
+            topBar: "from-emerald-500/80 to-teal-500/70",
+            glow: "bg-emerald-500/20",
+        },
+        {
+            label: "Bookings",
+            href: `${basePath}/properties/${property.id}/bookings`,
+            value: property.counts.bookings,
+            icon: BookOpen,
+            description: "Visits & reservations",
+            cta: "View bookings",
+            iconBg: "bg-primary/12 text-primary ring-primary/20",
+            topBar: "from-primary/85 to-blue-500/70",
+            glow: "bg-primary/20",
+        },
     ];
 
     const today = new Date().toLocaleDateString("en-NG", {
@@ -484,28 +535,12 @@ export default function PropertyDetailsView({
                             <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
                             Maintenance request
                         </Link>
-                        {property.organizationId && (
-                            <Link
-                                href={`${basePath}/organizations/${property.organizationId}`}
-                                className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-[12.5px] font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20"
-                            >
-                                <Briefcase className="h-3.5 w-3.5" aria-hidden="true" />
-                                Organization
-                            </Link>
-                        )}
                         <Link
                             href={`${basePath}/properties/${encodeURIComponent(property.id)}/documents`}
                             className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-[12.5px] font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20"
                         >
                             <Files className="h-3.5 w-3.5" aria-hidden="true" />
                             All Documents
-                        </Link>
-                        <Link
-                            href={`${basePath}/properties/${encodeURIComponent(property.id)}/media`}
-                            className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-[12.5px] font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20"
-                        >
-                            <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                            Media
                         </Link>
 
                         <DeletePropertyButton
@@ -518,31 +553,63 @@ export default function PropertyDetailsView({
             </section>
 
             {/* ---------- Portfolio Overview (_count) ---------- */}
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                {countCards.map(({ label, value, icon: Icon, href }) => (
-                    <Link
-                        key={label}
-                        href={href}
-                    >
+            <section aria-label="Property modules" className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+                    <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-mute">
+                        Property Modules
+                    </h2>
+                    <p className="text-xs text-mute">
+                        Select a section to view or manage
+                    </p>
+                </div>
 
-                        <div
-                            className="flex items-center gap-3 rounded-xl border border-line bg-card p-3.5 shadow-sm"
-                    >
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                            <Icon className="h-4 w-4" aria-hidden="true" />
-                        </div>
-                        <div className="min-w-0">
-                            <p className="text-[10.5px] font-semibold uppercase tracking-wider text-mute">
-                                {label}
-                            </p>
-                            <p className="text-lg font-bold leading-tight text-ink tabular-nums">
-                                {value}
-                            </p>
-                        </div>
-                    </div>
-                    </Link>
-                ))}
-            </div>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+                    {countCards.map(({ label, value, icon: Icon, href, description, cta, iconBg, topBar, glow }) => (
+                        <Link
+                            key={label}
+                            href={href}
+                            className="relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-line bg-card p-5 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                        >
+                            <span
+                                aria-hidden="true"
+                                className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${topBar} opacity-75`}
+                            />
+                            <span
+                                aria-hidden="true"
+                                className={`pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full ${glow} opacity-25 blur-2xl dark:opacity-15`}
+                            />
+
+                            <div className="relative flex items-center justify-between gap-3">
+                                <div
+                                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ${iconBg}`}
+                                >
+                                    <Icon className="h-5 w-5" aria-hidden="true" />
+                                </div>
+                                <span className="text-3xl font-bold leading-none tracking-tight text-ink tabular-nums">
+                                    {value}
+                                </span>
+                            </div>
+
+                            <div className="relative min-w-0">
+                                <p className="text-[15px] font-semibold text-ink">
+                                    {label}
+                                </p>
+                                <p className="mt-1 text-xs leading-relaxed text-mute">
+                                    {description}
+                                </p>
+                            </div>
+
+                            <div className="relative mt-auto flex items-center justify-between rounded-xl border border-line/70 bg-soft/70 px-3 py-2 text-xs font-semibold text-ink">
+                                <span>{cta}</span>
+                                <ArrowUpRight
+                                    className="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                />
+                            </div>
+                        </Link>
+                    ))}
+                </div>
+            </section>
 
             {/* ---------- Description ---------- */}
             {property.description && (

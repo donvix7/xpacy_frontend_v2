@@ -8,6 +8,7 @@ import SpinnerMini from "@/app/_components/SpinnerMini";
 import { createListing, updateListing } from "@/app/_lib/action";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Plus, X } from "lucide-react";
 import AdminHeader from "@/app/_components/AdminHeader";
 
 const LISTING_TYPES = [
@@ -17,8 +18,8 @@ const LISTING_TYPES = [
 ];
 
 const CURRENCIES = [
-    { value: "NGN", label: "NGN (₦)" },
     { value: "USD", label: "USD ($)" },
+    { value: "NGN", label: "NGN (₦)" },
     { value: "GBP", label: "GBP (£)" },
     { value: "EUR", label: "EUR (€)" },
 ];
@@ -41,6 +42,15 @@ const AMENITY_OPTIONS = [
     { key: "gym", label: "Gym" },
     { key: "waterSupply", label: "Water Supply" },
 ];
+
+const PRESET_AMENITY_KEYS = new Set(AMENITY_OPTIONS.map((a) => a.key));
+
+function formatCustomAmenityLabel(key) {
+    return String(key || "")
+        .replace(/[_-]+/g, " ")
+        .replace(/([a-z])([A-Z])/g, "$1 $2")
+        .trim();
+}
 
 const inputClass = (hasError) =>
     `rounded-lg border px-4 py-3 focus:outline-none focus:border-primary bg-card text-ink ${
@@ -93,6 +103,7 @@ export default function ListingForm({
               : "/dashboard/property-owner/properties");
 
     const [isPending, setIsPending] = useState(false);
+    const [customAmenityInput, setCustomAmenityInput] = useState("");
     const [selectedAmenities, setSelectedAmenities] = useState(() => {
         const existing = effectiveData?.amenities;
         if (existing && typeof existing === "object" && !Array.isArray(existing)) {
@@ -110,6 +121,53 @@ export default function ListingForm({
         }));
     };
 
+    const handleAddCustomAmenity = () => {
+        const tokens = String(customAmenityInput || "")
+            .split(",")
+            .map((t) => t.trim())
+            .filter(Boolean);
+        if (tokens.length === 0) return;
+
+        setSelectedAmenities((prev) => {
+            const next = { ...prev };
+            const existingLower = new Map(
+                Object.keys(next)
+                    .filter((k) => Boolean(next[k]))
+                    .map((k) => [k.toLowerCase(), k])
+            );
+
+            for (const token of tokens) {
+                const lower = token.toLowerCase();
+                const presetMatch = AMENITY_OPTIONS.find(
+                    (a) =>
+                        a.key.toLowerCase() === lower ||
+                        a.label.toLowerCase() === lower
+                );
+                if (presetMatch) {
+                    next[presetMatch.key] = true;
+                } else if (!existingLower.has(lower)) {
+                    next[token] = true;
+                    existingLower.set(lower, token);
+                }
+            }
+            return next;
+        });
+
+        setCustomAmenityInput("");
+    };
+
+    const removeCustomAmenity = (key) => {
+        setSelectedAmenities((prev) => {
+            const next = { ...prev };
+            delete next[key];
+            return next;
+        });
+    };
+
+    const customAmenityKeys = Object.entries(selectedAmenities)
+        .filter(([k, v]) => Boolean(v) && !PRESET_AMENITY_KEYS.has(k))
+        .map(([k]) => k);
+
     const {
         register,
         handleSubmit,
@@ -125,9 +183,9 @@ export default function ListingForm({
                 defaultUnitId ||
                 "",
             location: effectiveData?.location || defaultLocation || "",
-            currency: effectiveData?.currency || "NGN",
+            currency: effectiveData?.currency || "USD",
             price: effectiveData?.price ?? "",
-            deposit: effectiveData?.deposit ?? 0,
+            deposit: effectiveData?.deposit ?? "",
             availableFrom: toDateInputValue(
                 effectiveData?.availability?.availableFrom
             ),
@@ -144,21 +202,55 @@ export default function ListingForm({
             availability.minimumTerm = data.minimumTerm.trim();
         }
 
+        const mergedAmenities = { ...selectedAmenities };
+        const pendingTokens = String(customAmenityInput || "")
+            .split(",")
+            .map((t) => t.trim())
+            .filter(Boolean);
+        if (pendingTokens.length > 0) {
+            const existingLower = new Map(
+                Object.keys(mergedAmenities)
+                    .filter((k) => Boolean(mergedAmenities[k]))
+                    .map((k) => [k.toLowerCase(), k])
+            );
+            for (const token of pendingTokens) {
+                const lower = token.toLowerCase();
+                const presetMatch = AMENITY_OPTIONS.find(
+                    (a) =>
+                        a.key.toLowerCase() === lower ||
+                        a.label.toLowerCase() === lower
+                );
+                if (presetMatch) {
+                    mergedAmenities[presetMatch.key] = true;
+                } else if (!existingLower.has(lower)) {
+                    mergedAmenities[token] = true;
+                    existingLower.set(lower, token);
+                }
+            }
+        }
+
         const amenities = Object.fromEntries(
-            Object.entries(selectedAmenities).filter(([, v]) => Boolean(v))
+            Object.entries(mergedAmenities).filter(([, v]) => Boolean(v))
         );
+
+        const hasDeposit =
+            data.deposit !== "" &&
+            data.deposit !== null &&
+            data.deposit !== undefined;
 
         const payload = {
             unitId: (data.unitId || "").trim(),
             title: (data.title || "").trim(),
-            description: (data.description || "").trim(),
+            ...(data.description?.trim()
+                ? { description: data.description.trim() }
+                : {}),
             listingType: data.listingType || "RENT",
             price: data.price === "" ? 0 : Number(data.price),
-            currency: data.currency || "NGN",
-            deposit: data.deposit === "" ? 0 : Number(data.deposit),
+            currency: data.currency || "USD",
+            ...(hasDeposit ? { deposit: Number(data.deposit) } : {}),
             availability,
             amenities,
-            location: (data.location || "").trim(),
+            ...(data.location?.trim() ? { location: data.location.trim() } : {}),
             ...(isEditMode && data.status ? { status: data.status } : {}),
         };
 
@@ -182,6 +274,7 @@ export default function ListingForm({
                 if (!isEditMode) {
                     reset();
                     setSelectedAmenities({});
+                    setCustomAmenityInput("");
                 }
                 router.refresh();
                 setTimeout(() => {
@@ -457,6 +550,65 @@ export default function ListingForm({
                                 );
                             })}
                         </div>
+
+                        {!isReadOnly && (
+                            <div className="flex flex-col gap-2 pt-1">
+                                <label
+                                    htmlFor="custom-amenity-input"
+                                    className="text-xs font-medium text-mute"
+                                >
+                                    Add custom amenities (comma-separated or one at a time)
+                                </label>
+                                <div className="flex gap-2">
+                                    <input
+                                        id="custom-amenity-input"
+                                        type="text"
+                                        value={customAmenityInput}
+                                        onChange={(e) => setCustomAmenityInput(e.target.value)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Enter") {
+                                                e.preventDefault();
+                                                handleAddCustomAmenity();
+                                            }
+                                        }}
+                                        placeholder="e.g. Balcony, Elevator, CCTV"
+                                        className={`flex-1 ${inputClass(false)} text-sm`}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={handleAddCustomAmenity}
+                                        disabled={!customAmenityInput.trim()}
+                                        className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                        Add
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {customAmenityKeys.length > 0 && (
+                            <div className="flex flex-wrap gap-2">
+                                {customAmenityKeys.map((key) => (
+                                    <span
+                                        key={key}
+                                        className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-xs font-medium text-primary"
+                                    >
+                                        <span>{formatCustomAmenityLabel(key)}</span>
+                                        {!isReadOnly && (
+                                            <button
+                                                type="button"
+                                                onClick={() => removeCustomAmenity(key)}
+                                                aria-label={`Remove ${formatCustomAmenityLabel(key)}`}
+                                                className="cursor-pointer rounded-full p-0.5 text-primary hover:bg-primary/20"
+                                            >
+                                                <X className="h-3 w-3" aria-hidden="true" />
+                                            </button>
+                                        )}
+                                    </span>
+                                ))}
+                            </div>
+                        )}
                     </div>
 
                     {/* Section 4: Description */}

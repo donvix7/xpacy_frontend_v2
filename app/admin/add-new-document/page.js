@@ -25,10 +25,13 @@ export default async function AddNewDocumentPage({ searchParams }) {
         ? rawReturnTo[0]
         : rawReturnTo || "";
 
-    const organizationId =
+    const rawOrgId = resolved?.organizationId || resolved?.orgId;
+    const queryOrgId = Array.isArray(rawOrgId) ? rawOrgId[0] : rawOrgId || "";
+    const cookieOrganizationId =
         cookieStore.get("organizationId")?.value ||
         cookieStore.get("organization_id")?.value ||
         "";
+    const organizationId = String(queryOrgId || cookieOrganizationId || "").trim();
 
     const [ownedRes, managedRes] = await Promise.allSettled([
         getMyProperties().catch(() => []),

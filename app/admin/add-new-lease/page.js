@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { cookies } from "next/headers";
 import LeaseForm from "@/app/_components/LeaseForm";
 import {
     getAllTenants,
@@ -30,6 +31,7 @@ function toArray(raw) {
 
 export default async function AddNewLeasePage({ searchParams }) {
     const resolved = await searchParams;
+    const cookieStore = await cookies();
 
     const rawLeaseId = resolved?.leaseId || resolved?.id || resolved?.edit;
     const leaseId = Array.isArray(rawLeaseId) ? rawLeaseId[0] : rawLeaseId || "";
@@ -47,8 +49,12 @@ export default async function AddNewLeasePage({ searchParams }) {
         ? rawTenantId[0]
         : rawTenantId || "";
 
-    const rawOrgId = resolved?.organizationId;
+    const rawOrgId = resolved?.organizationId || resolved?.orgId;
     const queryOrgId = Array.isArray(rawOrgId) ? rawOrgId[0] : rawOrgId || "";
+    const cookieOrgId =
+        cookieStore.get("organizationId")?.value ||
+        cookieStore.get("organization_id")?.value ||
+        "";
 
     const cleanLeaseId =
         typeof leaseId === "string" && leaseId.trim() ? leaseId.trim() : null;
@@ -127,11 +133,14 @@ export default async function AddNewLeasePage({ searchParams }) {
     const property = rawProp?.data ?? rawProp?.property ?? rawProp ?? null;
 
     const resolvedOrgId =
-        queryOrgId ||
-        property?.organizationId ||
-        property?.organization?.id ||
-        initialData?.organizationId ||
-        "";
+        String(
+            queryOrgId ||
+                property?.organizationId ||
+                property?.organization?.id ||
+                initialData?.organizationId ||
+                cookieOrgId ||
+                ""
+        ).trim();
 
     const resolvedUnitId =
         cleanUnitId ||

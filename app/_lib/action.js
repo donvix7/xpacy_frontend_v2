@@ -2217,95 +2217,166 @@ export async function uploadMediaFile(formData) {
       return { success: false, message: "Please log in to upload files.", status: 401 };
     }
 
-    const file = formData?.get?.("file");
-    if (!file) {
-      return { success: false, message: "Select a file to upload.", status: 400 };
+    const rawFiles = [
+      ...(typeof formData?.getAll === "function" ? formData.getAll("files") : []),
+      ...(typeof formData?.getAll === "function" ? formData.getAll("file") : []),
+    ];
+    const files = rawFiles.filter(
+      (f) => f && typeof f === "object" && typeof f.arrayBuffer === "function" && f.size >= 0
+    );
+
+    if (files.length === 0) {
+      return { success: false, message: "Select at least one file to upload.", status: 400 };
     }
 
     const rawKind = String(formData.get("kind") || "")
       .trim()
       .toUpperCase();
-    const fileMime = String(file?.type || "").toLowerCase();
-    const resolvedKind =
-      rawKind ||
-      (fileMime.startsWith("video/")
-        ? "VIDEO"
-        : fileMime === "application/pdf" ||
-            fileMime.includes("word") ||
-            fileMime === "text/plain"
-          ? "DOCUMENT"
-          : "IMAGE");
     const orgId =
       String(formData.get("organizationId") || "").trim() ||
       cookieStore.get("organizationId")?.value ||
       "";
 
-    const endpoints = [
-      `https://services.xpacy.com/api/v1/media/upload?kind=${encodeURIComponent(resolvedKind)}`,
-      `https://services.xpacy.com/api/v1/media?kind=${encodeURIComponent(resolvedKind)}`,
-    ];
+    const inferKind = (file) => {
+      if (files.length === 1 && rawKind) return rawKind;
+      const fileMime = String(file?.type || "").toLowerCase();
+      if (fileMime.startsWith("video/")) return "VIDEO";
+      if (
+        fileMime === "application/pdf" ||
+        fileMime.includes("word") ||
+        fileMime === "text/plain"
+      ) {
+        return "DOCUMENT";
+      }
+      return rawKind || "IMAGE";
+    };
 
-    let lastError = "Failed to upload file.";
-    for (const endpoint of endpoints) {
-      const uploadBody = new FormData();
-      // Append scalar fields BEFORE file so Multer fileFilter sees req.body.kind
-      uploadBody.append("kind", resolvedKind);
-      if (orgId) uploadBody.append("organizationId", orgId);
-      uploadBody.append("file", file);
+    const uploadSingle = async (file) => {
+      const resolvedKind = inferKind(file);
+      const endpoints = [
+        `https://services.xpacy.com/api/v1/media/upload?kind=${encodeURIComponent(resolvedKind)}`,
+        `https://services.xpacy.com/api/v1/media?kind=${encodeURIComponent(resolvedKind)}`,
+      ];
 
-      const response = await safeFetch(endpoint, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${tokenVal}`,
-          Accept: "application/json",
-        },
-        body: uploadBody,
-      });
+      let lastError = "Failed to upload file.";
+      let lastStatus = 400;
+      for (const endpoint of endpoints) {
+        const uploadBody = new FormData();
+        // Append scalar fields BEFORE file so Multer fileFilter sees req.body.kind
+        uploadBody.append("kind", resolvedKind);
+        if (orgId) uploadBody.append("organizationId", orgId);
+        uploadBody.append("file", file);
 
-      const resData = await response.json().catch(() => ({}));
-      if (response.ok) {
-        const record = resData?.data?.media || resData?.data || resData?.media || resData || {};
-        const mediaId = String(record?.id || record?._id || record?.mediaId || "").trim();
-        const rawUrl = record?.url || record?.secureUrl || record?.fileUrl || "";
-        const resolvedUrl = resolveMediaUrl(rawUrl);
-        revalidatePath("/dashboard/facility-manager/media");
-        revalidatePath("/dashboard/property-owner/media");
-        revalidatePath("/dashboard/property-manager/media");
-        return {
-          success: true,
-          mediaId,
-          rawUrl,
-          url: resolvedUrl,
-          fileName: record?.fileName || record?.originalName || file.name || "",
-          fileSize: record?.fileSize ?? record?.size ?? file.size ?? 0,
-          mimeType: record?.mimeType || file.type || "",
-          kind:
-            record?.kind ||
-            (String(file.type || "").toLowerCase().startsWith("video/") ? "VIDEO" : "IMAGE"),
-          uploadedById: record?.uploadedById || "",
-          createdAt: record?.createdAt || "",
-          updatedAt: record?.updatedAt || "",
-          data: {
-            ...record,
-            rawUrl,
-            url: resolvedUrl || rawUrl,
+        const response = await safeFetch(endpoint, {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokenVal}`,
+            Accept: "application/json",
           },
-          message: resData?.message || "File uploaded successfully!",
-        };
+          body: uploadBody,
+        });
+
+        const resData = await response.json().catch(() => ({}));
+        if (response.ok) {
+          const record = resData?.data?.media || resData?.data || resData?.media || resData || {};
+          const mediaId = String(record?.id || record?._id || record?.mediaId || "").trim();
+          const rawUrl = record?.url || record?.secureUrl || record?.fileUrl || "";
+          const resolvedUrl = resolveMediaUrl(rawUrl);
+          return {
+            success: true,
+            item: {
+              mediaId,
+              rawUrl,
+              url: resolvedUrl,
+              fileName: record?.fileName || record?.originalName || file.name || "",
+              fileSize: record?.fileSize ?? record?.size ?? file.size ?? 0,
+              mimeType: record?.mimeType || file.type || "",
+              kind: record?.kind || resolvedKind,
+              uploadedById: record?.uploadedById || "",
+              createdAt: record?.createdAt || "",
+              updatedAt: record?.updatedAt || "",
+              data: {
+                ...record,
+                rawUrl,
+                url: resolvedUrl || rawUrl,
+              },
+            },
+            message: resData?.message || "File uploaded successfully!",
+          };
+        }
+
+        lastStatus = response.status;
+        lastError = Array.isArray(resData?.message)
+          ? resData.message.join(", ")
+          : resData?.message || resData?.error || `Upload failed (${response.status}).`;
+        if (response.status !== 404 && response.status !== 405) {
+          return { success: false, fileName: file.name || "file", message: lastError, status: lastStatus };
+        }
       }
 
-      lastError = Array.isArray(resData?.message)
-        ? resData.message.join(", ")
-        : resData?.message || resData?.error || `Upload failed (${response.status}).`;
-      if (response.status !== 404 && response.status !== 405) {
-        return { success: false, message: lastError, status: response.status };
+      return { success: false, fileName: file.name || "file", message: lastError, status: lastStatus };
+    };
+
+    const items = [];
+    const failed = [];
+    let successMessage = "";
+
+    for (const file of files) {
+      const res = await uploadSingle(file);
+      if (res.success && res.item) {
+        items.push(res.item);
+        if (!successMessage) successMessage = res.message;
+      } else {
+        failed.push({
+          fileName: res.fileName || file.name || "file",
+          message: res.message || "Failed to upload file.",
+          status: res.status || 400,
+        });
       }
     }
 
-    return { success: false, message: lastError, status: 400 };
+    if (items.length === 0) {
+      return {
+        success: false,
+        items: [],
+        failed,
+        message: failed[0]?.message || "Failed to upload file.",
+        status: failed[0]?.status || 400,
+      };
+    }
+
+    revalidatePath("/dashboard/facility-manager/media");
+    revalidatePath("/dashboard/property-owner/media");
+    revalidatePath("/dashboard/property-manager/media");
+
+    const first = items[0];
+    return {
+      success: true,
+      items,
+      failed,
+      mediaId: first.mediaId,
+      rawUrl: first.rawUrl,
+      url: first.url,
+      fileName: first.fileName,
+      fileSize: first.fileSize,
+      mimeType: first.mimeType,
+      kind: first.kind,
+      uploadedById: first.uploadedById,
+      createdAt: first.createdAt,
+      updatedAt: first.updatedAt,
+      data: files.length > 1 ? items.map((i) => i.data) : first.data,
+      message:
+        failed.length > 0
+          ? `Uploaded ${items.length} file${items.length === 1 ? "" : "s"}; ${failed.length} failed.`
+          : items.length > 1
+            ? `${items.length} files uploaded successfully!`
+            : successMessage || "File uploaded successfully!",
+    };
   } catch (error) {
     return {
       success: false,
+      items: [],
+      failed: [],
       message: error?.message || "Failed to upload media file.",
     };
   }
@@ -2319,105 +2390,208 @@ export async function createMedia(data) {
     if (!tokenVal) {
       return {
         success: false,
+        items: [],
+        failed: [],
         message: "Please log in to add media.",
         status: 401,
       };
     }
 
-    const propertyId = String(data?.propertyId || "").trim();
-    const unitId = String(data?.unitId || "").trim();
-    const mediaId = String(data?.mediaId || "").trim();
-    const caption = String(data?.caption || "").trim();
-    const sortOrder =
-      data?.sortOrder !== undefined &&
-      data?.sortOrder !== null &&
-      data?.sortOrder !== "" &&
-      Number.isFinite(Number(data.sortOrder))
-        ? Number(data.sortOrder)
-        : 0;
+    const parseSortOrder = (val, fallback = 0) =>
+      val !== undefined && val !== null && val !== "" && Number.isFinite(Number(val))
+        ? Number(val)
+        : fallback;
 
-    if (!propertyId) {
+    let rawItems = [];
+    let isBatch = false;
+
+    if (Array.isArray(data)) {
+      isBatch = true;
+      rawItems = data;
+    } else if (Array.isArray(data?.items)) {
+      isBatch = true;
+      const basePropId = String(data?.propertyId || "").trim();
+      const baseUnitId = String(data?.unitId || "").trim();
+      const baseSortOrder = parseSortOrder(data?.sortOrder, 0);
+      rawItems = data.items.map((item, idx) =>
+        typeof item === "string"
+          ? {
+              propertyId: basePropId,
+              unitId: baseUnitId,
+              mediaId: item,
+              sortOrder: baseSortOrder + idx,
+            }
+          : {
+              propertyId: String(item?.propertyId || basePropId).trim(),
+              unitId: String(item?.unitId ?? baseUnitId).trim(),
+              mediaId: String(item?.mediaId || item?.id || "").trim(),
+              caption: item?.caption ?? data?.caption ?? "",
+              sortOrder: parseSortOrder(item?.sortOrder, baseSortOrder + idx),
+            }
+      );
+    } else if (Array.isArray(data?.mediaIds)) {
+      isBatch = true;
+      const basePropId = String(data?.propertyId || "").trim();
+      const baseUnitId = String(data?.unitId || "").trim();
+      const baseSortOrder = parseSortOrder(data?.sortOrder, 0);
+      rawItems = data.mediaIds.map((mId, idx) => ({
+        propertyId: basePropId,
+        unitId: baseUnitId,
+        mediaId: String(mId || "").trim(),
+        caption: data?.caption || "",
+        sortOrder: baseSortOrder + idx,
+      }));
+    } else {
+      rawItems = [data || {}];
+    }
+
+    const payloads = rawItems.map((entry, idx) => ({
+      propertyId: String(entry?.propertyId || "").trim(),
+      unitId: String(entry?.unitId || "").trim(),
+      mediaId: String(entry?.mediaId || "").trim(),
+      caption: String(entry?.caption || "").trim(),
+      sortOrder: parseSortOrder(entry?.sortOrder, idx),
+    }));
+
+    if (payloads.length === 0) {
       return {
         success: false,
+        items: [],
+        failed: [],
+        message: "Select at least one media item to attach.",
+        status: 400,
+      };
+    }
+
+    const missingProp = payloads.find((p) => !p.propertyId);
+    if (missingProp) {
+      return {
+        success: false,
+        items: [],
+        failed: [],
         message: "Property ID is required.",
         status: 400,
       };
     }
-    if (!mediaId) {
+
+    const validPayloads = payloads.filter((p) => Boolean(p.mediaId));
+    if (validPayloads.length === 0) {
       return {
         success: false,
+        items: [],
+        failed: [],
         message: "Media ID is required. Select an uploaded media asset or upload a file first.",
         status: 400,
       };
     }
 
-    const payload = {
-      propertyId,
-      ...(unitId ? { unitId } : {}),
-      mediaId,
-      ...(caption ? { caption } : {}),
-      sortOrder,
-    };
+    const created = [];
+    const failed = [];
+    let lastSuccessMessage = "";
+    const touchedPropertyIds = new Set();
+    const touchedUnitPairs = [];
 
-    const response = await safeFetch(
-      "https://services.xpacy.com/api/v1/property-media",
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${tokenVal}`,
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify(payload),
+    for (const item of validPayloads) {
+      const payload = {
+        propertyId: item.propertyId,
+        ...(item.unitId ? { unitId: item.unitId } : {}),
+        mediaId: item.mediaId,
+        ...(item.caption ? { caption: item.caption } : {}),
+        sortOrder: item.sortOrder,
+      };
+
+      const response = await safeFetch(
+        "https://services.xpacy.com/api/v1/property-media",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${tokenVal}`,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify(payload),
+        }
+      );
+
+      let resData = null;
+      try {
+        resData = await response.json();
+      } catch {
+        resData = { message: response.statusText };
       }
-    );
 
-    let resData = null;
-    try {
-      resData = await response.json();
-    } catch {
-      resData = { message: response.statusText };
+      if (response.ok) {
+        created.push(resData?.data ?? resData?.media ?? resData);
+        if (!lastSuccessMessage && resData?.message) {
+          lastSuccessMessage = resData.message;
+        }
+        touchedPropertyIds.add(item.propertyId);
+        if (item.unitId) {
+          touchedUnitPairs.push({ propertyId: item.propertyId, unitId: item.unitId });
+        }
+      } else {
+        console.error("createMedia failed:", {
+          status: response.status,
+          payload,
+          resData,
+        });
+        const errorMessage = Array.isArray(resData?.message)
+          ? resData.message.join(", ")
+          : resData?.message ||
+            resData?.error ||
+            `Failed to add media (${response.status}).`;
+        failed.push({
+          mediaId: item.mediaId,
+          message: errorMessage,
+          status: response.status,
+        });
+      }
     }
 
-    if (!response.ok) {
-      console.error("createMedia failed:", {
-        status: response.status,
-        payload,
-        resData,
-      });
-      const errorMessage = Array.isArray(resData?.message)
-        ? resData.message.join(", ")
-        : resData?.message ||
-          resData?.error ||
-          `Failed to add media (${response.status}).`;
+    if (created.length === 0) {
       return {
         success: false,
-        message: errorMessage,
-        status: response.status,
+        items: [],
+        failed,
+        message: failed[0]?.message || "Failed to add media.",
+        status: failed[0]?.status || 400,
       };
     }
 
-    revalidatePath(
-      `/dashboard/property-owner/properties/${propertyId}/media`
-    );
-    revalidatePath(
-      `/dashboard/property-manager/properties/${propertyId}/media`
-    );
-    revalidatePath(
-      `/dashboard/facility-manager/properties/${propertyId}/media`
-    );
+    for (const propId of touchedPropertyIds) {
+      revalidatePath(`/dashboard/property-owner/properties/${propId}`);
+      revalidatePath(`/dashboard/property-owner/properties/${propId}/media`);
+      revalidatePath(`/dashboard/property-manager/properties/${propId}`);
+      revalidatePath(`/dashboard/property-manager/properties/${propId}/media`);
+      revalidatePath(`/dashboard/facility-manager/properties/${propId}`);
+      revalidatePath(`/dashboard/facility-manager/properties/${propId}/media`);
+    }
+    for (const { propertyId: propId, unitId } of touchedUnitPairs) {
+      revalidatePath(`/dashboard/property-owner/properties/${propId}/units/${unitId}`);
+      revalidatePath(`/dashboard/property-manager/properties/${propId}/units/${unitId}`);
+      revalidatePath(`/dashboard/facility-manager/properties/${propId}/units/${unitId}`);
+    }
     revalidatePath("/dashboard/facility-manager/media");
     revalidatePath("/dashboard/property-owner/media");
     revalidatePath("/dashboard/property-manager/media");
 
     return {
       success: true,
-      data: resData?.data ?? resData?.media ?? resData,
-      message: resData?.message || "Media added successfully!",
+      data: isBatch ? created : created[0],
+      items: created,
+      failed,
+      message:
+        failed.length > 0
+          ? `Attached ${created.length} media item${created.length === 1 ? "" : "s"}; ${failed.length} failed.`
+          : created.length > 1
+            ? `${created.length} media items attached successfully!`
+            : lastSuccessMessage || "Media added successfully!",
     };
   } catch (error) {
     return {
       success: false,
+      items: [],
+      failed: [],
       message: error?.message || "Failed to add media.",
     };
   }
@@ -2863,6 +3037,7 @@ export async function addProperty(propertyData) {
 
     revalidatePath("/dashboard/property-owner/properties");
     revalidatePath("/dashboard/property-manager/properties");
+    revalidatePath("/dashboard/facility-manager/properties");
 
     return {
       success: true,
@@ -4196,12 +4371,18 @@ export async function createUnit(data, propertyId) {
       };
     }
 
-    revalidatePath(`/dashboard/property-owner/properties/${propertyId}`);
-    revalidatePath(`/dashboard/property-owner/properties/${propertyId}/units`);
-    if (buildingId) {
-      revalidatePath(
-        `/dashboard/property-owner/properties/${propertyId}/buildings/${buildingId}`
-      );
+    for (const base of [
+      "/dashboard/property-owner",
+      "/dashboard/facility-manager",
+      "/dashboard/property-manager",
+    ]) {
+      revalidatePath(`${base}/properties/${propertyId}`);
+      revalidatePath(`${base}/properties/${propertyId}/units`);
+      if (buildingId) {
+        revalidatePath(
+          `${base}/properties/${propertyId}/buildings/${buildingId}`
+        );
+      }
     }
 
     return {
@@ -4930,6 +5111,7 @@ export async function archiveProperty(id) {
     revalidatePath("/dashboard/admin/properties");
     revalidatePath("/dashboard/property-owner/properties");
     revalidatePath("/dashboard/property-manager/properties");
+    revalidatePath("/dashboard/facility-manager/properties");
 
     return {
       success: true,
@@ -5605,10 +5787,12 @@ export async function refundSubscriptionPayment(id, payload) {
 
 export async function createListing(data, propertyId) {
   try {
-    if (!propertyId) {
+    const cleanPropertyId = String(propertyId || "").trim();
+    if (!cleanPropertyId) {
       return {
         success: false,
         message: "Property ID is required to create a listing.",
+        status: 400,
       };
     }
 
@@ -5617,9 +5801,20 @@ export async function createListing(data, propertyId) {
         ? Number(v)
         : undefined;
 
+    const VALID_LISTING_TYPES = ["RENT", "SHORTLET", "SALE"];
+    const unitId = String(data?.unitId || "").trim();
+    const title = String(data?.title || "").trim();
+    const listingType = String(data?.listingType || "RENT")
+      .trim()
+      .toUpperCase();
     const price = numOrUndef(data?.price);
     const deposit = numOrUndef(data?.deposit);
-    const unitId = String(data?.unitId || "").trim();
+    const currency = String(data?.currency || "USD")
+      .trim()
+      .toUpperCase();
+    const description = String(data?.description || "").trim();
+    const location = String(data?.location || "").trim();
+
     if (!unitId) {
       return {
         success: false,
@@ -5627,33 +5822,55 @@ export async function createListing(data, propertyId) {
         status: 400,
       };
     }
-    const description = String(data?.description || "").trim();
-    const location = String(data?.location || "").trim();
+    if (!title) {
+      return {
+        success: false,
+        message: "Listing title is required.",
+        status: 400,
+      };
+    }
+    if (!VALID_LISTING_TYPES.includes(listingType)) {
+      return {
+        success: false,
+        message: "Listing type must be one of RENT, SHORTLET, or SALE.",
+        status: 400,
+      };
+    }
+    if (price === undefined || price < 0) {
+      return {
+        success: false,
+        message: "Price is required and must be a valid non-negative number.",
+        status: 400,
+      };
+    }
 
     const payload = {
-      ...(unitId ? { unitId } : {}),
-      title: String(data?.title || "").trim(),
+      unitId,
+      title,
       ...(description ? { description } : {}),
-      listingType: data?.listingType || "RENT",
-      price: price ?? 0,
-      currency: data?.currency || "NGN",
-      deposit: deposit ?? 0,
+      listingType,
+      price,
+      currency: currency || "USD",
+      ...(deposit !== undefined ? { deposit } : {}),
       availability:
-        data?.availability && typeof data.availability === "object" && !Array.isArray(data.availability)
+        data?.availability &&
+        typeof data.availability === "object" &&
+        !Array.isArray(data.availability)
           ? data.availability
           : {},
       amenities:
-        data?.amenities && typeof data.amenities === "object" && !Array.isArray(data.amenities)
+        data?.amenities &&
+        typeof data.amenities === "object" &&
+        !Array.isArray(data.amenities)
           ? data.amenities
           : {},
       ...(location ? { location } : {}),
     };
-    console.log("createListing payload:", payload);
 
     const cookieStore = await cookies();
     const tokenVal = cookieStore.get("token")?.value;
     const response = await safeFetch(
-      `https://services.xpacy.com/api/v1/properties/${encodeURIComponent(propertyId)}/listings`,
+      `https://services.xpacy.com/api/v1/properties/${encodeURIComponent(cleanPropertyId)}/listings`,
       {
         method: "POST",
         headers: {
@@ -5671,7 +5888,6 @@ export async function createListing(data, propertyId) {
     } catch {
       resData = { message: response.statusText };
     }
-    console.log("createListing response:", resData);
 
     if (!response.ok) {
       const detailedErrors = Array.isArray(resData?.errors)
@@ -5698,8 +5914,14 @@ export async function createListing(data, propertyId) {
       };
     }
 
-    revalidatePath(`/dashboard/property-owner/properties/${propertyId}`);
-    revalidatePath(`/dashboard/property-owner/properties/${propertyId}/listings`);
+    for (const base of [
+      "/dashboard/property-owner",
+      "/dashboard/facility-manager",
+      "/dashboard/property-manager",
+    ]) {
+      revalidatePath(`${base}/properties/${cleanPropertyId}`);
+      revalidatePath(`${base}/properties/${cleanPropertyId}/listings`);
+    }
     revalidatePath("/listings");
 
     return {

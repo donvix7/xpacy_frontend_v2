@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FaEye, FaTools, FaCalendar, FaEdit } from "react-icons/fa";
+import { FaEye, FaImages } from "react-icons/fa";
 import OptionsMenu from "./OptionsMenu";
 
 export default function PropertyOptionsMenu({ id }) {
@@ -10,47 +10,27 @@ export default function PropertyOptionsMenu({ id }) {
 
     // Determine role-isolated base paths dynamically
     let roleBasePath = "/dashboard/property-owner/properties";
-    let maintenanceHref = `/dashboard/property-owner/maintenance`;
-    let bookingsHref = `/dashboard/property-owner/bookings`;
 
     if (pathname.startsWith("/dashboard/admin")) {
         roleBasePath = "/dashboard/admin/properties";
-        maintenanceHref = `/dashboard/admin/maintenance`;
-        bookingsHref = `/dashboard/admin/bookings`;
     } else if (pathname.startsWith("/dashboard/facility-manager")) {
         roleBasePath = "/dashboard/facility-manager/properties";
-        maintenanceHref = `/dashboard/facility-manager/maintenance`;
-        bookingsHref = `/dashboard/facility-manager/bookings`;
     } else if (pathname.startsWith("/dashboard/property-manager")) {
         roleBasePath = "/dashboard/property-manager/properties";
-        maintenanceHref = `/dashboard/property-manager/maintenance`;
-        bookingsHref = `/dashboard/property-manager/bookings`;
     } else if (pathname.startsWith("/dashboard/user")) {
         roleBasePath = "/dashboard/user/my-properties";
-        maintenanceHref = `/dashboard/user/maintenance`;
-        bookingsHref = `/dashboard/user/bookings`;
     }
 
     const actions = [
         {
-            label: "View property details",
+            label: "View property",
             href: `${roleBasePath}/${id}`,
             icon: <FaEye className="text-mute" />,
         },
         {
-            label: "Maintenance requests",
-            href: maintenanceHref,
-            icon: <FaTools className="text-mute" />,
-        },
-        {
-            label: "Bookings",
-            href: bookingsHref,
-            icon: <FaCalendar className="text-mute" />,
-        },
-        {
-            label: "Edit property",
-            href: `/admin/edit-property/${id}`,
-            icon: <FaEdit className="text-mute" />,
+            label: "View media",
+            href: `${roleBasePath}/${id}/media`,
+            icon: <FaImages className="text-mute" />,
         },
     ];
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
@@ -24,17 +24,9 @@ import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import EmptyState from "@/app/_components/EmptyState";
 import MediaPreviewModalButton from "@/app/_components/MediaPreviewModalButton";
 import DeleteMediaButton from "@/app/_components/DeleteMediaButton";
-import MediaLibraryPickerModal from "@/app/_components/MediaLibraryPickerModal";
+import MediaAttachmentField from "@/app/_components/MediaAttachmentField";
 import SpinnerMini from "@/app/_components/SpinnerMini";
-import {
-  createMedia,
-  getPropertyUnitsAction,
-  uploadMediaFile,
-} from "@/app/_lib/action";
-import {
-  compressMediaFile,
-  formatCompressionSize,
-} from "@/app/_lib/media-compression";
+import { createMedia, getPropertyUnitsAction } from "@/app/_lib/action";
 import {
   formatMediaDate,
   formatMediaFileSize,
@@ -101,7 +93,6 @@ export default function FacilityMediaLibrary({
   roleLabel = "Facility manager",
 }) {
   const router = useRouter();
-  const fileInputRef = useRef(null);
 
   const [viewMode, setViewMode] = useState("grid");
   const [kindFilter, setKindFilter] = useState("ALL");
@@ -111,33 +102,17 @@ export default function FacilityMediaLibrary({
 
   // Upload & Attach panel state
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
-  const [isUploadingFile, setIsUploadingFile] = useState(false);
-  const [uploadStage, setUploadStage] = useState("");
-  const [compressionProgress, setCompressionProgress] = useState(null);
+  const [isUploadingBatch, setIsUploadingBatch] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [selectedFile, setSelectedFile] = useState(null);
-  const [objectPreviewUrl, setObjectPreviewUrl] = useState("");
 
   const defaultPropId = String(properties[0]?.id || properties[0]?._id || "");
   const [propertyId, setPropertyId] = useState(defaultPropId);
   const [units, setUnits] = useState([]);
   const [unitId, setUnitId] = useState("");
+  const [mediaItems, setMediaItems] = useState([]);
   const [mediaId, setMediaId] = useState("");
   const [caption, setCaption] = useState("");
   const [sortOrder, setSortOrder] = useState(0);
-  const [previewUrl, setPreviewUrl] = useState("");
-  const [fileName, setFileName] = useState("");
-  const [fileSize, setFileSize] = useState("");
-  const [mimeType, setMimeType] = useState("");
-  const [kind, setKind] = useState("IMAGE");
-
-  useEffect(() => {
-    return () => {
-      if (objectPreviewUrl) URL.revokeObjectURL(objectPreviewUrl);
-    };
-  }, [objectPreviewUrl]);
 
   useEffect(() => {
     let cancelled = false;
@@ -162,119 +137,70 @@ export default function FacilityMediaLibrary({
     };
   }, [propertyId, defaultPropId]);
 
-  const applyLocalFile = async (file) => {
-    if (!file) return;
-    const mime = String(file.type || "").toLowerCase();
-    const isImg = mime.startsWith("image/");
-    const isVid = mime.startsWith("video/");
-    if (!isImg && !isVid) {
-      toast.error("Please select an image or video file.");
-      return;
-    }
-    if (objectPreviewUrl) URL.revokeObjectURL(objectPreviewUrl);
-    const localBlobUrl = URL.createObjectURL(file);
-    setSelectedFile(file);
-    setObjectPreviewUrl(localBlobUrl);
-    setPreviewUrl(localBlobUrl);
-    setFileName(file.name);
-    setFileSize(String(file.size));
-    setMimeType(file.type || (isVid ? "video/mp4" : "image/jpeg"));
-    setKind(isVid ? "VIDEO" : "IMAGE");
-
-    setIsUploadingFile(true);
-    setUploadStage("compressing");
-    setCompressionProgress(isVid ? 0 : null);
-
-    try {
-      const {
-        file: readyFile,
-        originalSize,
-        compressedSize,
-        compressed,
-      } = await compressMediaFile(file, {
-        onProgress: (pct) => setCompressionProgress(pct),
-      });
-
-      setSelectedFile(readyFile);
-      setFileName(readyFile.name);
-      setFileSize(String(readyFile.size));
-      setMimeType(readyFile.type || (isVid ? "video/mp4" : "image/jpeg"));
-
-      setUploadStage("uploading");
-      setCompressionProgress(null);
-
-      const fd = new FormData();
-      fd.append("file", readyFile);
-      fd.append("kind", isVid ? "VIDEO" : "IMAGE");
-      const res = await uploadMediaFile(fd);
-      if (res?.success && res?.mediaId) {
-        setMediaId(res.mediaId);
-        if (res.url) setPreviewUrl(res.url);
-        if (res.fileName) setFileName(res.fileName);
-        if (res.fileSize != null) setFileSize(String(res.fileSize));
-        if (res.mimeType) setMimeType(res.mimeType);
-        if (res.kind) setKind(res.kind);
-        toast.success(
-          compressed
-            ? `Uploaded (compressed ${formatCompressionSize(originalSize)} → ${formatCompressionSize(compressedSize)})`
-            : "File uploaded and ready to attach!"
-        );
-      } else {
-        toast.error(
-          res?.message ||
-            "File upload failed. You can pick from Media Library or enter a Media ID."
-        );
-      }
-    } catch (err) {
-      toast.error(err?.message || "Failed to upload file.");
-    } finally {
-      setIsUploadingFile(false);
-      setUploadStage("");
-      setCompressionProgress(null);
-    }
-  };
-
   const resetUploadForm = () => {
-    if (objectPreviewUrl) URL.revokeObjectURL(objectPreviewUrl);
-    setSelectedFile(null);
-    setObjectPreviewUrl("");
-    setPreviewUrl("");
     setUnitId("");
+    setMediaItems([]);
     setMediaId("");
     setCaption("");
-    setFileName("");
-    setFileSize("");
-    setMimeType("");
-    setKind("IMAGE");
     setSortOrder(0);
-    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   const handleUploadSubmit = async (event) => {
     event.preventDefault();
-    if (isSubmitting || isUploadingFile) return;
+    if (isSubmitting || isUploadingBatch) return;
 
     const targetPropId = String(propertyId || defaultPropId).trim();
     if (!targetPropId) {
       toast.error("Select a property to attach this media to.");
       return;
     }
-    if (!mediaId.trim()) {
-      toast.error("Upload a file, choose from Media Library, or enter a Media ID.");
+
+    const defaultCaption = caption.trim();
+    const baseSortOrder = Number(sortOrder) || 0;
+    const combinedItems = [];
+    const seenIds = new Set();
+
+    for (const item of mediaItems) {
+      const mid = String(item?.mediaId || "").trim();
+      if (!mid || seenIds.has(mid)) continue;
+      seenIds.add(mid);
+      combinedItems.push({
+        mediaId: mid,
+        caption: item.caption?.trim() || defaultCaption,
+      });
+    }
+
+    const manualIds = String(mediaId || "")
+      .split(/[\s,]+/)
+      .map((v) => v.trim())
+      .filter(Boolean);
+    for (const mid of manualIds) {
+      if (seenIds.has(mid)) continue;
+      seenIds.add(mid);
+      combinedItems.push({
+        mediaId: mid,
+        caption: defaultCaption,
+      });
+    }
+
+    if (combinedItems.length === 0) {
+      toast.error("Upload files, choose from the Media Selection Modal, or enter a Media ID.");
       return;
     }
 
-    const payload = {
+    const batchPayload = {
       propertyId: targetPropId,
       ...(unitId.trim() ? { unitId: unitId.trim() } : {}),
-      mediaId: mediaId.trim(),
-      ...(caption.trim() ? { caption: caption.trim() } : {}),
-      sortOrder: Number(sortOrder) || 0,
+      items: combinedItems.map((item, idx) => ({
+        mediaId: item.mediaId,
+        ...(item.caption ? { caption: item.caption } : {}),
+        sortOrder: baseSortOrder + idx,
+      })),
     };
 
     setIsSubmitting(true);
     try {
-      const res = await createMedia(payload);
+      const res = await createMedia(batchPayload);
       if (!res?.success) {
         toast.error(res?.message || "Failed to attach media.");
         return;
@@ -357,11 +283,12 @@ export default function FacilityMediaLibrary({
     });
   }, [initialMedia, kindFilter, propertyFilter, searchQuery]);
 
-  const activePreviewUrl = objectPreviewUrl || previewUrl;
-  const isPreviewVideo =
-    String(mimeType).startsWith("video/") ||
-    kind === "VIDEO" ||
-    /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(activePreviewUrl);
+  const activePropOrgId = useMemo(() => {
+    const match = properties.find(
+      (p) => String(p?.id || p?._id || "") === String(propertyId || defaultPropId)
+    );
+    return String(match?.organizationId || match?.organization?.id || "").trim();
+  }, [properties, propertyId, defaultPropId]);
 
   return (
     <div className="space-y-6 p-2 sm:p-4">
@@ -468,134 +395,30 @@ export default function FacilityMediaLibrary({
             </label>
           </div>
 
-          {/* Local drag & drop OR Media Library Picker */}
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-sm font-medium text-ink">
-                Upload File or Choose Existing Media
-              </span>
-              <button
-                type="button"
-                onClick={() => setPickerOpen(true)}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
-              >
-                <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                Choose from Media Library
-              </button>
-            </div>
-
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() => fileInputRef.current?.click()}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  fileInputRef.current?.click();
-                }
-              }}
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDragging(true);
-              }}
-              onDragLeave={(e) => {
-                e.preventDefault();
-                setIsDragging(false);
-              }}
-              onDrop={(e) => {
-                e.preventDefault();
-                setIsDragging(false);
-                const file = e.dataTransfer?.files?.[0];
-                if (file) void applyLocalFile(file);
-              }}
-              className={`flex cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl border-2 border-dashed p-6 text-center transition-colors ${
-                isDragging
-                  ? "border-primary bg-primary/10"
-                  : "border-line bg-soft/40 hover:border-primary/60 hover:bg-soft/70"
-              }`}
-            >
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*,video/*"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) void applyLocalFile(f);
-                }}
-                className="hidden"
-              />
-              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">
-                {isUploadingFile ? (
-                  <SpinnerMini />
-                ) : (
-                  <UploadCloud className="h-5 w-5" aria-hidden="true" />
-                )}
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-ink">
-                  {uploadStage === "compressing"
-                    ? compressionProgress !== null
-                      ? `Compressing video (${compressionProgress}%)…`
-                      : "Compressing image…"
-                    : isUploadingFile
-                      ? "Uploading file to Media Library…"
-                      : selectedFile
-                        ? selectedFile.name
-                        : "Drag & drop an image or video here, or click to upload"}
-                </p>
-                <p className="mt-1 text-xs text-mute">
-                  Uploads the file and auto-populates the Media ID below.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {activePreviewUrl && (
-            <div className="overflow-hidden rounded-xl border border-line bg-soft/40 p-3">
-              <div className="flex justify-center">
-                {isPreviewVideo ? (
-                  <video
-                    key={activePreviewUrl}
-                    src={activePreviewUrl}
-                    controls
-                    className="max-h-60 rounded-lg"
-                  />
-                ) : (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
-                    src={activePreviewUrl}
-                    alt={fileName || "Media preview"}
-                    className="max-h-60 rounded-lg object-contain"
-                  />
-                )}
-              </div>
-              {(fileName || mimeType || fileSize) && (
-                <div className="mt-3 flex flex-wrap items-center justify-center gap-4 border-t border-line pt-2.5 font-mono text-xs text-mute">
-                  <span>{fileName || "—"}</span>
-                  <span>·</span>
-                  <span>{mimeType || "—"}</span>
-                  <span>·</span>
-                  <span>{formatFileSize(fileSize)}</span>
-                </div>
-              )}
-            </div>
-          )}
+          <MediaAttachmentField
+            items={mediaItems}
+            onChange={setMediaItems}
+            onUploadingChange={setIsUploadingBatch}
+            disabled={isSubmitting}
+            organizationId={activePropOrgId}
+            heading="Upload or Select Multiple Media Assets"
+            description="Drag & drop multiple images/videos or open the Media Selection Modal to pick existing assets."
+          />
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label className="space-y-1.5 text-sm font-medium text-ink">
-              Media ID *
+              Additional Media IDs <span className="font-normal text-mute">(Optional)</span>
               <input
                 type="text"
-                required
                 value={mediaId}
                 onChange={(e) => setMediaId(e.target.value)}
-                placeholder="Auto-filled from upload or Media Library"
+                placeholder="Optional comma-separated Media IDs"
                 className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 font-mono text-sm text-ink outline-none focus:border-primary"
               />
             </label>
 
             <label className="space-y-1.5 text-sm font-medium text-ink">
-              Sort Order
+              Starting Sort Order
               <input
                 type="number"
                 min="0"
@@ -607,12 +430,12 @@ export default function FacilityMediaLibrary({
             </label>
 
             <label className="space-y-1.5 text-sm font-medium text-ink sm:col-span-2">
-              Caption
+              Default Caption <span className="font-normal text-mute">(Optional)</span>
               <input
                 type="text"
                 value={caption}
                 onChange={(e) => setCaption(e.target.value)}
-                placeholder="Optional caption"
+                placeholder="Applied to queued items without their own caption"
                 className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary"
               />
             </label>
@@ -631,11 +454,21 @@ export default function FacilityMediaLibrary({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting || isUploadingFile}
+              disabled={
+                isSubmitting ||
+                isUploadingBatch ||
+                (mediaItems.length === 0 && !mediaId.trim())
+              }
               className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-primary px-5 py-2 text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-60"
             >
               {isSubmitting ? <SpinnerMini /> : <UploadCloud className="h-4 w-4" />}
-              <span>{isSubmitting ? "Saving…" : "Save Media"}</span>
+              <span>
+                {isSubmitting
+                  ? "Saving…"
+                  : mediaItems.length > 1
+                    ? `Save ${mediaItems.length} Media Items`
+                    : "Save Media"}
+              </span>
             </button>
           </div>
         </form>
@@ -1097,26 +930,6 @@ export default function FacilityMediaLibrary({
           </div>
         )}
       </DashboardGridItem>
-
-      <MediaLibraryPickerModal
-        open={pickerOpen}
-        onClose={() => setPickerOpen(false)}
-        accept="all"
-        title="Choose from Uploaded Media"
-        onSelect={(item) => {
-          if (objectPreviewUrl) URL.revokeObjectURL(objectPreviewUrl);
-          setSelectedFile(null);
-          setObjectPreviewUrl("");
-          setMediaId(String(item?.mediaId || item?.id || "").trim());
-          setPreviewUrl(item?.url || "");
-          setFileName(item?.fileName || "");
-          setFileSize(item?.fileSize != null ? String(item.fileSize) : "");
-          setMimeType(item?.mimeType || "");
-          setKind(item?.kind || "IMAGE");
-          if (item?.caption && !caption) setCaption(item.caption);
-          toast.success("Selected from Media Library");
-        }}
-      />
     </div>
   );
 }

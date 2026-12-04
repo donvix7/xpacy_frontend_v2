@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import toast from "react-hot-toast";
 import {
   Check,
   Film,
@@ -9,14 +10,17 @@ import {
   Layers,
   RefreshCw,
   Search,
+  UploadCloud,
   X,
 } from "lucide-react";
-import { getUploadedMediaAction } from "@/app/_lib/action";
+import { getUploadedMediaAction, uploadMediaFile } from "@/app/_lib/action";
+import { compressMediaFile } from "@/app/_lib/media-compression";
 import {
   formatMediaDate,
   formatMediaFileSize,
   resolveMediaUrl,
 } from "@/app/_lib/media-url";
+import SpinnerMini from "@/app/_components/SpinnerMini";
 
 function isImageMedia(item) {
   const mime = String(item?.mimeType || item?.media?.mimeType || "").toLowerCase();
@@ -40,11 +44,19 @@ function isVideoMedia(item) {
   );
 }
 
-function normalizePickedItem(item) {
-  const url = resolveMediaUrl(item?.url || item?.media?.url || "");
-  const mediaId = String(
+function getItemAssetId(item) {
+  return String(
     item?.mediaId || item?.media?.id || item?.media?._id || item?.id || item?._id || ""
   ).trim();
+}
+
+function getItemKey(item, idx = 0) {
+  return String(item?.id || item?._id || item?.mediaId || `m-${idx}`);
+}
+
+function normalizePickedItem(item) {
+  const url = resolveMediaUrl(item?.url || item?.media?.url || "");
+  const mediaId = getItemAssetId(item);
   return {
     ...item,
     mediaId,
@@ -60,21 +72,30 @@ export default function MediaLibraryPickerModal({
   open = false,
   onClose,
   onSelect,
+  onSelectMany,
+  multiple = false,
+  initialSelectedIds = [],
+  allowUpload = true,
+  organizationId = "",
   accept = "all", // "all" | "image" | "video"
   title = "Select from Media Library",
   propertyId = "",
   unitId = "",
 }) {
+  const fileInputRef = useRef(null);
   const [media, setMedia] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState("");
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState(
     accept === "image" ? "IMAGE" : accept === "video" ? "VIDEO" : "ALL"
   );
   const [selectedId, setSelectedId] = useState(null);
+  const [selectedKeys, setSelectedKeys] = useState([]);
 
-  const loadMedia = async () => {
+  const loadMedia = async (preselectIds = initialSelectedIds) => {
     setIsLoading(true);
     setError("");
     try {
@@ -82,7 +103,20 @@ export default function MediaLibraryPickerModal({
         propertyId ? { propertyId, unitId } : undefined
       );
       if (res?.success) {
-        setMedia(Array.isArray(res.media) ? res.media : []);
+        const list = Array.isArray(res.media) ? res.media : [];
+        setMedia(list);
+        if (multiple && Array.isArray(preselectIds) && preselectIds.length > 0) {
+          const wanted = new Set(preselectIds.map((id) => String(id).trim()).filter(Boolean));
+          const matchingKeys = list
+            .map((item, idx) => ({
+              key: getItemKey(item, idx),
+              assetId: getItemAssetId(item),
+              recordId: String(item?.id || item?._id || "").trim(),
+            }))
+            .filter((entry) => wanted.has(entry.assetId) || wanted.has(entry.recordId))
+            .map((entry) => entry.key);
+          setSelectedKeys(matchingKeys);
+        }
       } else {
         setError(res?.message || "Could not load media library.");
       }
@@ -99,7 +133,8 @@ export default function MediaLibraryPickerModal({
         accept === "image" ? "IMAGE" : accept === "video" ? "VIDEO" : "ALL"
       );
       setSelectedId(null);
-      void loadMedia();
+      setSelectedKeys([]);
+      void loadMedia(initialSelectedIds);
     }
   }, [open, accept, propertyId, unitId]);
 
@@ -140,12 +175,142 @@ export default function MediaLibraryPickerModal({
   const selectedItem = useMemo(
     () =>
       filteredMedia.find(
-        (m, idx) => String(m?.id || m?._id || `m-${idx}`) === String(selectedId)
+        (m, idx) => getItemKey(m, idx) === String(selectedId)
       ) || null,
     [filteredMedia, selectedId]
   );
 
+  const selectedKeySet = useMemo(
+    () => new Set(selectedKeys.map(String)),
+    [selectedKeys]
+  );
+
+  const selectedItemsList = useMemo(
+    () =>
+      media.filter((m, idx) => selectedKeySet.has(getItemKey(m, idx))),
+    [media, selectedKeySet]
+  );
+
+  const handleToggleKey = (key) => {
+    if (!multiple) {
+      setSelectedId(key);
+      return;
+    }
+    setSelectedKeys((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]
+    );
+  };
+
+  const handleModalUpload = async (fileList) => {
+    const files = Array.from(fileList || []).filter((file) => {
+      const mime = String(file?.type || "").toLowerCase();
+      if (accept === "image") return mime.startsWith("image/");
+      if (accept === "video") return mime.startsWith("video/");
+      return mime.startsWith("image/") || mime.startsWith("video/");
+    });
+
+    if (files.length === 0) {
+      toast.error(
+        accept === "image"
+          ? "Please select image files."
+          : accept === "video"
+            ? "Please select video files."
+            : "Please select image or video files."
+      );
+      return;
+    }
+
+    setIsUploading(true);
+    const uploadedRecords = [];
+
+    try {
+      for (let i = 0; i < files.length; i += 1) {
+        const file = files[i];
+        const mime = String(file.type || "").toLowerCase();
+        const isVid = mime.startsWith("video/");
+        setUploadStatus(`Compressing ${i + 1}/${files.length}…`);
+        try {
+          const { file: readyFile } = await compressMediaFile(file);
+          setUploadStatus(`Uploading ${i + 1}/${files.length}…`);
+          const fd = new FormData();
+          fd.append("kind", isVid ? "VIDEO" : "IMAGE");
+          if (organizationId) fd.append("organizationId", String(organizationId).trim());
+          fd.append("file", readyFile);
+
+          const res = await uploadMediaFile(fd);
+          if (res?.success && res?.mediaId) {
+            uploadedRecords.push({
+              id: res.mediaId,
+              mediaId: res.mediaId,
+              url: res.url,
+              fileName: res.fileName,
+              fileSize: res.fileSize,
+              mimeType: res.mimeType,
+              kind: res.kind,
+              createdAt: res.createdAt || new Date().toISOString(),
+            });
+          } else {
+            toast.error(res?.message || `Failed to upload ${file.name}`);
+          }
+        } catch (err) {
+          toast.error(err?.message || `Failed to upload ${file.name}`);
+        }
+      }
+
+      if (uploadedRecords.length > 0) {
+        setMedia((prev) => {
+          const existingIds = new Set(prev.map((m) => getItemAssetId(m)));
+          const fresh = uploadedRecords.filter((u) => !existingIds.has(u.mediaId));
+          return [...fresh, ...prev];
+        });
+
+        if (multiple) {
+          setSelectedKeys((prev) => {
+            const next = new Set(prev);
+            for (const rec of uploadedRecords) next.add(rec.mediaId);
+            return Array.from(next);
+          });
+        } else {
+          setSelectedId(uploadedRecords[0].mediaId);
+        }
+
+        toast.success(
+          uploadedRecords.length === 1
+            ? "Uploaded and selected!"
+            : `${uploadedRecords.length} files uploaded and selected!`
+        );
+      }
+    } finally {
+      setIsUploading(false);
+      setUploadStatus("");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handleConfirmSelection = () => {
+    if (multiple) {
+      if (selectedItemsList.length === 0) return;
+      const normalized = selectedItemsList.map(normalizePickedItem);
+      if (onSelectMany) {
+        onSelectMany(normalized);
+      } else {
+        onSelect?.(normalized);
+      }
+      onClose?.();
+      return;
+    }
+
+    if (selectedItem) {
+      onSelect?.(normalizePickedItem(selectedItem));
+      onClose?.();
+    }
+  };
+
   if (!open) return null;
+
+  const canConfirm = multiple
+    ? selectedItemsList.length > 0
+    : Boolean(selectedItem);
 
   return (
     <div
@@ -159,18 +324,58 @@ export default function MediaLibraryPickerModal({
     >
       <div className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-line bg-card shadow-2xl">
         {/* Header */}
-        <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line px-5 py-4">
           <div>
             <h2 className="text-base font-semibold text-ink">{title}</h2>
             <p className="mt-0.5 text-xs text-mute">
-              Pick an image or video previously uploaded to your Media Library.
+              {multiple
+                ? "Select one or more existing assets or upload new files directly."
+                : "Pick an image or video previously uploaded to your Media Library."}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {allowUpload && (
+              <>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple={multiple}
+                  accept={
+                    accept === "image"
+                      ? "image/*"
+                      : accept === "video"
+                        ? "video/*"
+                        : "image/*,video/*"
+                  }
+                  disabled={isUploading}
+                  onChange={(e) => void handleModalUpload(e.target.files)}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isUploading}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-primary/90 disabled:opacity-60"
+                >
+                  {isUploading ? (
+                    <SpinnerMini />
+                  ) : (
+                    <UploadCloud className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {isUploading
+                      ? uploadStatus || "Uploading…"
+                      : multiple
+                        ? "Upload files"
+                        : "Upload file"}
+                  </span>
+                </button>
+              </>
+            )}
             <button
               type="button"
-              onClick={loadMedia}
-              disabled={isLoading}
+              onClick={() => void loadMedia(initialSelectedIds)}
+              disabled={isLoading || isUploading}
               title="Refresh media library"
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-soft/60 px-2.5 py-1.5 text-xs font-medium text-ink hover:border-primary hover:text-primary disabled:opacity-50"
             >
@@ -253,21 +458,36 @@ export default function MediaLibraryPickerModal({
                 No uploaded media found
               </p>
               <p className="mt-1 max-w-sm text-xs text-mute">
-                Upload images or videos in the Facility Manager Media Library, or choose a file from your device instead.
+                Upload images or videos directly using the button above, or visit the Media Library.
               </p>
-              <Link
-                href="/dashboard/facility-manager/media"
-                onClick={onClose}
-                className="mt-4 inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-primary/90"
-              >
-                Go to Media Library
-              </Link>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                {allowUpload && (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={isUploading}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-primary/90"
+                  >
+                    <UploadCloud className="h-3.5 w-3.5" />
+                    {multiple ? "Upload files" : "Upload file"}
+                  </button>
+                )}
+                <Link
+                  href="/dashboard/facility-manager/media"
+                  onClick={onClose}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-4 py-2 text-xs font-semibold text-ink hover:border-primary hover:text-primary"
+                >
+                  Go to Media Library
+                </Link>
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
               {filteredMedia.map((item, idx) => {
-                const key = String(item?.id || item?._id || item?.mediaId || `m-${idx}`);
-                const isSelected = String(selectedId) === key;
+                const key = getItemKey(item, idx);
+                const isSelected = multiple
+                  ? selectedKeySet.has(key)
+                  : String(selectedId) === key;
                 const isImg = isImageMedia(item);
                 const isVid = isVideoMedia(item);
                 const itemUrl = resolveMediaUrl(item?.url || item?.media?.url || "");
@@ -281,10 +501,12 @@ export default function MediaLibraryPickerModal({
                   <button
                     key={key}
                     type="button"
-                    onClick={() => setSelectedId(key)}
+                    onClick={() => handleToggleKey(key)}
                     onDoubleClick={() => {
-                      onSelect?.(normalizePickedItem(item));
-                      onClose?.();
+                      if (!multiple) {
+                        onSelect?.(normalizePickedItem(item));
+                        onClose?.();
+                      }
                     }}
                     className={`group relative flex cursor-pointer flex-col overflow-hidden rounded-xl border text-left transition-all ${
                       isSelected
@@ -349,12 +571,27 @@ export default function MediaLibraryPickerModal({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-3 border-t border-line bg-soft/30 px-5 py-3.5">
-          <p className="truncate text-xs text-mute">
-            {selectedItem
-              ? `Selected: ${selectedItem.fileName || selectedItem.caption || selectedItem.url}`
-              : "Click a media item to select it"}
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-soft/30 px-5 py-3.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <p className="truncate text-xs text-mute">
+              {multiple
+                ? selectedItemsList.length > 0
+                  ? `${selectedItemsList.length} media item${selectedItemsList.length === 1 ? "" : "s"} selected`
+                  : "Click media items to select multiple"
+                : selectedItem
+                  ? `Selected: ${selectedItem.fileName || selectedItem.caption || selectedItem.url}`
+                  : "Click a media item to select it"}
+            </p>
+            {multiple && selectedItemsList.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedKeys([])}
+                className="cursor-pointer text-xs font-semibold text-primary hover:underline"
+              >
+                Clear
+              </button>
+            )}
+          </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -365,16 +602,13 @@ export default function MediaLibraryPickerModal({
             </button>
             <button
               type="button"
-              disabled={!selectedItem}
-              onClick={() => {
-                if (selectedItem) {
-                  onSelect?.(normalizePickedItem(selectedItem));
-                  onClose?.();
-                }
-              }}
+              disabled={!canConfirm}
+              onClick={handleConfirmSelection}
               className="cursor-pointer rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Use selected media
+              {multiple
+                ? `Use selected media (${selectedItemsList.length})`
+                : "Use selected media"}
             </button>
           </div>
         </div>

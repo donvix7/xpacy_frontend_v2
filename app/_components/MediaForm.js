@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import AdminHeader from "@/app/_components/AdminHeader";
 import FormInput from "@/app/_components/FormInput";
+import MediaAttachmentField from "@/app/_components/MediaAttachmentField";
 import MediaLibraryPickerModal from "@/app/_components/MediaLibraryPickerModal";
 import SpinnerMini from "@/app/_components/SpinnerMini";
 import { createMedia, updateMedia, uploadMediaFile } from "@/app/_lib/action";
@@ -89,6 +90,8 @@ export default function MediaForm({
     const [pickerOpen, setPickerOpen] = useState(false);
     const [selectedFile, setSelectedFile] = useState(null);
     const [objectPreviewUrl, setObjectPreviewUrl] = useState("");
+    const [mediaItems, setMediaItems] = useState([]);
+    const [isUploadingBatch, setIsUploadingBatch] = useState(false);
     const [previewMeta, setPreviewMeta] = useState({
         url: resolveMediaUrl(effectiveData?.url || effectiveData?.media?.url || ""),
         fileName: effectiveData?.fileName || effectiveData?.media?.fileName || effectiveData?.name || "",
@@ -255,61 +258,121 @@ export default function MediaForm({
     };
 
     const onSubmit = (data) => {
-        if (isPending || isUploadingFile) return;
+        if (isPending || isUploadingFile || isUploadingBatch) return;
 
         const targetPropertyId = String(
             resolvedPropertyId || data.propertyId || ""
         ).trim();
-        const targetMediaId = String(data.mediaId || "").trim();
         const targetUnitId = String(data.unitId || "").trim();
+        const defaultCaption = String(data.caption || "").trim();
+        const baseSortOrder =
+            data.sortOrder !== "" && data.sortOrder != null
+                ? Number(data.sortOrder)
+                : 0;
 
         if (!targetPropertyId) {
             toast.error("No property is linked to this media upload.");
             return;
         }
-        if (!targetMediaId) {
-            toast.error("Select from Media Library, upload a local file, or enter a Media ID.");
+
+        if (isEditMode && recordId) {
+            const targetMediaId = String(data.mediaId || "").trim();
+            if (!targetMediaId) {
+                toast.error("Select from Media Library, upload a local file, or enter a Media ID.");
+                return;
+            }
+
+            const payload = {
+                propertyId: targetPropertyId,
+                ...(targetUnitId ? { unitId: targetUnitId } : {}),
+                mediaId: targetMediaId,
+                ...(defaultCaption ? { caption: defaultCaption } : {}),
+                sortOrder: baseSortOrder,
+            };
+
+            setIsPending(true);
+            toast.promise(updateMedia(recordId, payload, targetPropertyId), {
+                loading: "Updating media...",
+                success: (res) => {
+                    setIsPending(false);
+                    if (!res?.success) {
+                        throw new Error(res?.message || "Failed to update media.");
+                    }
+                    router.refresh();
+                    setTimeout(() => {
+                        router.push(backHref);
+                    }, 600);
+                    return res?.message || "Media updated successfully!";
+                },
+                error: (err) => {
+                    setIsPending(false);
+                    return err?.message || "Failed to update media.";
+                },
+            });
             return;
         }
 
-        const payload = {
+        // Create mode: support multiple queued items + optional comma-separated Media IDs
+        const combinedItems = [];
+        const seenIds = new Set();
+
+        for (const item of mediaItems) {
+            const mid = String(item?.mediaId || "").trim();
+            if (!mid || seenIds.has(mid)) continue;
+            seenIds.add(mid);
+            combinedItems.push({
+                mediaId: mid,
+                caption: item.caption?.trim() || defaultCaption,
+            });
+        }
+
+        const manualIds = String(data.mediaId || "")
+            .split(/[\s,]+/)
+            .map((v) => v.trim())
+            .filter(Boolean);
+        for (const mid of manualIds) {
+            if (seenIds.has(mid)) continue;
+            seenIds.add(mid);
+            combinedItems.push({
+                mediaId: mid,
+                caption: defaultCaption,
+            });
+        }
+
+        if (combinedItems.length === 0) {
+            toast.error("Upload files, select from Media Library, or enter at least one Media ID.");
+            return;
+        }
+
+        const batchPayload = {
             propertyId: targetPropertyId,
             ...(targetUnitId ? { unitId: targetUnitId } : {}),
-            mediaId: targetMediaId,
-            ...(data.caption?.trim() ? { caption: data.caption.trim() } : {}),
-            sortOrder:
-                data.sortOrder !== "" && data.sortOrder != null
-                    ? Number(data.sortOrder)
-                    : 0,
+            items: combinedItems.map((item, idx) => ({
+                mediaId: item.mediaId,
+                ...(item.caption ? { caption: item.caption } : {}),
+                sortOrder: baseSortOrder + idx,
+            })),
         };
 
-        const actionPromise =
-            isEditMode && recordId
-                ? updateMedia(recordId, payload, targetPropertyId)
-                : createMedia(payload);
-
         setIsPending(true);
-        toast.promise(actionPromise, {
-            loading: isEditMode ? "Updating media..." : "Saving media...",
+        toast.promise(createMedia(batchPayload), {
+            loading:
+                combinedItems.length > 1
+                    ? `Saving ${combinedItems.length} media items...`
+                    : "Saving media...",
             success: (res) => {
                 setIsPending(false);
                 if (!res?.success) {
                     throw new Error(res?.message || "Failed to save media.");
                 }
-                if (!isEditMode) {
-                    clearSelectedFile();
-                    reset();
-                }
+                setMediaItems([]);
+                clearSelectedFile();
+                reset();
                 router.refresh();
                 setTimeout(() => {
                     router.push(backHref);
                 }, 600);
-                return (
-                    res?.message ||
-                    (isEditMode
-                        ? "Media updated successfully!"
-                        : "Media saved successfully!")
-                );
+                return res?.message || "Media saved successfully!";
             },
             error: (err) => {
                 setIsPending(false);
@@ -414,152 +477,165 @@ export default function MediaForm({
                             </FormInput>
                         </div>
 
-                        {/* Drag and Drop File Input OR Media Library Picker */}
-                        <div className="flex flex-col gap-2">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className="text-sm font-medium text-ink">
-                                    Select from Uploaded Media or Upload Local File
-                                </span>
-                                <button
-                                    type="button"
-                                    onClick={() => setPickerOpen(true)}
-                                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
-                                >
-                                    <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                                    Choose from Media Library
-                                </button>
-                            </div>
-                            <div
-                                role="button"
-                                tabIndex={0}
-                                onClick={() => fileInputRef.current?.click()}
-                                onKeyDown={(e) => {
-                                    if (e.key === "Enter" || e.key === " ") {
-                                        e.preventDefault();
-                                        fileInputRef.current?.click();
-                                    }
-                                }}
-                                onDragOver={handleDragOver}
-                                onDragLeave={handleDragLeave}
-                                onDrop={handleDrop}
-                                className={`flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-6 text-center transition-colors cursor-pointer ${
-                                    isDragging
-                                        ? "border-primary bg-primary/10"
-                                        : "border-line bg-soft/40 hover:border-primary/60 hover:bg-soft/70"
-                                }`}
-                            >
-                                <input
-                                    ref={fileInputRef}
-                                    type="file"
-                                    accept="image/*,video/*"
-                                    onChange={handleFileChange}
-                                    className="hidden"
-                                />
-                                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-                                    {isUploadingFile ? (
-                                        <SpinnerMini />
-                                    ) : (
-                                        <UploadCloud className="h-6 w-6" aria-hidden="true" />
-                                    )}
-                                </div>
-                                <div>
-                                    <p className="text-sm font-semibold text-ink">
-                                        {uploadStage === "compressing"
-                                            ? compressionProgress !== null
-                                                ? `Compressing video (${compressionProgress}%)…`
-                                                : "Compressing image…"
-                                            : isUploadingFile
-                                              ? "Uploading file to Media Library…"
-                                              : selectedFile
-                                                ? selectedFile.name
-                                                : "Drag & drop an image or video here, or click to upload from device"}
-                                    </p>
-                                    <p className="mt-1 text-xs text-mute">
-                                        Uploads the file and fills its Media ID automatically — or pick an existing file from your Media Library above.
-                                    </p>
-                                </div>
-                                {selectedFile && !isUploadingFile && (
-                                    <button
-                                        type="button"
-                                        onClick={(e) => {
-                                            e.stopPropagation();
-                                            clearSelectedFile();
+                        {isEditMode ? (
+                            <>
+                                {/* Drag and Drop File Input OR Media Library Picker */}
+                                <div className="flex flex-col gap-2">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <span className="text-sm font-medium text-ink">
+                                            Select from Uploaded Media or Upload Local File
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={() => setPickerOpen(true)}
+                                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
+                                        >
+                                            <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                                            Choose from Media Library
+                                        </button>
+                                    </div>
+                                    <div
+                                        role="button"
+                                        tabIndex={0}
+                                        onClick={() => fileInputRef.current?.click()}
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Enter" || e.key === " ") {
+                                                e.preventDefault();
+                                                fileInputRef.current?.click();
+                                            }
                                         }}
-                                        className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-xs font-medium text-mute hover:text-error transition-colors cursor-pointer"
+                                        onDragOver={handleDragOver}
+                                        onDragLeave={handleDragLeave}
+                                        onDrop={handleDrop}
+                                        className={`flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-6 text-center transition-colors cursor-pointer ${
+                                            isDragging
+                                                ? "border-primary bg-primary/10"
+                                                : "border-line bg-soft/40 hover:border-primary/60 hover:bg-soft/70"
+                                        }`}
                                     >
-                                        <X className="h-3.5 w-3.5" aria-hidden="true" />
-                                        Remove file
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* Preview Section + Metadata */}
-                        {(activePreviewUrl || previewMeta.fileName || previewMeta.mimeType || previewMeta.fileSize) && (
-                            <div className="overflow-hidden rounded-xl border border-line bg-soft/40">
-                                <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-                                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-mute">
-                                        {isPreviewVideo ? (
-                                            <Film className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                                        ) : (
-                                            <ImageIcon className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                                        <input
+                                            ref={fileInputRef}
+                                            type="file"
+                                            accept="image/*,video/*"
+                                            onChange={handleFileChange}
+                                            className="hidden"
+                                        />
+                                        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+                                            {isUploadingFile ? (
+                                                <SpinnerMini />
+                                            ) : (
+                                                <UploadCloud className="h-6 w-6" aria-hidden="true" />
+                                            )}
+                                        </div>
+                                        <div>
+                                            <p className="text-sm font-semibold text-ink">
+                                                {uploadStage === "compressing"
+                                                    ? compressionProgress !== null
+                                                        ? `Compressing video (${compressionProgress}%)…`
+                                                        : "Compressing image…"
+                                                    : isUploadingFile
+                                                      ? "Uploading file to Media Library…"
+                                                      : selectedFile
+                                                        ? selectedFile.name
+                                                        : "Drag & drop an image or video here, or click to upload from device"}
+                                            </p>
+                                            <p className="mt-1 text-xs text-mute">
+                                                Uploads the file and fills its Media ID automatically — or pick an existing file from your Media Library above.
+                                            </p>
+                                        </div>
+                                        {selectedFile && !isUploadingFile && (
+                                            <button
+                                                type="button"
+                                                onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    clearSelectedFile();
+                                                }}
+                                                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-xs font-medium text-mute hover:text-error transition-colors cursor-pointer"
+                                            >
+                                                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                                                Remove file
+                                            </button>
                                         )}
-                                        Media Preview
-                                    </span>
-                                    <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
-                                        {previewMeta.kind || "IMAGE"}
-                                    </span>
+                                    </div>
                                 </div>
 
-                                {activePreviewUrl && (isPreviewImage || isPreviewVideo) && (
-                                    <div className="flex items-center justify-center bg-black/5 p-4 dark:bg-black/25">
-                                        {isPreviewVideo ? (
-                                            <video
-                                                key={activePreviewUrl}
-                                                src={activePreviewUrl}
-                                                controls
-                                                className="max-h-72 w-full rounded-lg"
-                                            />
-                                        ) : (
-                                            /* eslint-disable-next-line @next/next/no-img-element */
-                                            <img
-                                                src={activePreviewUrl}
-                                                alt={previewMeta.fileName || "Media preview"}
-                                                className="max-h-72 w-auto rounded-lg object-contain"
-                                            />
+                                {/* Preview Section + Metadata */}
+                                {(activePreviewUrl || previewMeta.fileName || previewMeta.mimeType || previewMeta.fileSize) && (
+                                    <div className="overflow-hidden rounded-xl border border-line bg-soft/40">
+                                        <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
+                                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-mute">
+                                                {isPreviewVideo ? (
+                                                    <Film className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                                                ) : (
+                                                    <ImageIcon className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                                                )}
+                                                Media Preview
+                                            </span>
+                                            <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
+                                                {previewMeta.kind || "IMAGE"}
+                                            </span>
+                                        </div>
+
+                                        {activePreviewUrl && (isPreviewImage || isPreviewVideo) && (
+                                            <div className="flex items-center justify-center bg-black/5 p-4 dark:bg-black/25">
+                                                {isPreviewVideo ? (
+                                                    <video
+                                                        key={activePreviewUrl}
+                                                        src={activePreviewUrl}
+                                                        controls
+                                                        className="max-h-72 w-full rounded-lg"
+                                                    />
+                                                ) : (
+                                                    /* eslint-disable-next-line @next/next/no-img-element */
+                                                    <img
+                                                        src={activePreviewUrl}
+                                                        alt={previewMeta.fileName || "Media preview"}
+                                                        className="max-h-72 w-auto rounded-lg object-contain"
+                                                    />
+                                                )}
+                                            </div>
                                         )}
+
+                                        <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-line p-4 text-xs">
+                                            <div className="min-w-0">
+                                                <dt className="font-semibold uppercase tracking-wider text-mute text-[10.5px]">
+                                                    File Name
+                                                </dt>
+                                                <dd className="mt-1 truncate font-mono font-medium text-ink">
+                                                    {previewMeta.fileName || "—"}
+                                                </dd>
+                                            </div>
+                                            <div className="min-w-0">
+                                                <dt className="font-semibold uppercase tracking-wider text-mute text-[10.5px]">
+                                                    MIME Type
+                                                </dt>
+                                                <dd className="mt-1 truncate font-mono font-medium text-ink">
+                                                    {previewMeta.mimeType || "—"}
+                                                </dd>
+                                            </div>
+                                            <div className="min-w-0">
+                                                <dt className="font-semibold uppercase tracking-wider text-mute text-[10.5px]">
+                                                    File Size
+                                                </dt>
+                                                <dd className="mt-1 truncate font-mono font-medium text-ink">
+                                                    {previewMeta.fileSize
+                                                        ? `${formatFileSize(previewMeta.fileSize)} (${Number(previewMeta.fileSize).toLocaleString()} B)`
+                                                        : "—"}
+                                                </dd>
+                                            </div>
+                                        </dl>
                                     </div>
                                 )}
-
-                                <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-line p-4 text-xs">
-                                    <div className="min-w-0">
-                                        <dt className="font-semibold uppercase tracking-wider text-mute text-[10.5px]">
-                                            File Name
-                                        </dt>
-                                        <dd className="mt-1 truncate font-mono font-medium text-ink">
-                                            {previewMeta.fileName || "—"}
-                                        </dd>
-                                    </div>
-                                    <div className="min-w-0">
-                                        <dt className="font-semibold uppercase tracking-wider text-mute text-[10.5px]">
-                                            MIME Type
-                                        </dt>
-                                        <dd className="mt-1 truncate font-mono font-medium text-ink">
-                                            {previewMeta.mimeType || "—"}
-                                        </dd>
-                                    </div>
-                                    <div className="min-w-0">
-                                        <dt className="font-semibold uppercase tracking-wider text-mute text-[10.5px]">
-                                            File Size
-                                        </dt>
-                                        <dd className="mt-1 truncate font-mono font-medium text-ink">
-                                            {previewMeta.fileSize
-                                                ? `${formatFileSize(previewMeta.fileSize)} (${Number(previewMeta.fileSize).toLocaleString()} B)`
-                                                : "—"}
-                                        </dd>
-                                    </div>
-                                </dl>
-                            </div>
+                            </>
+                        ) : (
+                            <MediaAttachmentField
+                                items={mediaItems}
+                                onChange={setMediaItems}
+                                onUploadingChange={setIsUploadingBatch}
+                                disabled={isPending}
+                                heading="Upload or Select Multiple Media Assets"
+                                description="Drag & drop multiple images/videos or open the Media Selection Modal to queue multiple assets for this property or unit."
+                            />
                         )}
                     </div>
 
@@ -570,14 +646,21 @@ export default function MediaForm({
                         </p>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                            <FormInput label="Media ID *" id="mediaId">
+                            <FormInput
+                                label={isEditMode ? "Media ID *" : "Additional Media IDs (Optional)"}
+                                id="mediaId"
+                            >
                                 <input
                                     {...register("mediaId", {
-                                        required: "Media ID is required",
+                                        required: isEditMode ? "Media ID is required" : false,
                                     })}
                                     type="text"
                                     id="mediaId"
-                                    placeholder="Auto-filled from Media Library or upload"
+                                    placeholder={
+                                        isEditMode
+                                            ? "Auto-filled from Media Library or upload"
+                                            : "Optional comma-separated Media IDs"
+                                    }
                                     className={`font-mono ${inputClass(errors.mediaId)}`}
                                 />
                                 {errors.mediaId && (
@@ -587,7 +670,10 @@ export default function MediaForm({
                                 )}
                             </FormInput>
 
-                            <FormInput label="Sort Order" id="sortOrder">
+                            <FormInput
+                                label={isEditMode ? "Sort Order" : "Starting Sort Order"}
+                                id="sortOrder"
+                            >
                                 <input
                                     {...register("sortOrder", {
                                         min: { value: 0, message: "Must be 0 or greater" },
@@ -602,12 +688,19 @@ export default function MediaForm({
                             </FormInput>
                         </div>
 
-                        <FormInput label="Caption" id="caption">
+                        <FormInput
+                            label={isEditMode ? "Caption" : "Default Caption (Optional)"}
+                            id="caption"
+                        >
                             <textarea
                                 {...register("caption")}
                                 id="caption"
                                 rows={3}
-                                placeholder="Optional caption describing this picture or video"
+                                placeholder={
+                                    isEditMode
+                                        ? "Optional caption describing this picture or video"
+                                        : "Applied to queued items without their own caption"
+                                }
                                 className={`${inputClass(false)} resize-y`}
                             />
                         </FormInput>
@@ -622,7 +715,14 @@ export default function MediaForm({
                         </Link>
                         <button
                             type="submit"
-                            disabled={isPending || isUploadingFile || !watchedMediaId}
+                            disabled={
+                                isPending ||
+                                isUploadingFile ||
+                                isUploadingBatch ||
+                                (isEditMode
+                                    ? !watchedMediaId
+                                    : mediaItems.length === 0 && !String(watchedMediaId || "").trim())
+                            }
                             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-8 py-3 font-mono text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-60 transition-colors cursor-pointer"
                         >
                             {isPending ? (
@@ -637,7 +737,9 @@ export default function MediaForm({
                                         : "Saving..."
                                     : isEditMode
                                       ? "Save Changes"
-                                      : "Save Media"}
+                                      : mediaItems.length > 1
+                                        ? `Save ${mediaItems.length} Media Items`
+                                        : "Save Media"}
                             </span>
                         </button>
                     </div>

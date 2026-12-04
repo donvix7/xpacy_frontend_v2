@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { cookies } from "next/headers";
 import MaintenanceForm from "@/app/_components/MaintenanceForm";
 import {
     getAllBuildings,
@@ -32,6 +33,7 @@ function toArray(raw) {
 
 export default async function AddNewMaintenancePage({ searchParams }) {
     const resolved = (await searchParams) || {};
+    const cookieStore = await cookies();
 
     const rawMaintenanceId =
         resolved?.maintenanceId || resolved?.id || resolved?.edit;
@@ -117,11 +119,21 @@ export default async function AddNewMaintenancePage({ searchParams }) {
         buildingsResult.status === "fulfilled" ? buildingsResult.value : []
     );
 
+    const rawOrgId = resolved?.organizationId || resolved?.orgId;
+    const queryOrgId = Array.isArray(rawOrgId) ? rawOrgId[0] : rawOrgId || "";
+    const cookieOrgId =
+        cookieStore.get("organizationId")?.value ||
+        cookieStore.get("organization_id")?.value ||
+        "";
     const orgId =
-        property?.organizationId ||
-        property?.organization_id ||
-        initialData?.organizationId ||
-        null;
+        String(
+            queryOrgId ||
+                property?.organizationId ||
+                property?.organization_id ||
+                initialData?.organizationId ||
+                cookieOrgId ||
+                ""
+        ).trim() || null;
     let members = [];
     if (orgId && cleanMaintenanceId) {
         try {

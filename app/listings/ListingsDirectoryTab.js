@@ -35,7 +35,9 @@ export default function ListingsDirectoryTab({ listings = [], organizationId }) 
   const [availability, setAvailability] = useState("all");
   const [view, setView] = useState("grid");
 
-  const cards = useMemo(() => listings.map((listing, index) => {
+  const cards = useMemo(() => listings
+    .filter((listing) => String(listing?.status || "").trim().toUpperCase() === "PUBLISHED")
+    .map((listing, index) => {
     const property = listing.property || {};
     const kind = String(listing.listingType || listing.listing_type || "").toUpperCase();
     const categoryName = kind.includes("SHORT")
@@ -112,7 +114,9 @@ export default function ListingsDirectoryTab({ listings = [], organizationId }) 
             <span className="relative mt-1.5 block"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Name, location, unit..." className="w-full rounded-lg border border-gray-200 py-2.5 pl-9 pr-3 text-sm font-normal text-gray-900 outline-none focus:border-primary" /></span>
           </label>
           <FilterSelect label="Listing type" value={category} onChange={setCategory} options={availableCategories} allLabel="All listing types" />
-          <FilterSelect label="Listing status" value={status} onChange={setStatus} options={availableStatuses} allLabel="All statuses" />
+          {availableStatuses.length > 1 && (
+            <FilterSelect label="Listing status" value={status} onChange={setStatus} options={availableStatuses} allLabel="All statuses" />
+          )}
           <FilterSelect label="Unit / property type" value={unitType} onChange={setUnitType} options={availableUnitTypes} allLabel="All unit types" />
           <label className="block text-xs font-semibold text-gray-600">Availability
             <select value={availability} onChange={(event) => setAvailability(event.target.value)} className="mt-1.5 w-full rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm font-normal text-gray-800 outline-none focus:border-primary">
@@ -170,7 +174,7 @@ export default function ListingsDirectoryTab({ listings = [], organizationId }) 
             <td className="p-4 text-xs text-gray-600">{listing.availabilityText}</td>
             <td className="p-4 text-right"><Link href={listing.href} className="inline-flex whitespace-nowrap rounded-lg bg-primary-50 px-3 py-2 text-xs font-bold text-primary hover:bg-primary-100">View details</Link></td>
           </tr>)}</tbody>
-        </table></div> : <div className="rounded-xl border border-primary-100 bg-white p-12 text-center text-sm text-gray-500">No listings match these filters.</div>}
+        </table></div> : <div className="rounded-xl border border-primary-100 bg-white p-12 text-center text-sm text-gray-500">{cards.length === 0 ? "No published listings available yet." : "No published listings match these filters."}</div>}
       </section>
     </div>
   );

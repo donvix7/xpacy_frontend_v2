@@ -7,8 +7,9 @@ import { Autocomplete, TextField } from "@mui/material";
 import { Building2 } from "lucide-react";
 import toast from "react-hot-toast";
 import FormInput from "@/app/_components/FormInput";
+import MediaAttachmentField from "@/app/_components/MediaAttachmentField";
 import SpinnerMini from "@/app/_components/SpinnerMini";
-import { addProperty, updateProperty } from "@/app/_lib/action";
+import { addProperty, createMedia, updateProperty } from "@/app/_lib/action";
 
 const propertyStatuses = [
   { value: "ACTIVE", label: "Active" },
@@ -120,6 +121,8 @@ export default function CreateNewPropertyForm({
     return defaultOwnerId ? [defaultOwnerId] : [];
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [mediaItems, setMediaItems] = useState([]);
+  const [isUploadingMedia, setIsUploadingMedia] = useState(false);
 
   // Auto-select current owner if set or updated
   useEffect(() => {
@@ -201,7 +204,7 @@ export default function CreateNewPropertyForm({
 
   async function handleSubmit(event) {
     event?.preventDefault?.();
-    if (isSubmitting) return;
+    if (isSubmitting || isUploadingMedia) return;
 
     const error = validateForm();
     if (error) {
@@ -263,6 +266,29 @@ export default function CreateNewPropertyForm({
         return;
       }
 
+      const targetPropertyId = String(
+        isEditMode
+          ? propertyId
+          : result?.data?.id || result?.data?._id || ""
+      ).trim();
+
+      let failedMediaCount = 0;
+      if (targetPropertyId && mediaItems.length > 0) {
+        const mediaRes = await createMedia({
+          propertyId: targetPropertyId,
+          items: mediaItems.map((item, idx) => ({
+            mediaId: item.mediaId,
+            ...(item.caption?.trim() ? { caption: item.caption.trim() } : {}),
+            sortOrder: idx,
+          })),
+        });
+        failedMediaCount = Array.isArray(mediaRes?.failed)
+          ? mediaRes.failed.length
+          : mediaRes?.success
+            ? 0
+            : mediaItems.length;
+      }
+
       toast.success(
         result?.message ||
           (isEditMode
@@ -270,7 +296,14 @@ export default function CreateNewPropertyForm({
             : "Property created successfully!")
       );
 
+      if (failedMediaCount > 0) {
+        toast.error(
+          `${failedMediaCount} media attachment${failedMediaCount === 1 ? "" : "s"} could not be linked to this property.`
+        );
+      }
+
       if (isEditMode) {
+        setMediaItems([]);
         router.refresh();
         const redirectPath =
           returnTo ||
@@ -285,6 +318,7 @@ export default function CreateNewPropertyForm({
 
       setForm({ ...initialForm, organizationId });
       setSelectedOwners(defaultOwnerId ? [defaultOwnerId] : []);
+      setMediaItems([]);
       router.refresh();
 
       setTimeout(() => {
@@ -592,6 +626,17 @@ export default function CreateNewPropertyForm({
         </FormInput>
       </div>
 
+      {/* Media */}
+      <MediaAttachmentField
+        items={mediaItems}
+        onChange={setMediaItems}
+        onUploadingChange={setIsUploadingMedia}
+        disabled={isSubmitting}
+        organizationId={form.organizationId || organizationId}
+        heading="Property Media (Optional)"
+        description="Upload photos or walkthrough videos, or select from your Media Library to attach to this property."
+      />
+
       {/* Actions */}
       <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-3 border-t border-line pt-6">
         <Link
@@ -602,7 +647,7 @@ export default function CreateNewPropertyForm({
         </Link>
         <button
           type="submit"
-          disabled={isSubmitting}
+          disabled={isSubmitting || isUploadingMedia}
           className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-8 py-3 font-mono text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-60 transition-colors cursor-pointer"
         >
           {isSubmitting ? (
