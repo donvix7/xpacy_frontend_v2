@@ -1,18 +1,22 @@
-"use client"
-import { useState, useMemo } from "react";
-import { Suspense } from "react";
+"use client";
+import { Suspense, useMemo, useState } from "react";
 import DateFilter from "./DateFilter";
 import ExportButton from "./ExportButton";
 import PropertiesSummary from "./PropertiesSummary";
 import { checkDateInRange } from "@/app/_lib/utils";
 
-export default function PropertiesOverviewWrapper({ properties, showFilters = true }) {
+export default function PropertiesOverviewWrapper({
+    properties = [],
+    showFilters = true,
+    actionHref,
+}) {
     const [filterRange, setFilterRange] = useState("all_time");
 
     const filteredProperties = useMemo(() => {
-        if (!filterRange || filterRange === "all_time") return properties;
-        return properties.filter(p => {
-            const dateStr = p.createdAt || p.created_at || p.date_added; 
+        const list = Array.isArray(properties) ? properties : [];
+        if (!filterRange || filterRange === "all_time") return list;
+        return list.filter((p) => {
+            const dateStr = p.createdAt || p.created_at || p.date_added;
             return checkDateInRange(dateStr, filterRange);
         });
     }, [properties, filterRange]);
@@ -24,18 +28,22 @@ export default function PropertiesOverviewWrapper({ properties, showFilters = tr
                     <Suspense fallback={<div className="h-10 w-32" />}>
                         <DateFilter onFilterChange={setFilterRange} value={filterRange} />
                     </Suspense>
-                    <ExportButton 
-                        data={filteredProperties} 
-                        filename="property_summary" 
+                    <ExportButton
+                        data={filteredProperties}
+                        filename="property_summary"
                         options={[
                             { id: "all", label: "All data" },
                             { id: "summary", label: "Summary" },
-                            { id: "overview", label: "properties overview" }
+                            { id: "overview", label: "properties overview" },
                         ]}
                     />
                 </div>
             )}
-            <PropertiesSummary properties={filteredProperties} showHeading={showFilters} />
+            <PropertiesSummary
+                properties={filteredProperties}
+                showHeading={showFilters}
+                actionHref={actionHref}
+            />
         </div>
-    )
+    );
 }

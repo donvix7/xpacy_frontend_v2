@@ -80,6 +80,8 @@ export default async function Page({ params }) {
         getAllMaintenanceRequest(propId).catch(() => []),
         getAuditLogs({ propertyId: propId, entityType: "PROPERTY", entityId: propId }).catch(() => []),
     ]);
+    console.log("tenants",results[2])
+      
     const dataErrorMessages = getSettledErrorMessages(results.slice(0, 2));
 
     const propResult =

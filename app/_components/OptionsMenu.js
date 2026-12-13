@@ -3,6 +3,24 @@
 import { SlOptions } from "react-icons/sl";
 import FilterMenu from "./FilterMenu";
 
+function OptionsMenuPanel({ children, onClose }) {
+    const handleClick = (event) => {
+        const target = event.target;
+        if (target instanceof Element && target.closest('[data-close-menu="true"]')) {
+            onClose?.();
+        }
+    };
+
+    return (
+        <div
+            onClick={handleClick}
+            className="flex flex-col bg-card rounded-xl border border-line shadow-2xl p-1.5 min-w-[190px]"
+        >
+            {children}
+        </div>
+    );
+}
+
 export default function OptionsMenu({ id, children }) {
     return (
         <FilterMenu>
@@ -16,9 +34,7 @@ export default function OptionsMenu({ id, children }) {
                 </button>
             </FilterMenu.Open>
             <FilterMenu.Window name={id} top={"top-[60%]"}>
-                <div className="flex flex-col bg-card rounded-xl border border-line shadow-2xl p-1.5 min-w-[190px]">
-                    {children}
-                </div>
+                <OptionsMenuPanel>{children}</OptionsMenuPanel>
             </FilterMenu.Window>
         </FilterMenu>
     );

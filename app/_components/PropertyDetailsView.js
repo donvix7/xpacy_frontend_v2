@@ -27,6 +27,7 @@ import {
     Play,
 } from "lucide-react";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
+import HeroBand from "@/app/_components/HeroBand";
 import AuditLogSection from "@/app/_components/AuditLogSection";
 import EmptyState from "@/app/_components/EmptyState";
 import DataTable from "@/app/_components/DataTable";
@@ -398,9 +399,8 @@ export default function PropertyDetailsView({
             icon: Play,
             description: "Photos & walkthroughs",
             cta: "View media",
-            iconBg: "bg-violet-500/12 text-violet-600 ring-violet-500/20 dark:text-violet-400",
-            topBar: "from-violet-500/80 to-fuchsia-500/70",
-            glow: "bg-violet-500/20",
+            badgeClass:
+                "bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300",
         },
         {
             label: "Buildings",
@@ -409,9 +409,8 @@ export default function PropertyDetailsView({
             icon: Building2,
             description: "Blocks & structures",
             cta: "View buildings",
-            iconBg: "bg-sky-500/12 text-sky-600 ring-sky-500/20 dark:text-sky-400",
-            topBar: "from-sky-500/80 to-cyan-500/70",
-            glow: "bg-sky-500/20",
+            badgeClass:
+                "bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300",
         },
         {
             label: "Listings",
@@ -420,9 +419,8 @@ export default function PropertyDetailsView({
             icon: Tag,
             description: "Published spaces",
             cta: "View listings",
-            iconBg: "bg-amber-500/12 text-amber-600 ring-amber-500/20 dark:text-amber-400",
-            topBar: "from-amber-500/80 to-orange-500/70",
-            glow: "bg-amber-500/20",
+            badgeClass:
+                "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300",
         },
         {
             label: "Leases",
@@ -431,9 +429,8 @@ export default function PropertyDetailsView({
             icon: FileText,
             description: "Tenant agreements",
             cta: "View leases",
-            iconBg: "bg-emerald-500/12 text-emerald-600 ring-emerald-500/20 dark:text-emerald-400",
-            topBar: "from-emerald-500/80 to-teal-500/70",
-            glow: "bg-emerald-500/20",
+            badgeClass:
+                "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
         },
         {
             label: "Bookings",
@@ -442,9 +439,8 @@ export default function PropertyDetailsView({
             icon: BookOpen,
             description: "Visits & reservations",
             cta: "View bookings",
-            iconBg: "bg-primary/12 text-primary ring-primary/20",
-            topBar: "from-primary/85 to-blue-500/70",
-            glow: "bg-primary/20",
+            badgeClass:
+                "bg-teal-100 text-teal-700 dark:bg-teal-950/40 dark:text-teal-300",
         },
     ];
 
@@ -479,48 +475,14 @@ export default function PropertyDetailsView({
             </Link>
 
             {/* ---------- Hero Band ---------- */}
-            <section className="relative overflow-hidden rounded-2xl border border-line bg-side text-side-ink">
-                <div className="relative z-10 flex flex-col gap-6 p-5 sm:p-7">
-                    <div className="flex flex-wrap items-start justify-between gap-5">
-                        <div className="min-w-0">
-                            <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-side-mute">
-                                Property profile · {today}
-                            </p>
-                            <h1 className="mt-2 font-sans text-[26px] font-semibold leading-tight text-white sm:text-[30px] capitalize">
-                                {property.name}
-                            </h1>
-                            <p className="mt-2 max-w-2xl text-[13.5px] leading-relaxed text-side-mute">
-                                {locationText || "No address provided"}
-                                {property.postalCode ? ` · ${property.postalCode}` : ""}
-                            </p>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                            <StatusChips status={property.status} />
-                        </div>
-                    </div>
-
-                    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                        {heroStats.map((stat) => (
-                            <div
-                                key={stat.label}
-                                className="rounded-xl border border-white/15 bg-white/10 p-3.5 backdrop-blur-sm sm:p-4"
-                            >
-                                <dt className="text-[11px] font-medium uppercase tracking-[0.12em] text-side-mute">
-                                    {stat.label}
-                                </dt>
-                                <dd className="mt-1 truncate text-[18px] font-semibold leading-tight tracking-[-0.3px] text-white sm:text-[20px]">
-                                    {stat.value}
-                                </dd>
-                                <p className="mt-1.5 truncate text-[11.5px] text-side-mute">
-                                    {stat.hint}
-                                </p>
-                            </div>
-                        ))}
-                    </dl>
-
-                    {/* Action row */}
-                    <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-4">
+            <HeroBand
+                tagline={`Property profile · ${today}`}
+                title={property.name}
+                description={`${locationText || "No address provided"}${property.postalCode ? ` · ${property.postalCode}` : ""}`}
+                badge={<StatusChips status={property.status} />}
+                stats={heroStats}
+                actions={
+                    <>
                         <Link
                             href={`/admin/add-new-property?propertyId=${encodeURIComponent(property.id)}&returnTo=${encodeURIComponent(`${basePath}/properties/${property.id}`)}`}
                             className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-3.5 py-2 text-[12.5px] font-semibold text-side transition-colors hover:bg-white"
@@ -542,74 +504,140 @@ export default function PropertyDetailsView({
                             <Files className="h-3.5 w-3.5" aria-hidden="true" />
                             All Documents
                         </Link>
-
                         <DeletePropertyButton
                             propertyId={property.id}
                             propertyName={property.name}
                             redirectTo={`${basePath}/properties`}
                         />
-                    </div>
-                </div>
-            </section>
+                    </>
+                }
+            />
 
-            {/* ---------- Portfolio Overview (_count) ---------- */}
-            <section aria-label="Property modules" className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-                    <h2 className="text-xs font-semibold uppercase tracking-[0.16em] text-mute">
-                        Property Modules
-                    </h2>
-                    <p className="text-xs text-mute">
-                        Select a section to view or manage
-                    </p>
-                </div>
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-                    {countCards.map(({ label, value, icon: Icon, href, description, cta, iconBg, topBar, glow }) => (
-                        <Link
-                            key={label}
-                            href={href}
-                            className="relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border border-line bg-card p-5 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
-                        >
-                            <span
-                                aria-hidden="true"
-                                className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${topBar} opacity-75`}
-                            />
-                            <span
-                                aria-hidden="true"
-                                className={`pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full ${glow} opacity-25 blur-2xl dark:opacity-15`}
-                            />
-
-                            <div className="relative flex items-center justify-between gap-3">
-                                <div
-                                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ${iconBg}`}
-                                >
-                                    <Icon className="h-5 w-5" aria-hidden="true" />
+            {/* ---------- Portfolio Overview & Maintenance Requests ---------- */}
+            <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+                <DashboardGridItem title="Property Modules">
+                    <div className="flex flex-col divide-y divide-line">
+                        {countCards.map(({ label, value, icon: Icon, href, description, cta, badgeClass }) => (
+                            <div
+                                key={label}
+                                className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0"
+                            >
+                                <div className="flex min-w-0 items-center gap-3">
+                                    <div
+                                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${badgeClass}`}
+                                    >
+                                        <Icon className="h-5 w-5" aria-hidden="true" />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="text-sm font-semibold text-ink">
+                                            {label}
+                                        </p>
+                                        <p className="truncate text-xs text-mute">
+                                            {description}
+                                        </p>
+                                    </div>
                                 </div>
-                                <span className="text-3xl font-bold leading-none tracking-tight text-ink tabular-nums">
-                                    {value}
-                                </span>
-                            </div>
 
-                            <div className="relative min-w-0">
-                                <p className="text-[15px] font-semibold text-ink">
-                                    {label}
-                                </p>
-                                <p className="mt-1 text-xs leading-relaxed text-mute">
-                                    {description}
-                                </p>
+                                <div className="flex shrink-0 items-center gap-3">
+                                    <span className="font-mono text-xl font-bold text-ink tabular-nums">
+                                        {Number(value ?? 0).toLocaleString()}
+                                    </span>
+                                    <Link
+                                        href={href}
+                                        className="inline-flex items-center gap-1 rounded-lg border border-line bg-soft/50 px-2.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-primary/40 hover:text-primary"
+                                    >
+                                        <span>{cta}</span>
+                                        <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                                    </Link>
+                                </div>
                             </div>
+                        ))}
+                    </div>
+                </DashboardGridItem>
 
-                            <div className="relative mt-auto flex items-center justify-between rounded-xl border border-line/70 bg-soft/70 px-3 py-2 text-xs font-semibold text-ink">
-                                <span>{cta}</span>
-                                <ArrowUpRight
-                                    className="h-3.5 w-3.5"
-                                    aria-hidden="true"
-                                />
-                            </div>
-                        </Link>
-                    ))}
-                </div>
-            </section>
+                <DashboardGridItem title={`Maintenance Requests (${maintenanceList.length})`}>
+                    {maintenanceList.length === 0 ? (
+                        <EmptyState
+                            compact
+                            message="No maintenance requests"
+                            description={`No maintenance requests have been logged for ${property.name} yet.`}
+                        />
+                    ) : (
+                        <div className="flex max-h-[400px] flex-col divide-y divide-line overflow-y-auto pr-1">
+                            {maintenanceList.map((req, index) => {
+                                const reqId = req.id || req._id;
+                                const unitLabel = req.unit?.unitNumber
+                                    ? `Unit ${req.unit.unitNumber}`
+                                    : req.unit?.name || null;
+                                const priority = String(req.priority || "MEDIUM").toUpperCase();
+                                const badgeClass =
+                                    priority === "URGENT" || priority === "HIGH"
+                                        ? "bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300"
+                                        : priority === "MEDIUM"
+                                          ? "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
+                                          : "bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300";
+                                const subtitle = [
+                                    unitLabel || req.description || "Entire property",
+                                    req.category ? titleCase(req.category) : null,
+                                    formatDate(req.scheduledAt || req.createdAt),
+                                ]
+                                    .filter((part) => part && part !== "—")
+                                    .join(" · ");
+                                const detailHref = reqId
+                                    ? `${basePath}/properties/${encodeURIComponent(property.id)}/maintenance/${encodeURIComponent(reqId)}`
+                                    : null;
+
+                                return (
+                                    <div
+                                        key={reqId ?? index}
+                                        className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0"
+                                    >
+                                        <div className="flex min-w-0 items-center gap-3">
+                                            <div
+                                                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${badgeClass}`}
+                                            >
+                                                <Wrench className="h-5 w-5" aria-hidden="true" />
+                                            </div>
+                                            <div className="min-w-0">
+                                                {detailHref ? (
+                                                    <Link
+                                                        href={detailHref}
+                                                        className="block truncate text-sm font-semibold text-ink transition-colors hover:text-primary hover:underline"
+                                                    >
+                                                        {req.title || "Maintenance Request"}
+                                                    </Link>
+                                                ) : (
+                                                    <p className="truncate text-sm font-semibold text-ink">
+                                                        {req.title || "Maintenance Request"}
+                                                    </p>
+                                                )}
+                                                <p className="truncate text-xs text-mute">
+                                                    {subtitle || "Entire property"}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex shrink-0 items-center gap-2.5">
+                                            <StatusChips
+                                                status={(req.status || "open").toLowerCase()}
+                                            />
+                                            {detailHref && (
+                                                <Link
+                                                    href={detailHref}
+                                                    className="inline-flex items-center gap-1 rounded-lg border border-line bg-soft/50 px-2.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-primary/40 hover:text-primary"
+                                                >
+                                                    <span>View</span>
+                                                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                                                </Link>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </DashboardGridItem>
+            </div>
 
             {/* ---------- Description ---------- */}
             {property.description && (
@@ -835,128 +863,6 @@ export default function PropertyDetailsView({
                                     return tId ? (
                                         <Link
                                             href={`${basePath}/tenants/${tId}`}
-                                            className="inline-flex items-center gap-1 rounded-lg border border-line bg-card px-2.5 py-1 text-xs font-semibold text-ink transition-colors hover:border-primary hover:text-primary"
-                                        >
-                                            View
-                                            <ArrowUpRight className="h-3.5 w-3.5" />
-                                        </Link>
-                                    ) : null;
-                                },
-                            },
-                        ]}
-                    />
-                )}
-            </DashboardGridItem>
-
-            {/* ---------- Maintenance Requests (DataTable) ---------- */}
-            <DashboardGridItem title={`Maintenance Requests (${maintenanceList.length})`}>
-                <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
-                    <Link
-                        href={`/admin/add-new-maintenance?propertyId=${encodeURIComponent(property.id)}&returnTo=${encodeURIComponent(`${basePath}/properties/${property.id}`)}`}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-primary/90"
-                    >
-                        <Plus className="h-3.5 w-3.5" />
-                        New maintenance request
-                    </Link>
-                </div>
-                {maintenanceList.length === 0 ? (
-                    <EmptyState
-                        icon={<Wrench className="h-10 w-10 text-primary" aria-hidden="true" />}
-                        title="No maintenance requests"
-                        message={`No maintenance requests have been logged for ${property.name} yet.`}
-                    />
-                ) : (
-                    <DataTable
-                        data={maintenanceList}
-                        showPagination={maintenanceList.length > 10}
-                        className="p-0 border-none shadow-none"
-                        rowKey={(req, index) => req.id ?? req._id ?? index}
-                        columns={[
-                            {
-                                heading: "Request",
-                                render: (req) => {
-                                    const reqId = req.id || req._id;
-                                    const unitLabel = req.unit?.unitNumber
-                                        ? `Unit ${req.unit.unitNumber}`
-                                        : req.unit?.name || null;
-                                    return (
-                                        <div className="flex items-center gap-3">
-                                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-soft text-primary">
-                                                <Wrench className="h-4 w-4" />
-                                            </div>
-                                            <div className="min-w-0">
-                                                {reqId ? (
-                                                    <Link
-                                                        href={`${basePath}/properties/${encodeURIComponent(property.id)}/maintenance/${encodeURIComponent(reqId)}`}
-                                                        className="font-semibold text-ink hover:text-primary hover:underline block truncate"
-                                                    >
-                                                        {req.title || "Maintenance Request"}
-                                                    </Link>
-                                                ) : (
-                                                    <p className="font-semibold text-ink truncate">
-                                                        {req.title || "Maintenance Request"}
-                                                    </p>
-                                                )}
-                                                <p className="text-xs text-mute truncate">
-                                                    {unitLabel || req.description || "Entire property"}
-                                                </p>
-                                            </div>
-                                        </div>
-                                    );
-                                },
-                            },
-                            {
-                                heading: "Category",
-                                className: "text-xs text-ink",
-                                render: (req) => titleCase(req.category),
-                            },
-                            {
-                                heading: "Priority",
-                                center: true,
-                                render: (req) => {
-                                    const p = String(req.priority || "MEDIUM").toUpperCase();
-                                    const pillClass =
-                                        p === "URGENT" || p === "HIGH"
-                                            ? "bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300"
-                                            : p === "MEDIUM"
-                                              ? "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
-                                              : "bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300";
-                                    return (
-                                        <div className="flex justify-center">
-                                            <span
-                                                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${pillClass}`}
-                                            >
-                                                {titleCase(p)}
-                                            </span>
-                                        </div>
-                                    );
-                                },
-                            },
-                            {
-                                heading: "Date",
-                                className: "font-mono text-xs text-mute",
-                                render: (req) =>
-                                    formatDate(req.scheduledAt || req.createdAt),
-                            },
-                            {
-                                heading: "Status",
-                                center: true,
-                                render: (req) => (
-                                    <div className="flex justify-center">
-                                        <StatusChips
-                                            status={(req.status || "open").toLowerCase()}
-                                        />
-                                    </div>
-                                ),
-                            },
-                            {
-                                heading: "",
-                                align: "right",
-                                render: (req) => {
-                                    const reqId = req.id || req._id;
-                                    return reqId ? (
-                                        <Link
-                                            href={`${basePath}/properties/${encodeURIComponent(property.id)}/maintenance/${encodeURIComponent(reqId)}`}
                                             className="inline-flex items-center gap-1 rounded-lg border border-line bg-card px-2.5 py-1 text-xs font-semibold text-ink transition-colors hover:border-primary hover:text-primary"
                                         >
                                             View

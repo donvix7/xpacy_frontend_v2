@@ -25,11 +25,13 @@ import {
 } from "lucide-react";
 import { getTenantById } from "@/app/_lib/data-services";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
+import HeroBand from "@/app/_components/HeroBand";
 import EmptyState from "@/app/_components/EmptyState";
 import DataTable from "@/app/_components/DataTable";
 import StatusChips from "@/app/_components/StatusChips";
 import CopyButton from "@/app/_components/CopyButton";
 import LinkTenantToUserButton from "@/app/_components/LinkTenantToUserButton";
+import TenantIdentityCard from "@/app/_components/TenantIdentityCard";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
 import { formatCurrency } from "@/app/_lib/utils";
@@ -398,54 +400,23 @@ export default async function TenantDetailsPage({ params }) {
                 Back to tenants
             </Link>
 
-            {/* ---------- Hero Section ---------- */}
-            <section className="relative overflow-hidden rounded-2xl border border-line bg-side text-side-ink">
-                <div className="relative z-10 flex flex-col gap-6 p-5 sm:p-7">
-                    <div className="flex flex-wrap items-start justify-between gap-5">
-                        <div className="min-w-0">
-                            <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-side-mute">
-                                Tenant profile · {today}
-                            </p>
-                            <h1 className="mt-2 font-sans text-[26px] font-semibold leading-tight text-white sm:text-[30px]">
-                                {tenantName}
-                            </h1>
-                            <p className="mt-2 max-w-xl break-all text-[13.5px] leading-relaxed text-side-mute">
-                                {[
-                                    propertyName !== "—" ? propertyName : null,
-                                    unitName !== "—" ? unitName : null,
-                                    tenant.email,
-                                ]
-                                    .filter(Boolean)
-                                    .join(" · ") || "Tenant Record"}
-                            </p>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                            <StatusChips status={status} />
-                        </div>
-                    </div>
-
-                    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                        {heroStats.map((stat) => (
-                            <div
-                                key={stat.label}
-                                className="rounded-xl border border-white/15 bg-white/10 p-3.5 backdrop-blur-sm sm:p-4"
-                            >
-                                <dt className="text-[11px] font-medium uppercase tracking-[0.12em] text-side-mute">
-                                    {stat.label}
-                                </dt>
-                                <dd className="mt-1 truncate text-[18px] font-semibold leading-tight tracking-[-0.3px] text-white sm:text-[20px]">
-                                    {stat.value}
-                                </dd>
-                                <p className="mt-1.5 truncate text-[11.5px] text-side-mute">
-                                    {stat.hint}
-                                </p>
-                            </div>
-                        ))}
-                    </dl>
-
-                    {/* Action row */}
-                    <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-4">
+            {/* ---------- Hero Band ---------- */}
+            <HeroBand
+                tagline={`Tenant profile · ${today}`}
+                title={tenantName}
+                description={
+                    [
+                        propertyName !== "—" ? propertyName : null,
+                        unitName !== "—" ? unitName : null,
+                        tenant.email,
+                    ]
+                        .filter(Boolean)
+                        .join(" · ") || "Tenant Record"
+                }
+                badge={<StatusChips status={status} />}
+                stats={heroStats}
+                actions={
+                    <>
                         <Link
                             href={`/admin/add-new-tenant?tenantId=${encodeURIComponent(tenant.id || tenantId)}&returnTo=${encodeURIComponent(`/dashboard/property-manager/tenants/${tenant.id || tenantId}`)}`}
                             className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-3.5 py-2 text-[12.5px] font-semibold text-side transition-colors hover:bg-white"
@@ -480,73 +451,25 @@ export default async function TenantDetailsPage({ params }) {
                         )}
                         {propertyId && (
                             <Link
-                                href={`/dashboard/property-manager/properties/${propertyId}`}
+                                href={`/dashboard/facility-manager/properties/${propertyId}`}
                                 className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-[12.5px] font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20"
                             >
                                 <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
                                 View property
                             </Link>
                         )}
-                    </div>
-                </div>
-            </section>
+                    </>
+                }
+            />
 
-            {/* ---------- Identity Verification & Document Banner ---------- */}
-            {idDoc.type && (
-                <div className="rounded-2xl border border-line bg-card p-5 sm:p-6 shadow-sm">
-                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex items-center gap-3.5">
-                            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                                <IdCard className="h-6 w-6" />
-                            </div>
-                            <div>
-                                <div className="flex items-center gap-2">
-                                    <h3 className="font-semibold text-ink text-base">
-                                        {formatIdType(idDoc.type)}
-                                    </h3>
-                                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-950/40 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
-                                        <CheckCircle2 className="h-3 w-3" />
-                                        Verified
-                                    </span>
-                                </div>
-                                <div className="mt-1 flex items-center gap-2 font-mono text-xs text-mute">
-                                    <span>Number: {idDoc.number || "—"}</span>
-                                    {idDoc.number && (
-                                        <CopyButton
-                                            value={idDoc.number}
-                                            label="ID Number"
-                                            iconSize={12}
-                                        />
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-6 border-t border-line pt-3 text-xs sm:border-t-0 sm:pt-0">
-                            {idDoc.issuedDate && (
-                                <div>
-                                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-mute block">
-                                        Issued Date
-                                    </span>
-                                    <span className="mt-0.5 font-medium text-ink block">
-                                        {formatDate(idDoc.issuedDate)}
-                                    </span>
-                                </div>
-                            )}
-                            {idDoc.expiryDate && (
-                                <div>
-                                    <span className="text-[10.5px] font-bold uppercase tracking-wider text-mute block">
-                                        Expiry Date
-                                    </span>
-                                    <span className="mt-0.5 font-medium text-ink block">
-                                        {formatDate(idDoc.expiryDate)}
-                                    </span>
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                </div>
-            )}
+            {/* ---------- Identity Verification Card ---------- */}
+            <TenantIdentityCard
+                tenantName={tenantName}
+                idDoc={idDoc}
+                dateOfBirth={tenant.dateOfBirth || tenant.dob}
+                occupation={jobTitle || tenant.occupation}
+                status={status}
+            />
 
             {/* ---------- Tenant information ---------- */}
             <DashboardGridItem title="Tenant information">
@@ -559,60 +482,6 @@ export default async function TenantDetailsPage({ params }) {
                 />
             </DashboardGridItem>
 
-            {/* ---------- Employment & Financial Profile ---------- */}
-            {hasEmployment && (
-                <DashboardGridItem title="Employment & Financial Profile">
-                    <DataTable
-                        data={[
-                            employer && {
-                                label: "Employer",
-                                value: employer,
-                                icon: Building2,
-                            },
-                            jobTitle && {
-                                label: "Position / Occupation",
-                                value: titleCase(jobTitle),
-                                icon: Briefcase,
-                            },
-                            emp.employmentType && {
-                                label: "Employment Type",
-                                value: titleCase(emp.employmentType),
-                                icon: ShieldCheck,
-                            },
-                            monthlyIncome != null && {
-                                label: "Monthly Income",
-                                value: formatCurrency(monthlyIncome),
-                                icon: Wallet,
-                                mono: true,
-                            },
-                            workAddress && {
-                                label: "Work Address",
-                                value: workAddress,
-                                icon: MapPin,
-                            },
-                            workEmail && {
-                                label: "Work Email",
-                                value: workEmail,
-                                icon: Mail,
-                                href: `mailto:${workEmail}`,
-                                copyValue: workEmail,
-                            },
-                            workPhone && {
-                                label: "Work Phone",
-                                value: workPhone,
-                                icon: Phone,
-                                href: `tel:${workPhone}`,
-                                copyValue: workPhone,
-                                mono: true,
-                            },
-                        ].filter(Boolean)}
-                        columns={keyValueColumns}
-                        showPagination={false}
-                        className="p-0 border-none shadow-none"
-                        rowKey={(row) => row.label}
-                    />
-                </DashboardGridItem>
-            )}
 
             {/* ---------- Emergency Contact / Next of Kin ---------- */}
             {hasEmergency && (

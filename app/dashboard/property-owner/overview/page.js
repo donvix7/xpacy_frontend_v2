@@ -4,11 +4,9 @@ import {
   getPropertyOwnerServices,
   getPropertyOwnerProfile,
   getUserNotifications,
-  getMyProperties,
-  getManagedProperties,
-  getMyRentedProperties,
   getPropertyOwnerInvoices,
 } from "@/app/_lib/data-services";
+import { fetchScopedDashboardProperties } from "@/app/_lib/dashboard-properties";
 import PropertiesOverviewWrapper from "@/app/_components/PropertiesOverviewWrapper";
 import ServicesOverviewWrapper from "@/app/_components/ServicesOverviewWrapper";
 import PaymentsOverviewWrapper from "@/app/_components/PaymentsOverviewWrapper";
@@ -26,56 +24,40 @@ export default async function Page() {
   const cookieStore = await cookies();
   const token = cookieStore.get("token");
   const organizationId = cookieStore.get("organizationId")?.value;
+  const selectedOrgId = String(
+    organizationId || cookieStore.get("organization_id")?.value || ""
+  ).trim();
   const canShareOrganizationListings = isValidOrganizationId(organizationId);
 
-  const results = await Promise.allSettled([
-    getPropertyOwnerProfile(token),
-    getMyProperties(),
-    getManagedProperties(),
-    getMyRentedProperties(),
-    getPropertyOwnerServices(token),
-    getPropertyOwnerBookings(token),
-    getUserNotifications(token),
-    getPropertyOwnerInvoices(token),
+  const [results, propertyData] = await Promise.all([
+    Promise.allSettled([
+      getPropertyOwnerProfile(token),
+      getPropertyOwnerServices(token),
+      getPropertyOwnerBookings(token),
+      getUserNotifications(token),
+      getPropertyOwnerInvoices(token),
+    ]),
+    fetchScopedDashboardProperties(selectedOrgId),
   ]);
-  const dataErrorMessages = getSettledErrorMessages(results);
-
-  const unwrap = (result) => {
-    if (result.status !== "fulfilled") return [];
-    const val = result.value;
-    if (Array.isArray(val)) return val;
-    if (Array.isArray(val?.data)) return val.data;
-    if (Array.isArray(val?.properties)) return val.properties;
-    return [];
-  };
+  const dataErrorMessages = getSettledErrorMessages([
+    ...results,
+    ...propertyData.settled,
+  ]);
 
   const profile = results[0].status === "fulfilled" ? results[0].value : null;
-  const ownedProperties = unwrap(results[1]);
-  const managedProperties = unwrap(results[2]);
-  const rentedProperties = unwrap(results[3]);
-  const services = results[4].status === "fulfilled" ? results[4].value : [];
-  const bookings = results[5].status === "fulfilled" ? results[5].value : [];
-  const notifications = results[6].status === "fulfilled" ? results[6].value : [];
-  const invoices = results[7].status === "fulfilled" ? results[7].value : [];
+  const services = results[1].status === "fulfilled" ? results[1].value : [];
+  const bookings = results[2].status === "fulfilled" ? results[2].value : [];
+  const notifications = results[3].status === "fulfilled" ? results[3].value : [];
+  const invoices = results[4].status === "fulfilled" ? results[4].value : [];
 
   const counts = {
-    owned: ownedProperties.length,
-    managed: managedProperties.length,
-    rented: rentedProperties.length,
+    owned: propertyData.activeOwnedProperties.length,
+    managed: propertyData.activeManagedProperties.length,
+    rented: propertyData.activeRentedProperties.length,
   };
 
   const totalPropertiesCount = counts.owned + counts.managed + counts.rented;
-
-  // Combine and deduplicate properties across owned, managed, and rented
-  const combined = [...ownedProperties, ...managedProperties, ...rentedProperties];
-  const seen = new Set();
-  const properties = combined.filter((p) => {
-    const id = p?.id || p?._id;
-    if (!id) return true;
-    if (seen.has(id)) return false;
-    seen.add(id);
-    return true;
-  });
+  const properties = propertyData.properties;
 
   const myServices = Array.isArray(services) ? services : [];
   const myBookings = Array.isArray(bookings) ? bookings : [];
@@ -220,22 +202,36 @@ export default async function Page() {
           title="Recent Properties"
           viewAllLink="/dashboard/property-owner/properties"
         >
-          <PropertiesOverviewWrapper properties={properties} showFilters={false} />
+          <PropertiesOverviewWrapper
+            properties={properties}
+            showFilters={false}
+            actionHref="/dashboard/property-owner/properties"
+          />
         </DashboardGridItem>
 
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
           <DashboardGridItem
-            title="Recent Services"
+            title="Services Summary"
             viewAllLink="/dashboard/property-owner/services"
           >
-            <ServicesOverviewWrapper services={myServices} showFilters={false} />
+            <ServicesOverviewWrapper
+              services={myServices}
+              showFilters={false}
+              embedded={true}
+              actionHref="/dashboard/property-owner/services"
+            />
           </DashboardGridItem>
 
           <DashboardGridItem
-            title="Recent Bookings"
+            title="Bookings Overview"
             viewAllLink="/dashboard/property-owner/bookings"
           >
-            <PaymentsOverviewWrapper bookings={myBookings} showFilters={false} />
+            <PaymentsOverviewWrapper
+              bookings={myBookings}
+              showFilters={false}
+              embedded={true}
+              actionHref="/dashboard/property-owner/bookings"
+            />
           </DashboardGridItem>
         </div>
 
@@ -253,7 +249,11 @@ export default async function Page() {
             title="Properties"
             viewAllLink="/dashboard/property-owner/properties"
           >
-            <PropertiesTableList properties={properties} recent={true} />
+            <PropertiesTableList
+              properties={properties}
+              baseUrl="/dashboard/property-owner/properties"
+              recent={true}
+            />
           </DashboardGridItem>
         </div>
       </div>

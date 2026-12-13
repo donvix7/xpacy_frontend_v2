@@ -1,7 +1,9 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
+import { ChevronLeft, Plus } from "lucide-react";
 import AppHeader from "@/app/_components/AppHeader";
 import Footer from "@/app/_components/Footer";
+import HeroBand from "@/app/_components/HeroBand";
 import ListingInsightsClient from "./ListingInsightsClient";
 import {
   filterPropertiesByOrganization,
@@ -16,6 +18,7 @@ import {
 } from "@/app/_lib/data-services";
 import { isValidOrganizationId } from "@/app/_lib/public-navigation";
 import { resolveMediaUrl } from "@/app/_lib/media-url";
+import { formatCurrency } from "@/app/_lib/utils";
 import EmptyState from "@/app/_components/EmptyState";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
@@ -142,27 +145,40 @@ export default async function ListingStatisticsPage({ searchParams }) {
     ? `/listings?organizationId=${encodeURIComponent(organizationId)}`
     : "/listings";
 
+  const today = new Date().toLocaleDateString("en-NG", {
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
   if (!hasValidOrgId) {
     return (
-      <div>
+      <div className="flex min-h-screen flex-col bg-canvas text-ink">
         <AppHeader />
-        <div className="p-3 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
-          <div className="flex flex-col gap-4 border-b border-primary-100 pb-5 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <h1 className="text-3xl font-extrabold tracking-tight text-primary">
-                Listing Statistics
-              </h1>
-              <p className="mt-1 text-sm text-gray-500">
-                Organization insights for your published property listings.
-              </p>
-            </div>
-            <Link
-              href={backToListingsHref}
-              className="inline-flex w-fit items-center rounded-lg border border-primary px-4 py-2.5 text-sm font-bold text-primary transition hover:bg-primary-50"
-            >
-              Back to Listings
-            </Link>
-          </div>
+        <div className="mx-auto w-full max-w-7xl flex-1 space-y-8 p-3 sm:p-6 lg:p-8">
+          <Link
+            href={backToListingsHref}
+            className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.2em] text-mute transition-colors hover:text-primary"
+          >
+            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            Back to listings
+          </Link>
+
+          <HeroBand
+            tagline={`Analytics console · ${today}`}
+            title="Listing Statistics"
+            description="Organization insights for your published property listings."
+            actions={
+              <Link
+                href={backToListingsHref}
+                className="inline-flex items-center gap-2 rounded-lg border border-white/30 bg-white/10 px-4 py-2.5 text-[13px] font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20"
+              >
+                Back to listings
+              </Link>
+            }
+          />
+
           <EmptyState message="Must be invited or belong to an organization to view statistics" />
         </div>
         <Footer />
@@ -321,30 +337,87 @@ export default async function ListingStatisticsPage({ searchParams }) {
   const orgName =
     organization?.name || organization?.organizationName || "";
 
+  const totalViews = statistics.reduce(
+    (sum, item) => sum + (Number(item.views) || 0),
+    0
+  );
+  const totalEnquiries = statistics.reduce(
+    (sum, item) => sum + (Number(item.enquiries) || 0),
+    0
+  );
+  const conversionRate =
+    totalViews > 0 ? Math.round((totalEnquiries / totalViews) * 100) : 0;
+  const pricedListings = statistics.filter(
+    (item) => Number(item.property_price) > 0
+  );
+  const avgPrice =
+    pricedListings.length > 0
+      ? Math.round(
+          pricedListings.reduce(
+            (sum, item) => sum + Number(item.property_price),
+            0
+          ) / pricedListings.length
+        )
+      : 0;
+
+  const heroStats = [
+    {
+      label: "Published Listings",
+      value: statistics.length,
+      hint: `Across ${uniqueProperties.length} ${uniqueProperties.length === 1 ? "property" : "properties"}`,
+    },
+    {
+      label: "Total Views",
+      value: totalViews,
+      hint: "Listing impressions",
+    },
+    {
+      label: "Enquiries",
+      value: totalEnquiries,
+      hint: `${conversionRate}% view-to-enquiry`,
+    },
+    {
+      label: "Avg. Price",
+      value: avgPrice > 0 ? formatCurrency(avgPrice) : "—",
+      hint: "Published listings",
+    },
+  ];
+
   return (
-    <div>
+    <div className="flex min-h-screen flex-col bg-canvas text-ink">
       <AppHeader />
-      <div className="p-3 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
+      <div className="mx-auto w-full max-w-7xl flex-1 space-y-8 p-3 sm:p-6 lg:p-8">
         {dataErrorMessages.length > 0 ? (
           <DataErrorNotice messages={dataErrorMessages} />
         ) : null}
 
-        <div className="flex flex-col gap-4 border-b border-primary-100 pb-5 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-primary">
-              {orgName ? `${orgName} Listing Statistics` : "Listing Statistics"}
-            </h1>
-            <p className="mt-1 text-sm text-gray-500">
-              Performance metrics, demand trends, and pricing insights for published listings.
-            </p>
-          </div>
-          <Link
-            href={backToListingsHref}
-            className="inline-flex w-fit items-center rounded-lg border border-primary px-4 py-2.5 text-sm font-bold text-primary transition hover:bg-primary-50"
-          >
-            Back to Listings
-          </Link>
-        </div>
+        <Link
+          href={backToListingsHref}
+          className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.2em] text-mute transition-colors hover:text-primary"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          Back to listings
+        </Link>
+
+        <HeroBand
+          tagline={`Analytics console · ${today}`}
+          title={orgName ? `${orgName} Listing Statistics` : "Listing Statistics"}
+          description="Performance metrics, demand trends, and pricing insights for published listings."
+          badge={
+            <Link
+              href={`/admin/add-new-listing?returnTo=${encodeURIComponent(
+                hasValidOrgId
+                  ? `/listings/statistics?organizationId=${encodeURIComponent(organizationId)}`
+                  : "/listings/statistics"
+              )}`}
+              className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Add listing
+            </Link>
+          }
+          stats={heroStats}
+        />
 
         <ListingInsightsClient listings={statistics} />
       </div>

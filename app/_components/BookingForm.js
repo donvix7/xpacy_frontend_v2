@@ -57,6 +57,7 @@ export default function BookingForm({
     const unitsList = Array.isArray(units) ? units : [];
 
     const [isPending, setIsPending] = useState(false);
+    const [guestsOverridden, setGuestsOverridden] = useState(false);
 
     const todayStr = useMemo(() => getTodayDateString(), []);
 
@@ -79,6 +80,7 @@ export default function BookingForm({
                     : ""),
             checkIn: "",
             checkOut: "",
+            numberOfGuests: 1,
             numberOfAdults: 1,
             numberOfChildren: 0,
             specialRequests: "",
@@ -88,12 +90,14 @@ export default function BookingForm({
     const watchedListingId = watch("listingId");
     const watchedCheckIn = watch("checkIn");
     const watchedCheckOut = watch("checkOut");
-    const watchedAdults = Number(watch("numberOfAdults") || 0);
-    const watchedChildren = Number(watch("numberOfChildren") || 0);
-    const totalGuests = Math.max(1, watchedAdults + watchedChildren);
+    const watchedGuests = Math.max(1, Number(watch("numberOfGuests") || 1));
 
     const activeListing = useMemo(() => {
-        if (listing && (!watchedListingId || String(listing.id || listing._id) === String(watchedListingId))) {
+        if (
+            listing &&
+            (!watchedListingId ||
+                String(listing.id || listing._id) === String(watchedListingId))
+        ) {
             return listing;
         }
         if (watchedListingId && listingsList.length > 0) {
@@ -124,22 +128,48 @@ export default function BookingForm({
         const start = new Date(watchedCheckIn);
         const end = new Date(watchedCheckOut);
         if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return 0;
-        const diffDays = Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+        const diffDays = Math.round(
+            (end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)
+        );
         return diffDays > 0 ? diffDays : 0;
     }, [watchedCheckIn, watchedCheckOut]);
 
     const handleListingChange = (e) => {
         const nextId = e.target.value;
-        setValue("listingId", nextId);
+        setValue("listingId", nextId, { shouldValidate: true });
         const found = listingsList.find(
             (l) => String(l.id || l._id) === String(nextId)
         );
         if (found) {
             const nextUnitId = found.unitId || found.unit?.id || "";
             if (nextUnitId) {
-                setValue("unitId", nextUnitId);
+                setValue("unitId", nextUnitId, { shouldValidate: true });
             }
         }
+    };
+
+    const adultsField = register("numberOfAdults", {
+        required: "At least 1 adult is required",
+        min: { value: 1, message: "Minimum 1 adult" },
+        valueAsNumber: true,
+    });
+    const childrenField = register("numberOfChildren", {
+        min: { value: 0, message: "Cannot be negative" },
+        valueAsNumber: true,
+    });
+    const guestsField = register("numberOfGuests", {
+        required: "At least 1 guest is required",
+        min: { value: 1, message: "Minimum 1 guest" },
+        valueAsNumber: true,
+    });
+
+    const syncTotalGuests = (nextAdults, nextChildren) => {
+        if (guestsOverridden) return;
+        const total = Math.max(
+            1,
+            (Number(nextAdults) || 1) + Math.max(0, Number(nextChildren) || 0)
+        );
+        setValue("numberOfGuests", total, { shouldValidate: true });
     };
 
     const onSubmit = (data) => {
@@ -171,17 +201,25 @@ export default function BookingForm({
             return;
         }
 
-        const adults = Math.max(1, Number(data.numberOfAdults || 1));
-        const children = Math.max(0, Number(data.numberOfChildren || 0));
+        const numberOfAdults = Math.max(1, Math.floor(Number(data.numberOfAdults ?? 1) || 1));
+        const numberOfChildren = Math.max(
+            0,
+            Math.floor(Number(data.numberOfChildren ?? 0) || 0)
+        );
+        const parsedGuests = Number(data.numberOfGuests);
+        const numberOfGuests =
+            Number.isFinite(parsedGuests) && parsedGuests >= 1
+                ? Math.floor(parsedGuests)
+                : Math.max(1, numberOfAdults + numberOfChildren);
 
         const payload = {
             unitId: resolvedUnitId,
             listingId: resolvedListingId,
             checkIn: checkInDate.toISOString(),
             checkOut: checkOutDate.toISOString(),
-            numberOfGuests: adults + children,
-            numberOfAdults: adults,
-            numberOfChildren: children,
+            numberOfGuests,
+            numberOfAdults,
+            numberOfChildren,
             ...(data.specialRequests?.trim()
                 ? { specialRequests: data.specialRequests.trim() }
                 : {}),
@@ -200,9 +238,10 @@ export default function BookingForm({
                     );
                 }
                 reset();
+                setGuestsOverridden(false);
                 router.refresh();
                 setTimeout(() => {
-                    router.push("/dashboard/user/bookings");
+                    router.push(returnTo || "/dashboard/user/bookings");
                 }, 700);
                 return res?.message || "Booking submitted successfully!";
             },
@@ -237,6 +276,9 @@ export default function BookingForm({
                   activeListing.currency || "NGN"
               )
             : null;
+
+    const needsListingField = !listing;
+    const needsUnitField = !activeListing?.unitId && !activeListing?.unit?.id;
 
     return (
         <div className="flex-1 flex flex-col min-h-screen bg-canvas text-ink">
@@ -301,63 +343,99 @@ export default function BookingForm({
                             Booking Details
                         </p>
 
-                        {!listing && listingsList.length > 0 && (
-                            <FormInput label="Select Listing *" id="listingId">
-                                <select
-                                    {...register("listingId", {
-                                        required: "Please select a listing",
-                                    })}
-                                    onChange={handleListingChange}
-                                    id="listingId"
-                                    className={selectClass}
-                                >
-                                    <option value="">Choose a published listing...</option>
-                                    {listingsList.map((item) => {
-                                        const itemId = item.id || item._id;
-                                        const itemPrice = item.price
-                                            ? ` — ${formatMoney(item.price, item.currency)}`
-                                            : "";
-                                        return (
-                                            <option key={itemId} value={itemId}>
-                                                {item.title || "Untitled Listing"}
-                                                {item.listingType ? ` (${item.listingType})` : ""}
-                                                {itemPrice}
-                                            </option>
-                                        );
-                                    })}
-                                </select>
-                                {errors.listingId && (
-                                    <span className="-mt-2 text-xs text-error">
-                                        {errors.listingId.message}
-                                    </span>
-                                )}
-                            </FormInput>
-                        )}
+                        {needsListingField &&
+                            (listingsList.length > 0 ? (
+                                <FormInput label="Select Listing *" id="listingId">
+                                    <select
+                                        {...register("listingId", {
+                                            required: "Listing ID is required",
+                                        })}
+                                        onChange={handleListingChange}
+                                        id="listingId"
+                                        className={selectClass}
+                                    >
+                                        <option value="">Choose a published listing...</option>
+                                        {listingsList.map((item) => {
+                                            const itemId = item.id || item._id;
+                                            const itemPrice = item.price
+                                                ? ` — ${formatMoney(item.price, item.currency)}`
+                                                : "";
+                                            return (
+                                                <option key={itemId} value={itemId}>
+                                                    {item.title || "Untitled Listing"}
+                                                    {item.listingType ? ` (${item.listingType})` : ""}
+                                                    {itemPrice}
+                                                </option>
+                                            );
+                                        })}
+                                    </select>
+                                    {errors.listingId && (
+                                        <span className="-mt-2 text-xs text-error">
+                                            {errors.listingId.message}
+                                        </span>
+                                    )}
+                                </FormInput>
+                            ) : (
+                                <FormInput label="Listing ID *" id="listingId">
+                                    <input
+                                        {...register("listingId", {
+                                            required: "Listing ID is required",
+                                        })}
+                                        type="text"
+                                        id="listingId"
+                                        placeholder="Enter listing UUID"
+                                        className={`${inputClass(errors.listingId)} font-mono`}
+                                    />
+                                    {errors.listingId && (
+                                        <span className="-mt-2 text-xs text-error">
+                                            {errors.listingId.message}
+                                        </span>
+                                    )}
+                                </FormInput>
+                            ))}
 
-                        {!activeListing?.unitId && !activeListing?.unit?.id && unitsList.length > 0 && (
-                            <FormInput label="Unit *" id="unitId">
-                                <select
-                                    {...register("unitId", {
-                                        required: "Please select a unit",
-                                    })}
-                                    id="unitId"
-                                    className={selectClass}
-                                >
-                                    <option value="">Select a unit...</option>
-                                    {unitsList.map((u) => (
-                                        <option key={u.id || u._id} value={u.id || u._id}>
-                                            {u.unitNumber ? `Unit ${u.unitNumber}` : u.name || "Unit"}
-                                            {u.unitType ? ` (${u.unitType})` : ""}
-                                        </option>
-                                    ))}
-                                </select>
-                                {errors.unitId && (
-                                    <span className="-mt-2 text-xs text-error">
-                                        {errors.unitId.message}
-                                    </span>
-                                )}
-                            </FormInput>
-                        )}
+                        {needsUnitField &&
+                            (unitsList.length > 0 ? (
+                                <FormInput label="Unit *" id="unitId">
+                                    <select
+                                        {...register("unitId", {
+                                            required: "Unit ID is required",
+                                        })}
+                                        id="unitId"
+                                        className={selectClass}
+                                    >
+                                        <option value="">Select a unit...</option>
+                                        {unitsList.map((u) => (
+                                            <option key={u.id || u._id} value={u.id || u._id}>
+                                                {u.unitNumber ? `Unit ${u.unitNumber}` : u.name || "Unit"}
+                                                {u.unitType ? ` (${u.unitType})` : ""}
+                                            </option>
+                                        ))}
+                                    </select>
+                                    {errors.unitId && (
+                                        <span className="-mt-2 text-xs text-error">
+                                            {errors.unitId.message}
+                                        </span>
+                                    )}
+                                </FormInput>
+                            ) : (
+                                <FormInput label="Unit ID *" id="unitId">
+                                    <input
+                                        {...register("unitId", {
+                                            required: "Unit ID is required",
+                                        })}
+                                        type="text"
+                                        id="unitId"
+                                        placeholder="Enter unit UUID"
+                                        className={`${inputClass(errors.unitId)} font-mono`}
+                                    />
+                                    {errors.unitId && (
+                                        <span className="-mt-2 text-xs text-error">
+                                            {errors.unitId.message}
+                                        </span>
+                                    )}
+                                </FormInput>
+                            ))}
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                             <FormInput label="Check-In Date *" id="checkIn">
@@ -409,13 +487,37 @@ export default function BookingForm({
                             Guests
                         </p>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                            <FormInput label="Adults *" id="numberOfAdults">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+                            <FormInput label="Number of Guests" id="numberOfGuests">
                                 <input
-                                    {...register("numberOfAdults", {
-                                        required: "At least 1 adult is required",
-                                        min: { value: 1, message: "Minimum 1 adult" },
-                                    })}
+                                    {...guestsField}
+                                    onChange={(e) => {
+                                        setGuestsOverridden(true);
+                                        guestsField.onChange(e);
+                                    }}
+                                    type="number"
+                                    min="1"
+                                    step="1"
+                                    id="numberOfGuests"
+                                    className={inputClass(errors.numberOfGuests)}
+                                />
+                                {errors.numberOfGuests && (
+                                    <span className="-mt-2 text-xs text-error">
+                                        {errors.numberOfGuests.message}
+                                    </span>
+                                )}
+                            </FormInput>
+
+                            <FormInput label="Adults" id="numberOfAdults">
+                                <input
+                                    {...adultsField}
+                                    onChange={(e) => {
+                                        adultsField.onChange(e);
+                                        syncTotalGuests(
+                                            e.target.value,
+                                            watch("numberOfChildren")
+                                        );
+                                    }}
                                     type="number"
                                     min="1"
                                     step="1"
@@ -431,9 +533,14 @@ export default function BookingForm({
 
                             <FormInput label="Children" id="numberOfChildren">
                                 <input
-                                    {...register("numberOfChildren", {
-                                        min: { value: 0, message: "Cannot be negative" },
-                                    })}
+                                    {...childrenField}
+                                    onChange={(e) => {
+                                        childrenField.onChange(e);
+                                        syncTotalGuests(
+                                            watch("numberOfAdults"),
+                                            e.target.value
+                                        );
+                                    }}
                                     type="number"
                                     min="0"
                                     step="1"
@@ -452,7 +559,7 @@ export default function BookingForm({
                         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-canvas/70 px-4 py-3 text-xs font-mono text-mute">
                             <span className="inline-flex items-center gap-1.5 text-ink font-semibold">
                                 <Users className="h-4 w-4 text-primary" />
-                                {totalGuests} {totalGuests === 1 ? "Guest" : "Guests"}
+                                {watchedGuests} {watchedGuests === 1 ? "Guest" : "Guests"}
                             </span>
                             {nightsCount > 0 && (
                                 <span className="inline-flex items-center gap-1.5 text-ink font-semibold">
@@ -507,4 +614,3 @@ export default function BookingForm({
         </div>
     );
 }
-

@@ -6183,37 +6183,72 @@ export async function createPropertyBooking(bookingData, propertyId = null) {
 
     const unitId = String(bookingData?.unitId || "").trim();
     const listingId = String(bookingData?.listingId || "").trim();
+    const rawCheckIn = String(bookingData?.checkIn || "").trim();
+    const rawCheckOut = String(bookingData?.checkOut || "").trim();
 
-    if (!unitId || !listingId) {
+    if (!unitId || !listingId || !rawCheckIn || !rawCheckOut) {
       return {
         success: false,
         message: !unitId
           ? "Unit ID is required to create a booking."
-          : "Listing ID is required to create a booking.",
+          : !listingId
+            ? "Listing ID is required to create a booking."
+            : "Check-in and check-out dates are required to create a booking.",
         status: 400,
       };
     }
 
-    const adults = Math.max(1, Number(bookingData?.numberOfAdults ?? 1) || 1);
-    const children = Math.max(0, Number(bookingData?.numberOfChildren ?? 0) || 0);
-    const totalGuests =
+    const checkInDate = new Date(rawCheckIn);
+    const checkOutDate = new Date(rawCheckOut);
+    if (
+      Number.isNaN(checkInDate.getTime()) ||
+      Number.isNaN(checkOutDate.getTime()) ||
+      checkOutDate <= checkInDate
+    ) {
+      return {
+        success: false,
+        message: "Check-out date must be a valid date after check-in date.",
+        status: 400,
+      };
+    }
+
+    const parsedAdults = Number(bookingData?.numberOfAdults);
+    const numberOfAdults =
+      Number.isFinite(parsedAdults) && parsedAdults >= 1
+        ? Math.floor(parsedAdults)
+        : 1;
+
+    const parsedChildren = Number(bookingData?.numberOfChildren);
+    const numberOfChildren =
+      Number.isFinite(parsedChildren) && parsedChildren >= 0
+        ? Math.floor(parsedChildren)
+        : 0;
+
+    const hasExplicitGuests =
       bookingData?.numberOfGuests !== undefined &&
       bookingData?.numberOfGuests !== "" &&
-      bookingData?.numberOfGuests !== null
-        ? Number(bookingData.numberOfGuests)
-        : adults + children;
+      bookingData?.numberOfGuests !== null;
+    const parsedGuests = Number(bookingData?.numberOfGuests);
+    const numberOfGuests = hasExplicitGuests
+      ? Number.isFinite(parsedGuests) && parsedGuests >= 1
+        ? Math.floor(parsedGuests)
+        : 1
+      : Math.max(1, numberOfAdults + numberOfChildren);
+
+    const specialRequests =
+      typeof bookingData?.specialRequests === "string"
+        ? bookingData.specialRequests.trim()
+        : "";
 
     const payload = {
       unitId,
       listingId,
-      checkIn: bookingData?.checkIn,
-      checkOut: bookingData?.checkOut,
-      numberOfGuests: totalGuests,
-      numberOfAdults: adults,
-      numberOfChildren: children,
-      ...(bookingData?.specialRequests?.trim()
-        ? { specialRequests: bookingData.specialRequests.trim() }
-        : {}),
+      checkIn: checkInDate.toISOString(),
+      checkOut: checkOutDate.toISOString(),
+      numberOfGuests,
+      numberOfAdults,
+      numberOfChildren,
+      ...(specialRequests ? { specialRequests } : {}),
     };
 
     const headers = {
@@ -6237,6 +6272,7 @@ export async function createPropertyBooking(bookingData, propertyId = null) {
           body: JSON.stringify(payload),
         }
       );
+      console.log(response)
     }
 
     let resData = null;
@@ -6264,10 +6300,13 @@ export async function createPropertyBooking(bookingData, propertyId = null) {
     }
 
     revalidatePath("/dashboard/user/bookings");
-    revalidatePath("/dashboard/property-owner/bookings");
-    revalidatePath("/dashboard/property-manager/bookings");
     if (propertyId) {
       revalidatePath(`/dashboard/property-owner/properties/${propertyId}`);
+      revalidatePath(`/dashboard/property-owner/properties/${propertyId}/bookings`);
+      revalidatePath(`/dashboard/facility-manager/properties/${propertyId}`);
+      revalidatePath(`/dashboard/facility-manager/properties/${propertyId}/bookings`);
+      revalidatePath(`/dashboard/property-manager/properties/${propertyId}`);
+      revalidatePath(`/dashboard/property-manager/properties/${propertyId}/bookings`);
     }
 
     return {

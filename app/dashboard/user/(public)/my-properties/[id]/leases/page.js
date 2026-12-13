@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { FileText, CalendarDays, Wallet, ChevronLeft } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DataTable from "@/app/_components/DataTable";
 import EmptyState from "@/app/_components/EmptyState";
-import SummaryCards from "@/app/_components/SummaryCards";
+import HeroBand from "@/app/_components/HeroBand";
 import StatusChips from "@/app/_components/StatusChips";
 import { getLeaseById } from "@/app/_lib/data-services";
 import { formatCurrency } from "@/app/_lib/utils";
@@ -78,11 +78,18 @@ export default async function UserLeasesPage({ params }) {
         ["expired", "terminated", "cancelled", "canceled"].includes(normalizedStatus(lease))
     ).length;
 
-    const summaryCards = [
-        { label: "All leases", value: list.length, color: "bg-primary-100", icon: <FileText className="h-5 w-5 text-primary-700" /> },
-        { label: "Active", value: activeCount, color: "bg-green-100", icon: <CalendarDays className="h-5 w-5 text-green-700" /> },
-        { label: "Pending", value: pendingCount, color: "bg-amber-100", icon: <Wallet className="h-5 w-5 text-amber-700" /> },
-        { label: "Ended", value: endedCount, color: "bg-gray-100", icon: <FileText className="h-5 w-5 text-gray-600" /> },
+    const today = new Date().toLocaleDateString("en-NG", {
+        weekday: "long",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+    });
+
+    const heroStats = [
+        { label: "All Leases", value: list.length, hint: "Total agreements" },
+        { label: "Active", value: activeCount, hint: "Currently running" },
+        { label: "Pending", value: pendingCount, hint: "Awaiting activation" },
+        { label: "Ended", value: endedCount, hint: "Expired or terminated" },
     ];
 
     const renderRow = (lease, index) => {
@@ -178,23 +185,22 @@ export default async function UserLeasesPage({ params }) {
     };
 
     return (
-        <div className="space-y-6 p-2 sm:p-4">
+        <div className="space-y-8 p-2 sm:p-4">
             {dataErrorMessages.length > 0 ? <DataErrorNotice messages={dataErrorMessages} /> : null}
-            <div>
-                <Link
-                    href={`/dashboard/user/my-properties/${id}`}
-                    className="mb-2 inline-flex items-center gap-2 text-sm text-gray-500 hover:text-primary"
-                >
-                    <ChevronLeft className="h-4 w-4" />
-                    Back to property
-                </Link>
-                <p className="text-[28px] font-bold text-primary lg:text-4xl">Lease Agreements</p>
-                <p className="mt-1 text-sm text-gray-500">
-                    View and manage lease agreements associated with this property.
-                </p>
-            </div>
-            <SummaryCards cards={summaryCards} title="Lease summary" />
-            <DashboardGridItem title="Lease agreements">
+            <Link
+                href={`/dashboard/user/my-properties/${id}`}
+                className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.2em] text-gray-500 transition-colors hover:text-primary"
+            >
+                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Back to property
+            </Link>
+            <HeroBand
+                tagline={`Leases console · ${today}`}
+                title="Lease Agreements"
+                description="View and manage lease agreements associated with this property."
+                stats={heroStats}
+            />
+            <DashboardGridItem title={`Lease agreements (${list.length})`}>
                 {list.length === 0 ? (
                     <EmptyState
                         message="No leases found for this property."

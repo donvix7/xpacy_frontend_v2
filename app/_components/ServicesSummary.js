@@ -1,121 +1,164 @@
-import { Timer, Users, TrendingUp, Wrench } from "lucide-react";
-import { FaCheckCircle, FaSpinner } from "react-icons/fa";
-import { IoCloseCircleOutline } from "react-icons/io5";
+import Link from "next/link";
+import {
+    ArrowUpRight,
+    CheckCircle2,
+    Clock,
+    Timer,
+    Users,
+    Wrench,
+    XCircle,
+} from "lucide-react";
 
 const getServiceStatus = (service) =>
     String(service?.service_status || service?.status || "").toLowerCase();
 
 export default function ServicesSummary({
     services = [],
-    serviceProviders = [],
+    serviceProviders,
     showHeading = true,
+    actionHref,
 }) {
     const serviceList = Array.isArray(services) ? services.filter(Boolean) : [];
-    const providers = Array.isArray(serviceProviders)
-        ? serviceProviders.filter(Boolean)
-        : [];
+    const hasProviders = Array.isArray(serviceProviders);
+    const providers = hasProviders ? serviceProviders.filter(Boolean) : [];
 
     const counts = {
         total: serviceList.length,
         pending: serviceList.filter((s) => getServiceStatus(s) === "pending").length,
-        inProgress: serviceList.filter((s) => getServiceStatus(s) === "in-progress").length,
+        inProgress: serviceList.filter((s) =>
+            ["in-progress", "in progress", "ongoing", "active"].includes(
+                getServiceStatus(s)
+            )
+        ).length,
         completed: serviceList.filter((s) => getServiceStatus(s) === "completed").length,
         cancelled: serviceList.filter((s) => getServiceStatus(s) === "cancelled").length,
     };
 
     const completionRate =
-        counts.total > 0 ? Math.round((counts.completed / counts.total) * 100) : 0;
+        counts.total > 0
+            ? Math.min(100, Math.max(0, Math.round((counts.completed / counts.total) * 100)))
+            : 0;
+    const share = (n) => (counts.total > 0 ? Math.round((n / counts.total) * 100) : 0);
 
-    const tiles = [
+    const items = [
         {
-            label: "Providers",
-            value: providers.length,
-            icon: <Users className="text-white" size={16} />,
-            iconBg: "bg-primary-600",
-            accent: "from-primary-600 to-primary-400",
+            label: "Total Requests",
+            value: counts.total,
+            hint: "All submitted service tickets",
+            meta: `${completionRate}% done`,
+            icon: Wrench,
+            badgeClass:
+                "bg-primary-100 text-primary-700 dark:bg-primary-950/40 dark:text-primary-300",
         },
         {
             label: "Completed",
             value: counts.completed,
-            icon: <FaCheckCircle className="text-white" size={16} />,
-            iconBg: "bg-emerald-600",
-            accent: "from-emerald-600 to-emerald-400",
+            hint: "Resolved & closed requests",
+            meta: `${share(counts.completed)}%`,
+            icon: CheckCircle2,
+            badgeClass:
+                "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
         },
         {
             label: "In Progress",
             value: counts.inProgress,
-            icon: <FaSpinner className="text-white" size={16} />,
-            iconBg: "bg-amber-500",
-            accent: "from-amber-500 to-amber-300",
+            hint: "Currently being worked on",
+            meta: `${share(counts.inProgress)}%`,
+            icon: Clock,
+            badgeClass:
+                "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300",
         },
         {
             label: "Pending",
             value: counts.pending,
-            icon: <Timer className="text-white" size={16} />,
-            iconBg: "bg-sky-600",
-            accent: "from-sky-600 to-sky-400",
+            hint: "Awaiting assignment or action",
+            meta: `${share(counts.pending)}%`,
+            icon: Timer,
+            badgeClass:
+                "bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300",
         },
         {
             label: "Cancelled",
             value: counts.cancelled,
-            icon: <IoCloseCircleOutline className="text-white" size={16} />,
-            iconBg: "bg-red-600",
-            accent: "from-red-600 to-red-400",
+            hint: "Closed without completion",
+            meta: `${share(counts.cancelled)}%`,
+            icon: XCircle,
+            badgeClass:
+                "bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300",
         },
+        ...(hasProviders
+            ? [
+                  {
+                      label: "Service Providers",
+                      value: providers.length,
+                      hint: "Registered maintenance vendors",
+                      meta: "Active",
+                      icon: Users,
+                      badgeClass:
+                          "bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300",
+                  },
+              ]
+            : []),
     ];
 
     return (
-        <div className="@container flex flex-col gap-4">
+        <div className="flex flex-col gap-4">
             {showHeading && (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-primary-700">
-                            <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
-                            Service Requests
-                        </div>
-                        <span className="text-[11.5px] font-medium text-gray-500">
-                            <span className="font-bold tabular-nums text-ink">
-                                {counts.total.toLocaleString()}
-                            </span>{" "}
-                            raised
-                        </span>
-                    </div>
-                    {completionRate > 0 && (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">
-                            <TrendingUp className="h-3 w-3" aria-hidden="true" />
-                            {completionRate}% completed
-                        </span>
-                    )}
+                <div className="flex items-center justify-between text-xs font-medium">
+                    <span className="font-semibold uppercase tracking-wider text-mute">
+                        Service Requests
+                    </span>
+                    <span className="font-mono font-bold text-ink">
+                        {counts.total.toLocaleString()} raised · {completionRate}% completed
+                    </span>
                 </div>
             )}
 
-            {/* 5 tiles — 1 col narrow, 2 col medium, 5 col wide */}
-            <div className="grid grid-cols-1 gap-3 @md:grid-cols-2 @3xl:grid-cols-5">
-                {tiles.map((tile) => (
-                    <div
-                        key={tile.label}
-                        className="group relative overflow-hidden rounded-xl border-2 border-gray-200 bg-white p-3 shadow-sm transition-all hover:-translate-y-0.5 hover:border-gray-300 hover:shadow-md sm:p-4"
-                    >
+            <div className="flex flex-col divide-y divide-line">
+                {items.map((item) => {
+                    const Icon = item.icon;
+                    return (
                         <div
-                            className={`absolute inset-y-0 left-0 w-1 bg-gradient-to-b ${tile.accent}`}
-                        />
-                        <div className="relative pl-2">
-                            <div className="flex items-center justify-between gap-2">
-                                <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-gray-500 sm:text-[10.5px] sm:tracking-[0.14em]">
-                                    {tile.label}
-                                </span>
-                                <span
-                                    className={`inline-flex h-6 w-6 items-center justify-center rounded-md ${tile.iconBg} shadow-sm sm:h-7 sm:w-7`}
+                            key={item.label}
+                            className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0"
+                        >
+                            <div className="flex min-w-0 items-center gap-3">
+                                <div
+                                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${item.badgeClass}`}
                                 >
-                                    {tile.icon}
-                                </span>
+                                    <Icon className="h-5 w-5" aria-hidden="true" />
+                                </div>
+                                <div className="min-w-0">
+                                    <p className="text-sm font-semibold text-ink">
+                                        {item.label}
+                                    </p>
+                                    <p className="truncate text-xs text-mute">
+                                        {item.hint}
+                                    </p>
+                                </div>
                             </div>
-                            <p className="mt-2 text-[24px] font-bold leading-none tracking-[-0.6px] text-ink tabular-nums sm:text-[28px] sm:tracking-[-0.8px]">
-                                {tile.value.toLocaleString()}
-                            </p>
+
+                            <div className="flex shrink-0 items-center gap-3">
+                                <span className="font-mono text-xl font-bold tabular-nums text-ink">
+                                    {item.value.toLocaleString()}
+                                </span>
+                                {actionHref ? (
+                                    <Link
+                                        href={actionHref}
+                                        className="inline-flex items-center gap-1 rounded-lg border border-line bg-soft/50 px-2.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-primary/40 hover:text-primary"
+                                    >
+                                        <span>{item.meta}</span>
+                                        <ArrowUpRight className="h-3.5 w-3.5" />
+                                    </Link>
+                                ) : (
+                                    <span className="inline-flex items-center rounded-lg border border-line bg-soft/50 px-2.5 py-1.5 font-mono text-xs font-semibold tabular-nums text-mute">
+                                        {item.meta}
+                                    </span>
+                                )}
+                            </div>
                         </div>
-                    </div>
-                ))}
+                    );
+                })}
             </div>
         </div>
     );

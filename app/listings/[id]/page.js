@@ -24,7 +24,12 @@ import Footer from "@/app/_components/Footer";
 import PropertyDetailsHeader from "@/app/_components/PropertyDetailsHeader";
 import PropertySavedIcon from "@/app/_components/ProperySavedIcon";
 import ListingPropertyUnitsSection from "@/app/_components/ListingPropertyUnitsSection";
-import { getSingleListing, getPropertyById, getAllUnits } from "@/app/_lib/data-services";
+import {
+  getSingleListing,
+  getPropertyById,
+  getAllUnits,
+  getPublicListingsForProperty,
+} from "@/app/_lib/data-services";
 import { formatCurrency } from "@/app/_lib/utils";
 
 /* -------------------------------------------------------------------------- */
@@ -234,11 +239,17 @@ export default async function PublicListingDetailsPage({ params, searchParams })
   const resolvedPropertyId =
     listing.propertyId || property?.id || property?._id || unit?.propertyId || "";
 
-  // Fetch all units belonging to this property
+  // Fetch all units and listings belonging to this property
   let propertyUnits = Array.isArray(property?.units) ? property.units : [];
+  let propertyListings = [];
   if (resolvedPropertyId) {
-    try {
-      const unitsRes = await getAllUnits(resolvedPropertyId);
+    const [unitsResult, listingsResult] = await Promise.allSettled([
+      getAllUnits(resolvedPropertyId),
+      getPublicListingsForProperty(resolvedPropertyId),
+    ]);
+
+    if (unitsResult.status === "fulfilled") {
+      const unitsRes = unitsResult.value;
       const fetchedUnits = Array.isArray(unitsRes)
         ? unitsRes
         : Array.isArray(unitsRes?.data)
@@ -247,9 +258,24 @@ export default async function PublicListingDetailsPage({ params, searchParams })
       if (fetchedUnits.length > 0) {
         propertyUnits = fetchedUnits;
       }
-    } catch {
-      // keep embedded property.units fallback if any
     }
+
+    if (listingsResult.status === "fulfilled") {
+      const fetchedListings = Array.isArray(listingsResult.value?.listings)
+        ? listingsResult.value.listings
+        : [];
+      const seenIds = new Set();
+      for (const item of [listing, ...fetchedListings]) {
+        const lid = String(item?.id || item?._id || "").trim();
+        if (!lid || seenIds.has(lid)) continue;
+        seenIds.add(lid);
+        propertyListings.push(item);
+      }
+    } else if (listing?.id || listing?._id) {
+      propertyListings = [listing];
+    }
+  } else if (listing?.id || listing?._id) {
+    propertyListings = [listing];
   }
   const currentListingPath = organizationId
     ? `/listings/${encodeURIComponent(resolvedListingId)}?organizationId=${encodeURIComponent(organizationId)}`
@@ -335,7 +361,7 @@ export default async function PublicListingDetailsPage({ params, searchParams })
         </div>
 
         {/* Main 4-Column Layout matching Shortlet page */}
-        <div className="md:grid md:grid-cols-4 gap-12 py-12 flex flex-col">
+        <div className="md:grid md:grid-cols-5 gap-12 py-12 flex flex-col">
           {/* Left 3 Columns */}
           <div className="flex min-w-0 flex-col gap-10 md:col-span-3">
             {/* Specification Bar */}
@@ -355,81 +381,9 @@ export default async function PublicListingDetailsPage({ params, searchParams })
               </p>
             </div>
 
-            <div className="border-b border-neutral-200" />
-
-            {/* Unit & Property Overview */}
-            <div className="flex flex-col gap-4">
-              <h2 className="text-lg font-semibold text-primary-900 sm:text-[1.375rem]">
-                Property & Unit Details
-              </h2>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {property?.name && (
-                  <div className="flex items-center gap-3 rounded-xl border border-gray-100 bg-white p-4 shadow-xs">
-                    <Building2 className="h-5 w-5 shrink-0 text-primary" />
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
-                        Property
-                      </p>
-                      <p className="text-sm font-semibold text-gray-900">
-                        {property.name}
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {unit?.unitNumber && (
-                  <div className="flex items-center gap-3 rounded-xl border border-gray-100 bg-white p-4 shadow-xs">
-                    <DoorOpen className="h-5 w-5 shrink-0 text-primary" />
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
-                        Unit
-                      </p>
-                      <p className="text-sm font-semibold text-gray-900">
-                        Unit {unit.unitNumber}
-                        {unit.unitType ? ` · ${titleCase(unit.unitType)}` : ""}
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {furnished && (
-                  <div className="flex items-center gap-3 rounded-xl border border-gray-100 bg-white p-4 shadow-xs">
-                    <Sofa className="h-5 w-5 shrink-0 text-primary" />
-                    <div>
-                      <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
-                        Furnishing
-                      </p>
-                      <p className="text-sm font-semibold text-gray-900">
-                        {furnished}
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex items-center gap-3 rounded-xl border border-gray-100 bg-white p-4 shadow-xs">
-                  <MapPin className="h-5 w-5 shrink-0 text-primary" />
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
-                      Location
-                    </p>
-                    <p className="text-sm font-semibold text-gray-900">
-                      {address}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
             {/* Units in this Property */}
             <div className="border-b border-neutral-200" />
-            <ListingPropertyUnitsSection
-              units={propertyUnits}
-              currency={currency}
-              listingId={resolvedListingId}
-              propertyId={resolvedPropertyId}
-              returnTo={currentListingPath}
-              isAuthenticated={isAuthenticated}
-            />
+           
 
             {/* Amenities */}
             {amenities.length > 0 && (
@@ -458,96 +412,179 @@ export default async function PublicListingDetailsPage({ params, searchParams })
           </div>
 
           {/* Right 1 Column: Sticky Pricing & Action Sidebar */}
-          <aside className="md:col-span-1">
-            <div className="sticky top-28 space-y-5 rounded-2xl border border-primary-100 bg-white p-6 shadow-lg">
-              <div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-50 px-3 py-1 text-xs font-bold text-primary">
-                  <Tag className="h-3.5 w-3.5" />
-                  {categoryLabel}
-                </span>
-                <p className="mt-3 font-mono text-2xl font-extrabold text-primary sm:text-3xl">
-                  {priceText}
-                </p>
-                <p className="mt-1 text-xs text-gray-500">
-                  {kind === "RENT"
-                    ? "Rental price"
-                    : kind.includes("SHORT")
-                      ? "Shortlet rate"
-                      : "Asking price"}{" "}
-                  · {currency}
-                </p>
-              </div>
+          <aside className="md:col-span-2">
+            <div className="sticky top-28 space-y-6">
+              <div className="space-y-5 rounded-2xl border border-primary-100 bg-white p-6 shadow-lg">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-50 px-3 py-1 text-xs font-bold text-primary">
+                    <Tag className="h-3.5 w-3.5" />
+                    {categoryLabel}
+                  </span>
+                  <p className="mt-3 font-mono text-2xl font-extrabold text-primary sm:text-3xl">
+                    {priceText}
+                  </p>
+                  <p className="mt-1 text-xs text-gray-500">
+                    {kind === "RENT"
+                      ? "Rental price"
+                      : kind.includes("SHORT")
+                        ? "Shortlet rate"
+                        : "Asking price"}{" "}
+                    · {currency}
+                  </p>
+                </div>
 
-              <div className="space-y-2.5 border-y border-gray-100 py-4 text-sm">
-                {depositText && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 text-gray-500">
-                      <Shield className="h-4 w-4 text-gray-400" />
-                      Deposit
-                    </span>
-                    <span className="font-mono font-semibold text-gray-900">
-                      {depositText}
-                    </span>
-                  </div>
-                )}
-
-                {listing.publishedAt && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 text-gray-500">
-                      <Calendar className="h-4 w-4 text-gray-400" />
-                      Published
-                    </span>
-                    <span className="font-medium text-gray-900">
-                      {formatDate(listing.publishedAt)}
-                    </span>
-                  </div>
-                )}
-
-                {Array.isArray(availability) &&
-                  availability.map((item) => (
-                    <div
-                      key={item.label}
-                      className="flex items-center justify-between gap-2"
-                    >
-                      <span className="text-gray-500">{item.label}</span>
-                      <span className="font-medium text-gray-900">
-                        {item.value}
+                <div className="space-y-2.5 border-y border-gray-100 py-4 text-sm">
+                  {depositText && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-gray-500">
+                        <Shield className="h-4 w-4 text-gray-400" />
+                        Deposit
+                      </span>
+                      <span className="font-mono font-semibold text-gray-900">
+                        {depositText}
                       </span>
                     </div>
-                  ))}
+                  )}
 
-                {typeof availability === "string" && (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-gray-500">Availability</span>
-                    <span className="font-medium text-gray-900">
-                      {availability}
+                  {listing.publishedAt && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-gray-500">
+                        <Calendar className="h-4 w-4 text-gray-400" />
+                        Published
+                      </span>
+                      <span className="font-medium text-gray-900">
+                        {formatDate(listing.publishedAt)}
+                      </span>
+                    </div>
+                  )}
+
+                  {Array.isArray(availability) &&
+                    availability.map((item) => (
+                      <div
+                        key={item.label}
+                        className="flex items-center justify-between gap-2"
+                      >
+                        <span className="text-gray-500">{item.label}</span>
+                        <span className="font-medium text-gray-900">
+                          {item.value}
+                        </span>
+                      </div>
+                    ))}
+
+                  {typeof availability === "string" && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-gray-500">Availability</span>
+                      <span className="font-medium text-gray-900">
+                        {availability}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-col gap-2.5">
+                  <Link
+                    href={
+                      isAuthenticated
+                        ? bookingHref
+                        : `/auth/log-in?redirectUrl=${encodeURIComponent(bookingHref)}`
+                    }
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-primary/90"
+                  >
+                    <span>
+                      {isAuthenticated ? "Book / Inquire" : "Sign in to Book"}
                     </span>
+                    <ArrowUpRight className="h-4 w-4" />
+                  </Link>
+
+                  <Link
+                    href={backHref}
+                    className="inline-flex w-full items-center justify-center rounded-xl border border-gray-200 px-4 py-2.5 text-xs font-semibold text-gray-700 transition hover:bg-gray-50"
+                  >
+                    Browse more listings
+                  </Link>
+                </div>
+              </div>
+
+              {/* Property & Unit Details */}
+              <div className="rounded-2xl border border-line bg-card p-5 shadow-sm">
+                <h2 className="mb-4 text-sm font-semibold text-ink">
+                  Property & Unit Details
+                </h2>
+
+                <div className="flex flex-col divide-y divide-line">
+                  {property?.name && (
+                    <div className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <Building2 className="h-4 w-4" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-mute">
+                          Property
+                        </p>
+                        <p className="mt-0.5 text-sm font-semibold text-ink">
+                          {property.name}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {unit?.unitNumber && (
+                    <div className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <DoorOpen className="h-4 w-4" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-mute">
+                          Unit
+                        </p>
+                        <p className="mt-0.5 text-sm font-semibold text-ink">
+                          Unit {unit.unitNumber}
+                          {unit.unitType ? ` · ${titleCase(unit.unitType)}` : ""}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {furnished && (
+                    <div className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <Sofa className="h-4 w-4" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-mute">
+                          Furnishing
+                        </p>
+                        <p className="mt-0.5 text-sm font-semibold text-ink">
+                          {furnished}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                      <MapPin className="h-4 w-4" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-mute">
+                        Location
+                      </p>
+                      <p className="mt-0.5 text-sm font-semibold text-ink">
+                        {address}
+                      </p>
+                    </div>
                   </div>
-                )}
-              </div>
 
-              <div className="flex flex-col gap-2.5">
-                <Link
-                  href={
-                    isAuthenticated
-                      ? bookingHref
-                      : `/auth/log-in?redirectUrl=${encodeURIComponent(bookingHref)}`
-                  }
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-primary/90"
-                >
-                  <span>
-                    {isAuthenticated ? "Book / Inquire" : "Sign in to Book"}
-                  </span>
-                  <ArrowUpRight className="h-4 w-4" />
-                </Link>
+                </div>
 
-                <Link
-                  href={backHref}
-                  className="inline-flex w-full items-center justify-center rounded-xl border border-gray-200 px-4 py-2.5 text-xs font-semibold text-gray-700 transition hover:bg-gray-50"
-                >
-                  Browse more listings
-                </Link>
               </div>
+              <ListingPropertyUnitsSection
+                units={propertyUnits}
+                propertyListings={propertyListings}
+                currency={currency}
+                listingId={resolvedListingId}
+                organizationId={organizationId}
+              />
             </div>
           </aside>
         </div>

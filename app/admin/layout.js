@@ -31,6 +31,7 @@ const ALLOWED_MANAGEMENT_ROLES = new Set([
 const GENERAL_AUTH_ADMIN_PREFIXES = [
   "/admin/fund-wallet",
   "/admin/add-new-organization",
+  "/admin/add-new-booking",
 ];
 
 export default async function AdminLayout({ children }) {

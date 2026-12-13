@@ -139,7 +139,6 @@ if (!token || !id) return null;
       cache: "no-store",
     });
     const data = await response.json();
-    console.log(response)
     return data || null;
   } catch (error) {
     throw toDataServiceError(error, "getProperties");
@@ -702,7 +701,7 @@ export async function getTenantById(id) {
     await ensureApiSuccess(response, "getTenantById");
     const json = await safeJson(response);
     const tenant = json?.data || json || null;
-    console.log(tenant)
+    (tenant)
     if (tenant && typeof tenant === "object" && !Array.isArray(tenant)) {
       return tenant;
     }
@@ -940,7 +939,7 @@ export async function getAllExpenses(organisationId) {
       } catch {
         errBody = await response.clone().text().catch(() => null);
       }
-      console.log("getAllExpenses error body:", {
+      ("getAllExpenses error body:", {
         url: lastUrl,
         status: response.status,
         resolvedOrgId,
@@ -1010,7 +1009,7 @@ export async function getAllDocuments(options = {}) {
     );
     await ensureApiSuccess(response, "getAllDocuments");
     const payload = await response.json();
-    console.log(payload)
+    (payload)
     const list =
       [payload, payload?.data, payload?.documents, payload?.data?.documents].find(
         Array.isArray
@@ -1159,7 +1158,7 @@ export async function getAllMedia(propertyId = "", unitId = "") {
 
     await ensureApiSuccess(response, "getAllMedia");
     const payload = await response.json();
-    console.log("payload",payload)
+    ("payload",payload)
 
     const list =
       [
@@ -1439,7 +1438,7 @@ export async function getAuditLogs(options = {}) {
       return [];
     }
     const payload = await response.json();
-    console.log(payload)
+    (payload)
 
     return (
       [
@@ -1666,7 +1665,7 @@ export async function getUserById(id) {
     });
     await ensureApiSuccess(response, "getUserById");
     const data = await response.json();
-    console.log(data)
+    (data)
     return data || null;
   } catch (err) {
     throw toDataServiceError(err, "getUserById");
@@ -1734,7 +1733,7 @@ export async function getPropertyById(id) {
     });
     await ensureApiSuccess(response, "getPropertyById");
     const data = await response.json();
-    console.log(data)
+    (data)
     return data || null;
   } catch (err) {
     throw toDataServiceError(err, "getPropertyById");
@@ -1758,6 +1757,7 @@ export async function getPropertyTenants(propertyId) {
     );
     await ensureApiSuccess(response, "getPropertyTenants");
     const json = await safeJson(response);
+    ('tenants',json)
     return Array.isArray(json?.data)
       ? json.data
       : Array.isArray(json?.tenants)
@@ -2064,31 +2064,85 @@ export async function getAllAdmin(token) {
   }
 }
 
-export async function getAdminBooking(propertyIdOrToken, passedToken) {
+function extractBookingsList(json) {
+  if (Array.isArray(json)) return json;
+  if (Array.isArray(json?.data)) return json.data;
+  if (Array.isArray(json?.data?.items)) return json.data.items;
+  if (Array.isArray(json?.data?.bookings)) return json.data.bookings;
+  if (Array.isArray(json?.items)) return json.items;
+  if (Array.isArray(json?.bookings)) return json.bookings;
+  return [];
+}
+
+function parseBookingArgs(propertyIdOrToken, passedTokenOrOptions) {
   let propertyId = null;
-  let token = passedToken;
+  let token = null;
+  let options = {};
+
+  if (
+    passedTokenOrOptions &&
+    typeof passedTokenOrOptions === "object" &&
+    !("value" in passedTokenOrOptions) &&
+    !("name" in passedTokenOrOptions)
+  ) {
+    options = passedTokenOrOptions;
+    token = options.token || null;
+  } else if (passedTokenOrOptions !== undefined) {
+    token = passedTokenOrOptions;
+  }
 
   if (
     propertyIdOrToken &&
-    typeof propertyIdOrToken === "string" &&
-    !propertyIdOrToken.startsWith("eyJ") &&
-    !propertyIdOrToken.includes(".") &&
-    propertyIdOrToken.length < 50
+    typeof propertyIdOrToken === "object" &&
+    !("value" in propertyIdOrToken) &&
+    !("name" in propertyIdOrToken)
   ) {
-    propertyId = propertyIdOrToken;
-  } else if (!passedToken && propertyIdOrToken) {
+    options = { ...propertyIdOrToken, ...options };
+    propertyId = propertyIdOrToken.propertyId || propertyId || null;
+    token = propertyIdOrToken.token || token || null;
+  } else if (
+    (typeof propertyIdOrToken === "number" && Number.isFinite(propertyIdOrToken)) ||
+    (typeof propertyIdOrToken === "string" &&
+      propertyIdOrToken.trim().length > 0 &&
+      !propertyIdOrToken.startsWith("eyJ") &&
+      !propertyIdOrToken.includes(".") &&
+      propertyIdOrToken.length < 50)
+  ) {
+    propertyId = String(propertyIdOrToken).trim();
+  } else if (!token && propertyIdOrToken) {
     token = propertyIdOrToken;
   }
 
+  return { propertyId, token, options };
+}
+
+export async function getPropertyBookings(propertyId, options = {}) {
+  const normalizedId = String(propertyId ?? "").trim();
+  if (!normalizedId) return [];
+
+  const {
+    token,
+    page = 1,
+    limit = 20,
+    sortBy = "createdAt",
+    sortOrder = "desc",
+    tags = ["property-bookings"],
+  } = options || {};
+
   const raw = await getRawToken(token);
   if (!raw) return [];
-  try {
-    const endpoint = propertyId
-      ? `${SERVICE_URL}/properties/${encodeURIComponent(propertyId)}/bookings?page=1&limit=10000&sortBy=createdAt&sortOrder=desc`
-      : `${url}/admin/fetch-bookings`;
 
+  const params = new URLSearchParams({
+    page: String(page),
+    limit: String(limit),
+    sortBy: String(sortBy),
+    sortOrder: String(sortOrder),
+  });
+
+  try {
+    const endpoint = `${SERVICE_URL}/properties/${encodeURIComponent(normalizedId)}/bookings?${params.toString()}`;
     const response = await safeFetch(endpoint, {
-      next: { tags: ["admin-bookings"] },
+      next: { tags },
       method: "GET",
       headers: {
         Authorization: `Bearer ${raw}`,
@@ -2096,15 +2150,191 @@ export async function getAdminBooking(propertyIdOrToken, passedToken) {
       },
     });
 
-    if (!response.ok && response.status === 404 && !propertyId) {
+    if (!response.ok && response.status === 404) {
       return [];
     }
-    await ensureApiSuccess(response, "getAdminBooking");
-    const json = await response.json();
-    return json?.data || json?.bookings || (Array.isArray(json) ? json : []);
+    await ensureApiSuccess(response, "getPropertyBookings");
+    const json = await safeJson(response);
+    return extractBookingsList(json);
   } catch (error) {
-    throw toDataServiceError(error, "getAdminBooking");
+    throw toDataServiceError(error, "getPropertyBookings");
   }
+}
+
+async function fetchBookingsAcrossProperties(token, options = {}) {
+  const {
+    propertyId,
+    page = 1,
+    limit = 20,
+    sortBy = "createdAt",
+    sortOrder = "desc",
+    tags = ["admin-bookings"],
+    context = "getAdminBooking",
+  } = options || {};
+
+  if (propertyId) {
+    return getPropertyBookings(propertyId, {
+      token,
+      page,
+      limit,
+      sortBy,
+      sortOrder,
+      tags,
+    });
+  }
+
+  const raw = await getRawToken(token);
+  if (!raw) return [];
+
+  try {
+    const organizationId = await getActiveOrganizationId();
+    const orgId = String(organizationId || "").trim();
+
+    const settledProps = await Promise.allSettled([
+      getMyProperties(),
+      getManagedProperties(),
+      getMyRentedProperties(),
+      orgId ? getOrganizationProperties(orgId) : Promise.resolve([]),
+    ]);
+
+    const orgProperties =
+      settledProps[3]?.status === "fulfilled" &&
+      Array.isArray(settledProps[3].value)
+        ? settledProps[3].value
+        : [];
+    const orgPropertyIds = new Set(
+      orgProperties
+        .map((p) => String(p?.id || p?._id || "").trim())
+        .filter(Boolean)
+    );
+
+    const filterOrg = (list) => {
+      if (!Array.isArray(list)) return [];
+      if (!orgId) return list;
+      return list.filter((p) => {
+        const pOrg = String(
+          p?.organizationId ||
+            p?.organization_id ||
+            p?.organization?.id ||
+            p?.organization?._id ||
+            ""
+        ).trim();
+        if (pOrg) return pOrg === orgId;
+        const pid = String(p?.id || p?._id || "").trim();
+        return Boolean(pid && orgPropertyIds.has(pid));
+      });
+    };
+
+    const candidateProps = [
+      ...filterOrg(
+        settledProps[0]?.status === "fulfilled" ? settledProps[0].value : []
+      ),
+      ...filterOrg(
+        settledProps[1]?.status === "fulfilled" ? settledProps[1].value : []
+      ),
+      ...filterOrg(
+        settledProps[2]?.status === "fulfilled" ? settledProps[2].value : []
+      ),
+    ];
+
+    const propertyList =
+      candidateProps.length > 0 ? candidateProps : orgProperties;
+
+    const propertyMap = new Map();
+    for (const prop of propertyList) {
+      const pid = String(prop?.id || prop?._id || "").trim();
+      if (pid && !propertyMap.has(pid)) {
+        propertyMap.set(pid, prop);
+      }
+    }
+
+    const propertyIds = Array.from(propertyMap.keys());
+    if (propertyIds.length === 0) return [];
+
+    const bookingResults = await Promise.allSettled(
+      propertyIds.map((pid) =>
+        getPropertyBookings(pid, {
+          token: raw,
+          page,
+          limit,
+          sortBy,
+          sortOrder,
+          tags,
+        })
+      )
+    );
+
+    const fulfilledResults = bookingResults.filter(
+      (r) => r.status === "fulfilled"
+    );
+    if (fulfilledResults.length === 0 && bookingResults.length > 0) {
+      const firstError = bookingResults[0]?.reason;
+      throw toDataServiceError(
+        firstError || new Error("Failed to fetch property bookings"),
+        context
+      );
+    }
+
+    const seenBookingIds = new Set();
+    const merged = [];
+
+    bookingResults.forEach((result, idx) => {
+      if (result.status !== "fulfilled" || !Array.isArray(result.value)) return;
+      const pid = propertyIds[idx];
+      const prop = propertyMap.get(pid);
+      const fallbackName = prop?.name || prop?.property_name || prop?.title;
+
+      for (const booking of result.value) {
+        if (!booking || typeof booking !== "object") continue;
+        const bid = booking.id || booking._id;
+        if (bid) {
+          if (seenBookingIds.has(bid)) continue;
+          seenBookingIds.add(bid);
+        }
+        merged.push({
+          ...booking,
+          propertyId: booking.propertyId ?? booking.property_id ?? pid,
+          ...(fallbackName &&
+          !booking.property_name &&
+          !booking.property_title &&
+          !booking.property?.name
+            ? { property_name: fallbackName, property_title: fallbackName }
+            : {}),
+        });
+      }
+    });
+
+    merged.sort((a, b) => {
+      const ta = new Date(a.createdAt || a.created_at || 0).getTime() || 0;
+      const tb = new Date(b.createdAt || b.created_at || 0).getTime() || 0;
+      return String(sortOrder).toLowerCase() === "asc" ? ta - tb : tb - ta;
+    });
+
+    return merged;
+  } catch (error) {
+    throw toDataServiceError(error, context);
+  }
+}
+
+export async function getAdminBooking(propertyIdOrToken, passedTokenOrOptions) {
+  const { propertyId, token, options } = parseBookingArgs(
+    propertyIdOrToken,
+    passedTokenOrOptions
+  );
+
+  if (propertyId) {
+    return getPropertyBookings(propertyId, {
+      ...options,
+      token,
+      tags: ["admin-bookings"],
+    });
+  }
+
+  return fetchBookingsAcrossProperties(token, {
+    ...options,
+    tags: ["admin-bookings"],
+    context: "getAdminBooking",
+  });
 }
 
 export async function getAdminBookingById(token, id) {
@@ -2161,26 +2391,28 @@ export async function getAdminServiceProviderById(token, id) {
  * Property owner (dashboard)
  * ---------------------------------------------------------------- */
 
-export async function getPropertyOwnerBookings(token) {
-  const raw = await getRawToken(token);
-  if (!raw) return [];
-  try {
-    const organizationId = await getActiveOrganizationId();
-    const query = organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : "";
-    const response = await safeFetch(`${url}/property-owner/fetch-bookings${query}`, {
-      next: { tags: ["property-owner-bookings"] },
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${raw}`,
-        "Content-type": "application/json",
-      },
+export async function getPropertyOwnerBookings(
+  propertyIdOrToken,
+  passedTokenOrOptions
+) {
+  const { propertyId, token, options } = parseBookingArgs(
+    propertyIdOrToken,
+    passedTokenOrOptions
+  );
+
+  if (propertyId) {
+    return getPropertyBookings(propertyId, {
+      ...options,
+      token,
+      tags: ["property-owner-bookings"],
     });
-    await ensureApiSuccess(response, "getPropertyOwnerBookings");
-    const { data } = await response.json();
-    return data || [];
-  } catch (error) {
-    throw toDataServiceError(error, "getPropertyOwnerBookings");
   }
+
+  return fetchBookingsAcrossProperties(token, {
+    ...options,
+    tags: ["property-owner-bookings"],
+    context: "getPropertyOwnerBookings",
+  });
 }
 
 export async function getPropertyOwnerServices(token) {
@@ -2847,7 +3079,7 @@ export async function getAdminVirtualAccountById(id) {
     });
     await ensureApiSuccess(response, "getAdminVirtualAccountById");
     const data = await safeJson(response);
-    console.log(data)
+    (data)
     return data || [];
   } catch (error) {
     throw toDataServiceError(error, "getAdminVirtualAccountById");
@@ -2967,7 +3199,7 @@ export async function getManagerDashboard(orgId) {
     );
     await ensureApiSuccess(response, "getDashboard");
     const json = await safeJson(response);
-    console.log("manager dashboard",json)
+    ("manager dashboard",json)
 
     return json?.data ?? json ?? null;
   } catch (error) {
@@ -3003,7 +3235,7 @@ export async function getOwnerDashboard(orgId) {
     );
     await ensureApiSuccess(response, "getDashboard");
     const json = await safeJson(response);
-    console.log("owner dashboard",json)
+    ("owner dashboard",json)
     return json?.data ?? json ?? null;
   } catch (error) {
     throw toDataServiceError(error, "getDashboard");
@@ -3038,7 +3270,7 @@ export async function getTenantDashboard(orgId) {
     );
     await ensureApiSuccess(response, "getDashboard");
     const json = await safeJson(response);
-    console.log("tenant dashboard",json)
+    ("tenant dashboard",json)
 
     return json?.data ?? json ?? null;
   } catch (error) {

@@ -44,10 +44,10 @@ export default function HeroBand({
                 key={stat.label || i}
                 className="rounded-xl border border-white/15 bg-white/10 p-3.5 backdrop-blur-sm sm:p-4"
               >
-                <dt className="text-[11px] font-medium uppercase tracking-[0.12em] text-side-mute">
+                <dt className="text-[10px] font-medium uppercase tracking-[0.12em] text-side-mute">
                   {stat.label}
                 </dt>
-                <dd className="mt-1 text-[22px] font-semibold leading-none tracking-[-0.5px] text-white tabular-nums sm:text-[26px]">
+                <dd className="mt-1 text-[22px] font-semibold leading-none tracking-[-0.5px] text-white tabular-nums sm:text-[20px]">
                   {typeof stat.value === "number" ? stat.value.toLocaleString() : (stat.value ?? 0)}
                 </dd>
                 {stat.hint && (

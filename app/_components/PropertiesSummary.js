@@ -1,130 +1,152 @@
-import { Building2, TrendingUp } from "lucide-react";
-import { FaHome, FaCheckCircle, FaTag, FaHandshake } from "react-icons/fa";
-import SummaryItemCard from "./SummaryItemCard";
+import Link from "next/link";
+import {
+    ArrowUpRight,
+    Building2,
+    CheckCircle2,
+    Home,
+    KeyRound,
+    Star,
+} from "lucide-react";
 
 export default function PropertiesSummary({
-    properties,
+    properties = [],
     totalProperties,
     showHeading = true,
+    actionHref,
 }) {
-    const total = totalProperties || properties.length;
+    const list = Array.isArray(properties) ? properties.filter(Boolean) : [];
+    const total = Number(totalProperties ?? list.length);
 
     const counts = {
-        shortlet: properties.filter((p) => p.property_status?.toLowerCase() === "shortlet").length,
-        rented: properties.filter((p) => p.property_status?.toLowerCase() === "rent").length,
-        featured: properties.filter((p) => p.featured || p.isFeatured || p.is_featured).length,
-        available: properties.filter((p) =>
-            ["active", "available", "vacant"].includes(p.availability_status?.toLowerCase())
+        shortlet: list.filter(
+            (p) => String(p.property_status || "").toLowerCase() === "shortlet"
+        ).length,
+        rented: list.filter(
+            (p) => String(p.property_status || "").toLowerCase() === "rent"
+        ).length,
+        featured: list.filter(
+            (p) => Boolean(p.featured || p.isFeatured || p.is_featured)
+        ).length,
+        available: list.filter((p) =>
+            ["active", "available", "vacant"].includes(
+                String(p.availability_status || "").toLowerCase()
+            )
         ).length,
     };
 
     const occupied = counts.rented + counts.shortlet;
-    const occupancy = total > 0 ? Math.round((occupied / total) * 100) : 0;
+    const occupancy =
+        total > 0
+            ? Math.min(100, Math.max(0, Math.round((occupied / total) * 100)))
+            : 0;
+    const share = (n) => (total > 0 ? Math.round((n / total) * 100) : 0);
 
-    const tiles = [
+    const items = [
         {
-            label: "Shortlet",
-            value: counts.shortlet,
-            icon: <FaHome className="text-white" size={16} />,
-            iconBg: "bg-primary-600",
-            accent: "from-primary-600 to-primary-400",
-        },
-        {
-            label: "Rented",
-            value: counts.rented,
-            icon: <FaHandshake className="text-white" size={16} />,
-            iconBg: "bg-emerald-600",
-            accent: "from-emerald-600 to-emerald-400",
-        },
-        {
-            label: "Featured",
-            value: counts.featured,
-            icon: <FaTag className="text-white" size={16} />,
-            iconBg: "bg-amber-500",
-            accent: "from-amber-500 to-amber-300",
+            label: "Total Properties",
+            value: total,
+            hint: "Properties in your portfolio",
+            meta: `${occupancy}% occupied`,
+            icon: Building2,
+            badgeClass:
+                "bg-primary-100 text-primary-700 dark:bg-primary-950/40 dark:text-primary-300",
         },
         {
             label: "Available",
             value: counts.available,
-            icon: <FaCheckCircle className="text-white" size={16} />,
-            iconBg: "bg-slate-700",
-            accent: "from-slate-700 to-slate-400",
+            hint: "Ready for rent or booking",
+            meta: `${share(counts.available)}%`,
+            icon: CheckCircle2,
+            badgeClass:
+                "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
+        },
+        {
+            label: "Rented",
+            value: counts.rented,
+            hint: "Currently leased properties",
+            meta: `${share(counts.rented)}%`,
+            icon: KeyRound,
+            badgeClass:
+                "bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300",
+        },
+        {
+            label: "Shortlet",
+            value: counts.shortlet,
+            hint: "Short-stay portfolio units",
+            meta: `${share(counts.shortlet)}%`,
+            icon: Home,
+            badgeClass:
+                "bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300",
+        },
+        {
+            label: "Featured",
+            value: counts.featured,
+            hint: "Highlighted across listings",
+            meta: `${share(counts.featured)}%`,
+            icon: Star,
+            badgeClass:
+                "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300",
         },
     ];
 
     return (
         <div className="flex flex-col gap-4">
             {showHeading && (
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-primary-700">
-                        <Building2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <div className="flex items-center justify-between text-xs font-medium">
+                    <span className="font-semibold uppercase tracking-wider text-mute">
                         Portfolio
-                    </div>
-                    {occupancy > 0 && (
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm">
-                            <TrendingUp className="h-3 w-3" aria-hidden="true" />
-                            {occupancy}% occupied
-                        </span>
-                    )}
+                    </span>
+                    <span className="font-mono font-bold text-ink">
+                        {occupancy}% occupied
+                    </span>
                 </div>
             )}
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1.3fr_2fr]">
-                {/* ---------- Hero total card ---------- */}
-                <div className="relative overflow-hidden rounded-xl border-2 border-primary-800 bg-gradient-to-br from-primary-800 via-primary-900 to-ink p-5 shadow-lg">
-                    {/* Subtle radial glow */}
-                    <div className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-primary-400/20 blur-3xl" />
-
-                    <div className="relative">
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.14em] text-white ring-1 ring-white/20">
-                            <Building2 className="h-3 w-3" aria-hidden="true" />
-                            Total
-                        </span>
-                        <p className="mt-3 text-[46px] font-bold leading-none tracking-[-1.8px] text-white tabular-nums">
-                            {total.toLocaleString()}
-                        </p>
-                        <p className="mt-1.5 text-[12.5px] font-medium text-primary-100/90">
-                            properties in your portfolio
-                        </p>
-                    </div>
-
-                    <div className="relative mt-4 flex items-center gap-2 border-t border-white/20 pt-3 text-[11.5px]">
-                        <TrendingUp className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
-                        <span className="font-bold tabular-nums text-white">{occupied}</span>
-                        <span className="text-primary-100/80">currently listed</span>
-                    </div>
-                </div>
-
-                {/* ---------- 2×2 high-contrast tiles ---------- */}
-                <div className="grid grid-cols-2 gap-3">
-                    {tiles.map((tile) => (
+            <div className="flex flex-col divide-y divide-line">
+                {items.map((item) => {
+                    const Icon = item.icon;
+                    return (
                         <div
-                            key={tile.label}
-                            className="group relative overflow-hidden rounded-xl border-2 border-gray-200 bg-white p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-gray-300 hover:shadow-md"
+                            key={item.label}
+                            className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0"
                         >
-                            {/* Left accent bar */}
-                            <div
-                                className={`absolute inset-y-0 left-0 w-1 bg-gradient-to-b ${tile.accent}`}
-                            />
-
-                            <div className="relative pl-2">
-                                <div className="flex items-center justify-between gap-2">
-                                    <span className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-gray-500">
-                                        {tile.label}
-                                    </span>
-                                    <span
-                                        className={`inline-flex h-7 w-7 items-center justify-center rounded-md ${tile.iconBg} shadow-sm`}
-                                    >
-                                        {tile.icon}
-                                    </span>
+                            <div className="flex min-w-0 items-center gap-3">
+                                <div
+                                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${item.badgeClass}`}
+                                >
+                                    <Icon className="h-5 w-5" aria-hidden="true" />
                                 </div>
-                                <p className="mt-2 text-[28px] font-bold leading-none tracking-[-0.8px] text-ink tabular-nums">
-                                    {tile.value.toLocaleString()}
-                                </p>
+                                <div className="min-w-0">
+                                    <p className="text-sm font-semibold text-ink">
+                                        {item.label}
+                                    </p>
+                                    <p className="truncate text-xs text-mute">
+                                        {item.hint}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="flex shrink-0 items-center gap-3">
+                                <span className="font-mono text-xl font-bold tabular-nums text-ink">
+                                    {item.value.toLocaleString()}
+                                </span>
+                                {actionHref ? (
+                                    <Link
+                                        href={actionHref}
+                                        className="inline-flex items-center gap-1 rounded-lg border border-line bg-soft/50 px-2.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-primary/40 hover:text-primary"
+                                    >
+                                        <span>{item.meta}</span>
+                                        <ArrowUpRight className="h-3.5 w-3.5" />
+                                    </Link>
+                                ) : (
+                                    <span className="inline-flex items-center rounded-lg border border-line bg-soft/50 px-2.5 py-1.5 font-mono text-xs font-semibold tabular-nums text-mute">
+                                        {item.meta}
+                                    </span>
+                                )}
                             </div>
                         </div>
-                    ))}
-                </div>
+                    );
+                })}
             </div>
         </div>
     );

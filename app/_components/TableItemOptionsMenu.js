@@ -28,7 +28,7 @@ export default function TableItemOptionsMenu({ actions, menuId = "list" }) {
         // Link action
         if (action.href) {
           return (
-            <Link key={i} href={action.href} className="w-full text-left">
+            <Link key={i} href={action.href} data-close-menu="true" className="w-full text-left">
               {content}
             </Link>
           );
@@ -36,7 +36,13 @@ export default function TableItemOptionsMenu({ actions, menuId = "list" }) {
 
         // Button action
         return (
-          <button key={i} onClick={action.onClick} className="w-full text-left">
+          <button
+            key={i}
+            type="button"
+            data-close-menu="true"
+            onClick={action.onClick}
+            className="w-full cursor-pointer text-left"
+          >
             {content}
           </button>
         );

@@ -14,7 +14,7 @@ import { getSettledErrorMessages } from "@/app/_lib/api-error";
 import { SAMPLE_TENANTS } from "@/app/_lib/sample-tenants";
 
 export const metadata = {
-  title: "Tenants | Property Manager Dashboard",
+  title: "Tenants | Facility Manager Dashboard",
   description: "Manage registered tenants, identity verifications, leases, and occupations across managed properties.",
 };
 
@@ -86,14 +86,14 @@ export default async function Page() {
       ) : null}
 
       <HeroBand
-        tagline={`Manager Console · ${today}`}
+        tagline={`Facility Manager Console · ${today}`}
         title="Tenants"
         description="Comprehensive tenant directory — monitor identity verifications, occupations, emergency contacts, and active tenancy agreements."
         stats={heroStats}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Link
-              href="/admin/add-new-tenant?returnTo=/dashboard/property-manager/tenants"
+              href="/admin/add-new-tenant?returnTo=/dashboard/facility-manager/tenants"
               className="inline-flex items-center gap-2 rounded-xl bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side shadow-sm transition-all hover:bg-white active:scale-[0.98]"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
@@ -106,7 +106,7 @@ export default async function Page() {
       <DashboardGridItem title={`Tenant Directory (${totalTenants})`}>
         <TenantsManager
           tenants={tenantsList}
-          basePath="/dashboard/property-manager/tenants"
+          basePath="/dashboard/facility-manager/tenants"
         />
       </DashboardGridItem>
     </div>

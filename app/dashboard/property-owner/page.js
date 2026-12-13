@@ -4,12 +4,10 @@ import {
   getPropertyOwnerServices,
   getPropertyOwnerProfile,
   getUserNotifications,
-  getMyProperties,
-  getManagedProperties,
-  getMyRentedProperties,
   getPropertyOwnerInvoices,
   getOwnerDashboard,
 } from "@/app/_lib/data-services";
+import { fetchScopedDashboardProperties } from "@/app/_lib/dashboard-properties";
 import PropertiesOverviewWrapper from "@/app/_components/PropertiesOverviewWrapper";
 import ServicesOverviewWrapper from "@/app/_components/ServicesOverviewWrapper";
 import PaymentsOverviewWrapper from "@/app/_components/PaymentsOverviewWrapper";
@@ -32,54 +30,38 @@ export default async function Page() {
   const cookieStore = await cookies();
   const token = cookieStore.get("token");
   const organizationId = cookieStore.get("organizationId")?.value;
+  const selectedOrgId = String(
+    organizationId || cookieStore.get("organization_id")?.value || ""
+  ).trim();
   const canShareOrganizationListings = isValidOrganizationId(organizationId);
 
-  const results = await Promise.allSettled([
-    getPropertyOwnerProfile(token),
-    getMyProperties(),
-    getManagedProperties(),
-    getMyRentedProperties(),
-    getPropertyOwnerBookings(token),
-    getUserNotifications(token),
-    getOwnerDashboard(organizationId),
+  const [results, propertyData] = await Promise.all([
+    Promise.allSettled([
+      getPropertyOwnerProfile(token),
+      getPropertyOwnerBookings(token),
+      getUserNotifications(token),
+      getOwnerDashboard(organizationId),
+    ]),
+    fetchScopedDashboardProperties(selectedOrgId),
   ]);
-  const dataErrorMessages = getSettledErrorMessages(results);
-
-  const unwrap = (result) => {
-    if (result.status !== "fulfilled") return [];
-    const val = result.value;
-    if (Array.isArray(val)) return val;
-    if (Array.isArray(val?.data)) return val.data;
-    if (Array.isArray(val?.properties)) return val.properties;
-    return [];
-  };
+  const dataErrorMessages = getSettledErrorMessages([
+    ...results,
+    ...propertyData.settled,
+  ]);
 
   const profile = results[0].status === "fulfilled" ? results[0].value : null;
-  const ownedProperties = unwrap(results[1]);
-  const managedProperties = unwrap(results[2]);
-  const rentedProperties = unwrap(results[3]);
-  const bookings = results[4].status === "fulfilled" ? results[4].value : [];
-  const notifications = results[5].status === "fulfilled" ? results[5].value : [];
-  const dashboardStats = results[6].status === "fulfilled" ? results[6].value : null;
+  const bookings = results[1].status === "fulfilled" ? results[1].value : [];
+  const notifications = results[2].status === "fulfilled" ? results[2].value : [];
+  const dashboardStats = results[3].status === "fulfilled" ? results[3].value : null;
 
   const counts = {
-    owned: ownedProperties.length,
-    managed: managedProperties.length,
-    rented: rentedProperties.length,
+    owned: propertyData.activeOwnedProperties.length,
+    managed: propertyData.activeManagedProperties.length,
+    rented: propertyData.activeRentedProperties.length,
   };
 
   const totalPropertiesCount = counts.owned + counts.managed + counts.rented;
-
-  // Combine and deduplicate properties across owned, managed, and rented
-  const combined = [...ownedProperties, ...managedProperties, ...rentedProperties];
-  const seen = new Set();
-  const properties = combined.filter((p) => {
-    const id = p?.id || p?._id;
-    if (!id) return true;
-    if (seen.has(id)) return false;
-    seen.add(id);
-    return true;
-  });
+  const properties = propertyData.properties;
 
   const myBookings = Array.isArray(bookings) ? bookings : [];
 
@@ -227,7 +209,11 @@ export default async function Page() {
             title="Properties"
             viewAllLink="/dashboard/property-owner/properties"
           >
-            <PropertiesTableList properties={properties} recent={true} />
+            <PropertiesTableList
+              properties={properties}
+              baseUrl="/dashboard/property-owner/properties"
+              recent={true}
+            />
           </DashboardGridItem>
         </div>
       </div>

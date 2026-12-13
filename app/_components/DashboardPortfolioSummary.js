@@ -145,23 +145,23 @@ export function UnitsOccupancySummary({
                         <p className="text-[11px] font-semibold uppercase tracking-wider text-mute">
                             Total Units
                         </p>
-                        <p className="mt-1 font-mono text-2xl font-bold text-ink">
+                        <p className="mt-1 font-mono text-2xl font-bold text-ink tabular-nums">
                             {stats.totalUnits.toLocaleString()}
                         </p>
                     </div>
-                    <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/50 dark:bg-emerald-950/20 p-3.5">
+                    <div className="rounded-xl border border-emerald-200/70 bg-emerald-50/50 dark:border-emerald-800/60 dark:bg-emerald-950/20 p-3.5">
                         <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
                             Occupied
                         </p>
-                        <p className="mt-1 font-mono text-2xl font-bold text-emerald-700 dark:text-emerald-300">
+                        <p className="mt-1 font-mono text-2xl font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
                             {stats.occupiedUnits.toLocaleString()}
                         </p>
                     </div>
-                    <div className="rounded-xl border border-amber-200/70 bg-amber-50/50 dark:bg-amber-950/20 p-3.5">
+                    <div className="rounded-xl border border-amber-200/70 bg-amber-50/50 dark:border-amber-800/60 dark:bg-amber-950/20 p-3.5">
                         <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-300">
                             Vacant
                         </p>
-                        <p className="mt-1 font-mono text-2xl font-bold text-amber-700 dark:text-amber-300">
+                        <p className="mt-1 font-mono text-2xl font-bold text-amber-700 dark:text-amber-300 tabular-nums">
                             {stats.vacantUnits.toLocaleString()}
                         </p>
                     </div>

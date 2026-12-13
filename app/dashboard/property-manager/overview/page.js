@@ -6,10 +6,10 @@ import {
     getPropertyOwnerServices,
     getPropertyOwnerProfile,
     getUserNotifications,
-    getPropertyOwnerProperties,
     getPropertyOwnerInvoices,
     getManagerDashboard,
 } from "@/app/_lib/data-services";
+import { fetchScopedDashboardProperties } from "@/app/_lib/dashboard-properties";
 import PropertiesOverviewWrapper from "@/app/_components/PropertiesOverviewWrapper";
 import ServicesOverviewWrapper from "@/app/_components/ServicesOverviewWrapper";
 import PaymentsOverviewWrapper from "@/app/_components/PaymentsOverviewWrapper";
@@ -31,30 +31,35 @@ export default async function Page() {
     const cookieStore = await cookies();
     const token = cookieStore.get("token");
     const organizationId = cookieStore.get("organizationId")?.value;
+    const selectedOrgId = String(
+        organizationId || cookieStore.get("organization_id")?.value || ""
+    ).trim();
     const canShareOrganizationListings = isValidOrganizationId(organizationId);
 
-    const results = await Promise.allSettled([
-        getPropertyOwnerProfile(token),
-        getPropertyOwnerProperties(token, { limit: 10000 }),
-        getPropertyOwnerServices(token),
-        getPropertyOwnerBookings(token),
-        getUserNotifications(token),
-        getPropertyOwnerInvoices(token),
-        getManagerDashboard(organizationId),
+    const [results, propertyData] = await Promise.all([
+        Promise.allSettled([
+            getPropertyOwnerProfile(token),
+            getPropertyOwnerServices(token),
+            getPropertyOwnerBookings(token),
+            getUserNotifications(token),
+            getPropertyOwnerInvoices(token),
+            getManagerDashboard(organizationId),
+        ]),
+        fetchScopedDashboardProperties(selectedOrgId),
     ]);
-    const dataErrorMessages = getSettledErrorMessages(results);
+    const dataErrorMessages = getSettledErrorMessages([
+        ...results,
+        ...propertyData.settled,
+    ]);
 
     const profile = results[0].status === "fulfilled" ? results[0].value : null;
-    const propertiesData = results[1].status === "fulfilled" ? results[1].value : [];
-    const services = results[2].status === "fulfilled" ? results[2].value : [];
-    const bookings = results[3].status === "fulfilled" ? results[3].value : [];
-    const notifications = results[4].status === "fulfilled" ? results[4].value : [];
-    const invoices = results[5].status === "fulfilled" ? results[5].value : [];
-    const dashboardStats = results[6].status === "fulfilled" ? results[6].value : null;
+    const services = results[1].status === "fulfilled" ? results[1].value : [];
+    const bookings = results[2].status === "fulfilled" ? results[2].value : [];
+    const notifications = results[3].status === "fulfilled" ? results[3].value : [];
+    const invoices = results[4].status === "fulfilled" ? results[4].value : [];
+    const dashboardStats = results[5].status === "fulfilled" ? results[5].value : null;
 
-    const allProperties = Array.isArray(propertiesData?.[0]) ? propertiesData[0] : Array.isArray(propertiesData) ? propertiesData : [];
-    const matchedProperties = allProperties.filter(p => p.property_owner_id === profile?.id);
-    const properties = matchedProperties.length > 0 ? matchedProperties : allProperties;
+    const properties = propertyData.properties;
     const myServices = Array.isArray(services) ? services : [];
     const myBookings = Array.isArray(bookings) ? bookings : [];
     const myInvoices = Array.isArray(invoices) ? invoices : [];
@@ -219,16 +224,30 @@ export default async function Page() {
 
             <div className="flex flex-col gap-8">
                 <DashboardGridItem title="Recent Properties" viewAllLink="/dashboard/property-manager/properties">
-                    <PropertiesOverviewWrapper properties={properties} showFilters={false} />
+                    <PropertiesOverviewWrapper
+                        properties={properties}
+                        showFilters={false}
+                        actionHref="/dashboard/property-manager/properties"
+                    />
                 </DashboardGridItem>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                    <DashboardGridItem title="Recent Services" viewAllLink="/dashboard/property-manager/services">
-                        <ServicesOverviewWrapper services={myServices} showFilters={false} />
+                    <DashboardGridItem title="Services Summary" viewAllLink="/dashboard/property-manager/services">
+                        <ServicesOverviewWrapper
+                            services={myServices}
+                            showFilters={false}
+                            embedded={true}
+                            actionHref="/dashboard/property-manager/services"
+                        />
                     </DashboardGridItem>
 
-                    <DashboardGridItem title="Recent Bookings" viewAllLink="/dashboard/property-manager/bookings">
-                        <PaymentsOverviewWrapper bookings={myBookings} showFilters={false} />
+                    <DashboardGridItem title="Bookings Overview" viewAllLink="/dashboard/property-manager/bookings">
+                        <PaymentsOverviewWrapper
+                            bookings={myBookings}
+                            showFilters={false}
+                            embedded={true}
+                            actionHref="/dashboard/property-manager/bookings"
+                        />
                     </DashboardGridItem>
                 </div>
 
@@ -238,7 +257,11 @@ export default async function Page() {
                     </DashboardGridItem>
 
                     <DashboardGridItem title="Properties" viewAllLink="/dashboard/property-manager/properties">
-                        <PropertiesTableList properties={properties} recent={true} />
+                        <PropertiesTableList
+                            properties={properties}
+                            baseUrl="/dashboard/property-manager/properties"
+                            recent={true}
+                        />
                     </DashboardGridItem>
                 </div>
             </div>

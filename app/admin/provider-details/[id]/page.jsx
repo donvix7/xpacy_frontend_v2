@@ -34,7 +34,7 @@ export default function ProviderDetailsPage() {
     const handleToggleEdit = () => {
         if (isEditing) {
             // Here you would normally trigger a save API call
-            console.log("Saving changes...", provider);
+            ("Saving changes...", provider);
         }
         setIsEditing(!isEditing);
     };

@@ -1,27 +1,29 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  Search,
-  User,
-  Phone,
-  Mail,
+  ArrowUpRight,
   Briefcase,
-  IdCard,
   Building2,
   Calendar,
-  ArrowUpRight,
-  ShieldCheck,
-  FileText,
-  SlidersHorizontal,
-  X,
-  UserCheck,
+  Eye,
+  IdCard,
+  Mail,
   Pencil,
+  Phone,
+  Search,
+  ShieldAlert,
+  SlidersHorizontal,
+  User,
+  UserCheck,
+  X,
 } from "lucide-react";
 import StatusChips from "./StatusChips";
 import CopyButton from "./CopyButton";
 import EmptyState from "./EmptyState";
+import Modal from "./Modal";
+import TableItemOptionsMenu from "./TableItemOptionsMenu";
 import { formatCurrency } from "@/app/_lib/utils";
 
 /* -------------------------------------------------------------------------- */
@@ -41,7 +43,10 @@ function formatIdType(type) {
     passport: "International Passport",
     voters: "Voter's Card",
   };
-  return map[type.toLowerCase()] || type.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  return (
+    map[type.toLowerCase()] ||
+    type.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase())
+  );
 }
 
 function formatDate(val) {
@@ -66,12 +71,11 @@ export default function TenantsManager({
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL"); // ALL, ACTIVE, EMPLOYED, VERIFIED_ID, HAS_LEASES
   const [sortBy, setSortBy] = useState("newest"); // newest, oldest, name
+  const [previewTenant, setPreviewTenant] = useState(null);
 
-  // Filtered and sorted tenants
   const filteredTenants = useMemo(() => {
     return tenants
       .filter((t) => {
-        // Status tab filter
         if (statusFilter === "ACTIVE") {
           if ((t.status || "").toUpperCase() !== "ACTIVE") return false;
         } else if (statusFilter === "EMPLOYED") {
@@ -86,7 +90,6 @@ export default function TenantsManager({
           if (leaseCount <= 0) return false;
         }
 
-        // Search text filter
         if (!searchTerm.trim()) return true;
         const q = searchTerm.toLowerCase();
 
@@ -120,7 +123,6 @@ export default function TenantsManager({
         if (sortBy === "oldest") {
           return new Date(a.createdAt || 0) - new Date(b.createdAt || 0);
         }
-        // default: newest
         return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
       });
   }, [tenants, searchTerm, statusFilter, sortBy]);
@@ -138,19 +140,70 @@ export default function TenantsManager({
     [tenants]
   );
   const verifiedIdCount = useMemo(
-    () => tenants.filter((t) => Boolean(t.identification?.number || t.idNumber)).length,
+    () =>
+      tenants.filter((t) => Boolean(t.identification?.number || t.idNumber)).length,
     [tenants]
   );
   const withLeasesCount = useMemo(
-    () => tenants.filter((t) => (t._count?.leases ?? (t.leases?.length || 0)) > 0).length,
+    () =>
+      tenants.filter((t) => (t._count?.leases ?? (t.leases?.length || 0)) > 0)
+        .length,
     [tenants]
   );
+
+  const buildTenantActions = (tenant, detailHref, editHref) => [
+    {
+      label: "Preview details",
+      icon: <Eye className="h-4 w-4 text-mute" aria-hidden="true" />,
+      onClick: () => setPreviewTenant(tenant),
+    },
+    {
+      label: "View profile",
+      href: detailHref,
+      icon: <ArrowUpRight className="h-4 w-4 text-mute" aria-hidden="true" />,
+    },
+    {
+      label: "Edit tenant",
+      href: editHref,
+      icon: <Pencil className="h-4 w-4 text-mute" aria-hidden="true" />,
+    },
+  ];
+
+  const previewDetails = useMemo(() => {
+    if (!previewTenant) return null;
+    const name = formatTenantName(previewTenant);
+    const detailHref = `${basePath}/${previewTenant.id}`;
+    const editHref = `/admin/add-new-tenant?tenantId=${encodeURIComponent(
+      previewTenant.id
+    )}&returnTo=${encodeURIComponent(detailHref)}`;
+    const phone = previewTenant.phone || previewTenant.phoneNumber || "";
+    const idInfo = previewTenant.identification || {};
+    const empInfo =
+      previewTenant.employmentInformation || previewTenant.employmentInfo || {};
+    const emg = previewTenant.emergencyContact || {};
+    const leasesList = Array.isArray(previewTenant.leases)
+      ? previewTenant.leases.filter(Boolean)
+      : [];
+    const leaseCount =
+      previewTenant._count?.leases ?? leasesList.length;
+
+    return {
+      name,
+      detailHref,
+      editHref,
+      phone,
+      idInfo,
+      empInfo,
+      emg,
+      leasesList,
+      leaseCount,
+    };
+  }, [previewTenant, basePath]);
 
   return (
     <div className="space-y-4">
       {/* Search and Filters toolbar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        {/* Search Input */}
         <div className="relative flex-1">
           <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />
           <input
@@ -165,13 +218,13 @@ export default function TenantsManager({
               type="button"
               onClick={() => setSearchTerm("")}
               className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 text-mute hover:text-ink"
+              aria-label="Clear search"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
 
-        {/* Sort Select */}
         <div className="flex items-center gap-2 self-end sm:self-auto">
           <div className="flex items-center gap-1.5 text-xs text-mute">
             <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -226,26 +279,21 @@ export default function TenantsManager({
       {/* Directory Content */}
       {filteredTenants.length === 0 ? (
         <EmptyState
-          icon={<User className="h-10 w-10 text-primary" aria-hidden="true" />}
-          title="No tenants found"
-          message={
+          compact
+          message="No tenants found"
+          description={
             searchTerm || statusFilter !== "ALL"
               ? "No tenants matched your search query or active filter. Try resetting filters."
               : "No tenants recorded yet. You can add new tenants using the button above."
           }
-          action={
-            searchTerm || statusFilter !== "ALL" ? (
-              <button
-                type="button"
-                onClick={() => {
+          cta={searchTerm || statusFilter !== "ALL" ? "Clear all filters" : undefined}
+          onAction={
+            searchTerm || statusFilter !== "ALL"
+              ? () => {
                   setSearchTerm("");
                   setStatusFilter("ALL");
-                }}
-                className="mt-2 text-xs font-semibold text-primary hover:underline"
-              >
-                Clear all filters
-              </button>
-            ) : null
+                }
+              : undefined
           }
         />
       ) : (
@@ -256,22 +304,21 @@ export default function TenantsManager({
               <thead className="bg-soft/50 text-[11px] font-semibold uppercase tracking-wider text-mute">
                 <tr className="border-b border-line">
                   <th className="px-4 py-3.5">Tenant</th>
-                  <th className="px-4 py-3.5">Contact Details</th>
-                  <th className="px-4 py-3.5">Identity / Document</th>
-                  <th className="px-4 py-3.5">Occupation & Employer</th>
-                  <th className="px-4 py-3.5 text-center">Leases</th>
+                  <th className="px-4 py-3.5">Phone</th>
+                  <th className="px-4 py-3.5">Registered</th>
                   <th className="px-4 py-3.5 text-center">Status</th>
-                  <th className="px-4 py-3.5 text-right">Action</th>
+                  <th className="px-4 py-3.5 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line text-ink">
                 {filteredTenants.map((tenant) => {
                   const name = formatTenantName(tenant);
                   const detailHref = `${basePath}/${tenant.id}`;
-                  const idInfo = tenant.identification || {};
-                  const empInfo = tenant.employmentInformation || tenant.employmentInfo || {};
-                  const leaseCount = tenant._count?.leases ?? (tenant.leases?.length || 0);
-                  const emg = tenant.emergencyContact;
+                  const editHref = `/admin/add-new-tenant?tenantId=${encodeURIComponent(
+                    tenant.id
+                  )}&returnTo=${encodeURIComponent(detailHref)}`;
+                  const phone = tenant.phone || tenant.phoneNumber || "";
+                  const actions = buildTenantActions(tenant, detailHref, editHref);
 
                   return (
                     <tr
@@ -287,132 +334,50 @@ export default function TenantsManager({
                           <div className="min-w-0">
                             <Link
                               href={detailHref}
-                              className="font-semibold text-ink transition-colors hover:text-primary hover:underline block truncate"
+                              className="block truncate font-semibold text-ink transition-colors hover:text-primary hover:underline"
                             >
                               {name}
                             </Link>
-                            <div className="flex items-center gap-1.5 text-mute">
-                              <Mail className="h-3 w-3 shrink-0" />
-                              <span className="truncate max-w-[170px]" title={tenant.email}>
-                                {tenant.email || "No email"}
-                              </span>
-                            </div>
-                            {tenant.userId && (
-                              <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] text-emerald-600 dark:text-emerald-400 font-medium">
-                                <UserCheck className="h-2.5 w-2.5" />
-                                Linked account
-                              </span>
-                            )}
                           </div>
                         </div>
                       </td>
 
-                      {/* Contact Details & Emergency */}
+                      {/* Phone */}
                       <td className="px-4 py-3.5">
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-ink">
-                              {tenant.phone || tenant.phoneNumber || "—"}
-                            </span>
-                            {tenant.phone && (
-                              <CopyButton
-                                value={tenant.phone}
-                                label="Phone number"
-                                className="h-5 w-5 opacity-0 group-hover:opacity-100 transition-opacity"
-                                iconSize={11}
-                              />
-                            )}
-                          </div>
-                          {emg?.name && (
-                            <p className="text-[11px] text-mute truncate max-w-[160px]" title={`${emg.name} (${emg.relationship || "Contact"})`}>
-                              <span className="font-medium text-ink/80">Emerg:</span> {emg.name}
-                              {emg.relationship ? ` (${emg.relationship})` : ""}
-                            </p>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-ink">
+                            {phone || "—"}
+                          </span>
+                          {phone && (
+                            <CopyButton
+                              value={phone}
+                              label="Phone number"
+                              className="h-5 w-5 opacity-0 transition-opacity group-hover:opacity-100"
+                              iconSize={11}
+                            />
                           )}
                         </div>
                       </td>
 
-                      {/* Identity / Document */}
-                      <td className="px-4 py-3.5">
-                        {idInfo.type || idInfo.number ? (
-                          <div className="space-y-1">
-                            <span className="inline-flex items-center gap-1 rounded-md bg-soft px-2 py-0.5 text-[10.5px] font-semibold text-ink">
-                              <IdCard className="h-3 w-3 text-primary" />
-                              {formatIdType(idInfo.type)}
-                            </span>
-                            {idInfo.number && (
-                              <p className="font-mono text-[11px] text-mute">
-                                No: {idInfo.number}
-                              </p>
-                            )}
-                            {idInfo.expiryDate && (
-                              <p className="text-[10px] text-mute">
-                                Exp: {formatDate(idInfo.expiryDate)}
-                              </p>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-mute italic">No document on file</span>
-                        )}
-                      </td>
-
-                      {/* Occupation & Employer */}
-                      <td className="px-4 py-3.5">
-                        <div className="space-y-0.5 max-w-[180px]">
-                          <p className="font-medium text-ink truncate">
-                            {tenant.occupation || empInfo.jobTitle || "—"}
-                          </p>
-                          {empInfo.employer && (
-                            <p className="text-[11px] text-mute truncate flex items-center gap-1">
-                              <Briefcase className="h-3 w-3 shrink-0 text-mute" />
-                              {empInfo.employer}
-                            </p>
-                          )}
-                          {empInfo.monthlyIncome != null && empInfo.monthlyIncome > 0 && (
-                            <p className="text-[10.5px] font-mono text-emerald-600 dark:text-emerald-400">
-                              {formatCurrency(empInfo.monthlyIncome)}/mo
-                            </p>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* Leases Count */}
-                      <td className="px-4 py-3.5 text-center">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                            leaseCount > 0
-                              ? "bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300"
-                              : "bg-soft text-mute"
-                          }`}
-                        >
-                          <Building2 className="h-3 w-3" />
-                          {leaseCount} {leaseCount === 1 ? "lease" : "leases"}
-                        </span>
+                      {/* Registered */}
+                      <td className="px-4 py-3.5 text-mute">
+                        {formatDate(tenant.createdAt)}
                       </td>
 
                       {/* Status */}
                       <td className="px-4 py-3.5 text-center">
-                        <StatusChips status={(tenant.status || "active").toLowerCase()} />
+                        <StatusChips
+                          status={(tenant.status || "active").toLowerCase()}
+                        />
                       </td>
 
-                      {/* Action */}
+                      {/* Actions */}
                       <td className="px-4 py-3.5 text-right">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          <Link
-                            href={`/admin/add-new-tenant?tenantId=${encodeURIComponent(tenant.id)}&returnTo=${encodeURIComponent(detailHref)}`}
-                            className="inline-flex items-center gap-1 rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs font-medium text-mute shadow-sm transition-colors hover:border-primary hover:text-primary"
-                            title="Edit tenant"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                            Edit
-                          </Link>
-                          <Link
-                            href={detailHref}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-xs font-semibold text-ink shadow-sm transition-colors hover:border-primary hover:text-primary"
-                          >
-                            View
-                            <ArrowUpRight className="h-3.5 w-3.5" />
-                          </Link>
+                        <div className="flex justify-end">
+                          <TableItemOptionsMenu
+                            actions={actions}
+                            menuId={`tenant-menu-${tenant.id}`}
+                          />
                         </div>
                       </td>
                     </tr>
@@ -427,90 +392,59 @@ export default function TenantsManager({
             {filteredTenants.map((tenant) => {
               const name = formatTenantName(tenant);
               const detailHref = `${basePath}/${tenant.id}`;
-              const idInfo = tenant.identification || {};
-              const empInfo = tenant.employmentInformation || tenant.employmentInfo || {};
-              const leaseCount = tenant._count?.leases ?? (tenant.leases?.length || 0);
+              const editHref = `/admin/add-new-tenant?tenantId=${encodeURIComponent(
+                tenant.id
+              )}&returnTo=${encodeURIComponent(detailHref)}`;
+              const phone = tenant.phone || tenant.phoneNumber || "";
+              const actions = buildTenantActions(tenant, detailHref, editHref);
 
               return (
                 <div
                   key={tenant.id}
-                  className="rounded-xl border border-line bg-card p-4 shadow-sm space-y-3"
+                  className="space-y-3 rounded-xl border border-line bg-card p-4 shadow-sm"
                 >
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex min-w-0 items-center gap-3">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 font-bold text-primary">
                         {name.charAt(0).toUpperCase()}
                       </div>
                       <div className="min-w-0">
                         <Link
                           href={detailHref}
-                          className="font-semibold text-ink hover:text-primary hover:underline block truncate text-sm"
+                          className="block truncate text-sm font-semibold text-ink hover:text-primary hover:underline"
                         >
                           {name}
                         </Link>
-                        <p className="text-xs text-mute truncate">{tenant.email || "No email"}</p>
                       </div>
                     </div>
-                    <StatusChips status={(tenant.status || "active").toLowerCase()} />
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <StatusChips
+                        status={(tenant.status || "active").toLowerCase()}
+                      />
+                      <TableItemOptionsMenu
+                        actions={actions}
+                        menuId={`tenant-mobile-menu-${tenant.id}`}
+                      />
+                    </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 border-y border-line py-2.5 text-xs">
+                  <div className="grid grid-cols-2 gap-2 border-t border-line pt-2.5 text-xs">
                     <div>
                       <span className="text-[10px] font-medium uppercase tracking-wider text-mute">
                         Phone
                       </span>
-                      <p className="font-mono text-ink mt-0.5 truncate">
-                        {tenant.phone || tenant.phoneNumber || "—"}
+                      <p className="mt-0.5 truncate font-mono text-ink">
+                        {phone || "—"}
                       </p>
                     </div>
-
                     <div>
                       <span className="text-[10px] font-medium uppercase tracking-wider text-mute">
-                        ID Document
+                        Registered
                       </span>
-                      <p className="text-ink mt-0.5 truncate">
-                        {idInfo.type ? formatIdType(idInfo.type) : "—"}
+                      <p className="mt-0.5 truncate text-ink">
+                        {formatDate(tenant.createdAt)}
                       </p>
-                    </div>
-
-                    <div>
-                      <span className="text-[10px] font-medium uppercase tracking-wider text-mute">
-                        Occupation
-                      </span>
-                      <p className="text-ink mt-0.5 truncate">
-                        {tenant.occupation || empInfo.jobTitle || "—"}
-                      </p>
-                    </div>
-
-                    <div>
-                      <span className="text-[10px] font-medium uppercase tracking-wider text-mute">
-                        Active Leases
-                      </span>
-                      <p className="text-ink mt-0.5 font-medium">
-                        {leaseCount} {leaseCount === 1 ? "unit" : "units"}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    <span className="text-[11px] text-mute">
-                      Registered: {formatDate(tenant.createdAt)}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <Link
-                        href={`/admin/add-new-tenant?tenantId=${encodeURIComponent(tenant.id)}&returnTo=${encodeURIComponent(detailHref)}`}
-                        className="inline-flex items-center gap-1 rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs font-medium text-mute hover:text-primary"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                        Edit
-                      </Link>
-                      <Link
-                        href={detailHref}
-                        className="inline-flex items-center gap-1 rounded-lg border border-line bg-soft px-3 py-1.5 text-xs font-semibold text-ink hover:text-primary"
-                      >
-                        View Profile
-                        <ArrowUpRight className="h-3.5 w-3.5" />
-                      </Link>
                     </div>
                   </div>
                 </div>
@@ -519,7 +453,342 @@ export default function TenantsManager({
           </div>
         </>
       )}
+
+      {/* Tenant Details Preview Modal */}
+      <Modal.Window
+        open={Boolean(previewTenant)}
+        onClose={() => setPreviewTenant(null)}
+        className="max-w-lg"
+        ariaLabel="Tenant details preview"
+      >
+        {previewTenant && previewDetails && (
+          <div className="flex max-h-[85vh] flex-col">
+            {/* Header */}
+            <div className="flex items-start gap-3.5 border-b border-line bg-soft/40 px-5 py-4 pr-12 sm:px-6">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-lg font-bold text-primary">
+                {previewDetails.name.charAt(0).toUpperCase()}
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="truncate text-base font-semibold text-ink">
+                    {previewDetails.name}
+                  </h3>
+                  <StatusChips
+                    status={(previewTenant.status || "active").toLowerCase()}
+                  />
+                  {previewTenant.userId && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                      <UserCheck className="h-3 w-3" />
+                      Linked account
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-mute">
+                  <span className="inline-flex items-center gap-1">
+                    <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                    Registered {formatDate(previewTenant.createdAt)}
+                  </span>
+                  {previewTenant.dateOfBirth && (
+                    <span>DOB: {formatDate(previewTenant.dateOfBirth)}</span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Scrollable Body */}
+            <div className="flex-1 space-y-4 overflow-y-auto p-5 text-xs sm:p-6">
+              <div className="space-y-4">
+                {/* Contact & Emergency */}
+                <div className="space-y-3 rounded-xl border border-line bg-soft/40 p-4">
+                  <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-mute">
+                    <Mail className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    <span>Contact & Emergency</span>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div>
+                      <p className="text-[11px] text-mute">Account Link</p>
+                      <div className="mt-0.5">
+                        {previewTenant.userId ? (
+                          <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-300">
+                            <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                            Linked to user account
+                          </span>
+                        ) : (
+                          <span className="text-mute">Not linked</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="text-[11px] text-mute">Email</p>
+                      <div className="mt-0.5 flex items-center justify-between gap-2">
+                        <span className="truncate font-medium text-ink">
+                          {previewTenant.email || "—"}
+                        </span>
+                        {previewTenant.email && (
+                          <CopyButton
+                            value={previewTenant.email}
+                            label="Email"
+                            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-line bg-card text-mute transition-colors hover:border-primary/40 hover:text-primary"
+                            iconSize={12}
+                          />
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <p className="text-[11px] text-mute">Phone</p>
+                      <div className="mt-0.5 flex items-center justify-between gap-2">
+                        <span className="font-mono font-medium text-ink">
+                          {previewDetails.phone || "—"}
+                        </span>
+                        {previewDetails.phone && (
+                          <CopyButton
+                            value={previewDetails.phone}
+                            label="Phone number"
+                            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-line bg-card text-mute transition-colors hover:border-primary/40 hover:text-primary"
+                            iconSize={12}
+                          />
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="border-t border-line/70 pt-2.5">
+                      <p className="flex items-center gap-1 text-[11px] font-medium text-mute">
+                        <ShieldAlert className="h-3 w-3" aria-hidden="true" />
+                        Emergency Contact
+                      </p>
+                      {previewDetails.emg?.name ||
+                      previewDetails.emg?.phone ||
+                      previewDetails.emg?.email ? (
+                        <div className="mt-1 space-y-0.5 text-ink">
+                          <p className="font-semibold">
+                            {previewDetails.emg.name || "—"}
+                            {previewDetails.emg.relationship
+                              ? ` (${previewDetails.emg.relationship})`
+                              : ""}
+                          </p>
+                          {previewDetails.emg.phone && (
+                            <p className="flex items-center gap-1 font-mono text-[11px] text-mute">
+                              <Phone className="h-3 w-3" aria-hidden="true" />
+                              {previewDetails.emg.phone}
+                            </p>
+                          )}
+                          {previewDetails.emg.email && (
+                            <p className="truncate text-[11px] text-mute">
+                              {previewDetails.emg.email}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="mt-1 italic text-mute">
+                          No emergency contact provided
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Identity / Document */}
+                <div className="space-y-3 rounded-xl border border-line bg-soft/40 p-4">
+                  <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-mute">
+                    <IdCard className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    <span>Identity & Document</span>
+                  </div>
+
+                  {previewDetails.idInfo.type || previewDetails.idInfo.number ? (
+                    <div className="space-y-2.5">
+                      <div>
+                        <p className="text-[11px] text-mute">Document Type</p>
+                        <p className="mt-0.5 font-semibold text-ink">
+                          {formatIdType(previewDetails.idInfo.type)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-mute">Document Number</p>
+                        <div className="mt-0.5 flex items-center justify-between gap-2">
+                          <span className="font-mono font-medium text-ink">
+                            {previewDetails.idInfo.number || "—"}
+                          </span>
+                          {previewDetails.idInfo.number && (
+                            <CopyButton
+                              value={previewDetails.idInfo.number}
+                              label="Document number"
+                              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-line bg-card text-mute transition-colors hover:border-primary/40 hover:text-primary"
+                              iconSize={12}
+                            />
+                          )}
+                        </div>
+                      </div>
+                      <div className="space-y-2.5 border-t border-line/70 pt-2.5">
+                        <div>
+                          <p className="text-[11px] text-mute">Issued Date</p>
+                          <p className="mt-0.5 font-medium text-ink">
+                            {formatDate(previewDetails.idInfo.issuedDate)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] text-mute">Expiry Date</p>
+                          <p className="mt-0.5 font-medium text-ink">
+                            {formatDate(previewDetails.idInfo.expiryDate)}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="italic text-mute">No document on file</p>
+                  )}
+                </div>
+
+                {/* Occupation & Employment */}
+                <div className="space-y-3 rounded-xl border border-line bg-soft/40 p-4">
+                  <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-mute">
+                    <Briefcase className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    <span>Occupation & Employment</span>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div>
+                      <p className="text-[11px] text-mute">Occupation</p>
+                      <p className="mt-0.5 font-semibold text-ink">
+                        {previewTenant.occupation || "—"}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-mute">Job Title</p>
+                      <p className="mt-0.5 font-medium text-ink">
+                        {previewDetails.empInfo.jobTitle || "—"}
+                      </p>
+                    </div>
+
+                    <div>
+                      <p className="text-[11px] text-mute">Employer</p>
+                      <p className="mt-0.5 font-medium text-ink">
+                        {previewDetails.empInfo.employer || "—"}
+                      </p>
+                    </div>
+
+                    {previewDetails.empInfo.monthlyIncome != null &&
+                      Number(previewDetails.empInfo.monthlyIncome) > 0 && (
+                        <div>
+                          <p className="text-[11px] text-mute">Monthly Income</p>
+                          <p className="mt-0.5 font-mono font-semibold text-emerald-700 dark:text-emerald-300">
+                            {formatCurrency(previewDetails.empInfo.monthlyIncome)}/mo
+                          </p>
+                        </div>
+                      )}
+
+                    {(previewDetails.empInfo.workEmail ||
+                      previewDetails.empInfo.workPhone ||
+                      previewDetails.empInfo.workAddress) && (
+                      <div className="space-y-0.5 border-t border-line/70 pt-2 text-[11px] text-mute">
+                        {previewDetails.empInfo.workEmail && (
+                          <p className="truncate">
+                            Work email: {previewDetails.empInfo.workEmail}
+                          </p>
+                        )}
+                        {previewDetails.empInfo.workPhone && (
+                          <p className="font-mono">
+                            Work phone: {previewDetails.empInfo.workPhone}
+                          </p>
+                        )}
+                        {previewDetails.empInfo.workAddress && (
+                          <p className="line-clamp-2">
+                            Work address: {previewDetails.empInfo.workAddress}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Leases */}
+                <div className="space-y-3 rounded-xl border border-line bg-soft/40 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-mute">
+                      <Building2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                      <span>Leases</span>
+                    </div>
+                    <span className="rounded-full border border-line bg-card px-2 py-0.5 font-mono text-[11px] font-semibold text-ink">
+                      {previewDetails.leaseCount}{" "}
+                      {previewDetails.leaseCount === 1 ? "lease" : "leases"}
+                    </span>
+                  </div>
+
+                  {previewDetails.leasesList.length > 0 ? (
+                    <div className="space-y-2">
+                      {previewDetails.leasesList.map((lease, idx) => {
+                        const unitLabel =
+                          lease.unit?.name ||
+                          lease.unit?.unitNumber ||
+                          lease.unitName ||
+                          lease.property?.title ||
+                          lease.property?.name ||
+                          `Lease #${idx + 1}`;
+                        return (
+                          <div
+                            key={lease.id || idx}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-line bg-card px-3 py-2"
+                          >
+                            <div className="min-w-0">
+                              <p className="truncate font-semibold text-ink">
+                                {unitLabel}
+                              </p>
+                              {(lease.startDate || lease.endDate) && (
+                                <p className="text-[11px] text-mute">
+                                  {formatDate(lease.startDate)} –{" "}
+                                  {formatDate(lease.endDate)}
+                                </p>
+                              )}
+                            </div>
+                            {lease.status && (
+                              <StatusChips
+                                status={String(lease.status).toLowerCase()}
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <p className="italic text-mute">
+                      {previewDetails.leaseCount > 0
+                        ? `${previewDetails.leaseCount} lease record(s) linked. Open full profile to inspect lease details.`
+                        : "No active leases attached to this tenant."}
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-soft/30 px-5 py-3.5 sm:px-6">
+              <button
+                type="button"
+                onClick={() => setPreviewTenant(null)}
+                className="cursor-pointer rounded-lg border border-line bg-card px-3.5 py-2 text-xs font-semibold text-mute transition-colors hover:bg-soft hover:text-ink"
+              >
+                Close
+              </button>
+              <Link
+                href={previewDetails.editHref}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:border-primary/40 hover:text-primary"
+              >
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                Edit tenant
+              </Link>
+              <Link
+                href={previewDetails.detailHref}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary/90"
+              >
+                View full profile
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+        )}
+      </Modal.Window>
     </div>
   );
 }
-

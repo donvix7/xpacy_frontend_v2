@@ -9,6 +9,7 @@ import SearchInput from "./SearchInput";
 import DashboardFilter from "./DashboardFilter";
 import DataTable from "./DataTable";
 import { Suspense } from "react";
+import { ArrowUpRight, Building2 } from "lucide-react";
 
 const legacyTableHeadings = [
     { heading: "Property" },
@@ -32,7 +33,7 @@ const organizationTableHeadings = [
 ];
 
 export default function PropertiesTableList({ properties, bookings = [], pagination, baseUrl = "/dashboard/property-owner/properties", ctaLink = "/dashboard/property-owner/properties/add", recent = false }) {
-  if (!properties?.length) return <EmptyState message={"No properties found."} />
+  if (!properties?.length) return <EmptyState compact={recent} message={"No properties found."} />
 
     const isOrganizationProperty = properties.some((property) =>
         property && ("propertyType" in property || "totalUnits" in property || "organizationId" in property)
@@ -48,6 +49,77 @@ export default function PropertiesTableList({ properties, bookings = [], paginat
     };
 
     const displayProperties = recent ? properties.slice(0, 4) : properties;
+
+    if (recent) {
+        return (
+            <div className="flex flex-col divide-y divide-line">
+                {displayProperties.map((property, index) => {
+                    const propId = property.id || property._id;
+                    const name =
+                        property?.property_name || property?.name || "Untitled property";
+                    const status = String(
+                        property?.status || property?.property_status || "active"
+                    ).toLowerCase();
+                    const location =
+                        [property?.city, property?.state].filter(Boolean).join(", ") ||
+                        property?.address ||
+                        "Location unavailable";
+                    const propertyType = property?.propertyType
+                        ? String(property.propertyType).replaceAll("_", " ")
+                        : null;
+                    const subtitle = [location, propertyType]
+                        .filter(Boolean)
+                        .join(" · ");
+                    const unitCount =
+                        property?.totalUnits ?? property?._count?.units ?? null;
+                    const detailHref = propId
+                        ? `${baseUrl}/${encodeURIComponent(propId)}`
+                        : baseUrl;
+
+                    return (
+                        <div
+                            key={propId ?? index}
+                            className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0"
+                        >
+                            <div className="flex min-w-0 items-center gap-3">
+                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-100 text-primary-700 dark:bg-primary-950/40 dark:text-primary-300">
+                                    <Building2 className="h-5 w-5" aria-hidden="true" />
+                                </div>
+                                <div className="min-w-0">
+                                    <Link
+                                        href={detailHref}
+                                        className="block truncate text-sm font-semibold text-ink transition-colors hover:text-primary hover:underline"
+                                        title={name}
+                                    >
+                                        {name}
+                                    </Link>
+                                    <p className="truncate text-xs capitalize text-mute">
+                                        {subtitle}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="flex shrink-0 items-center gap-3">
+                                {unitCount != null && (
+                                    <span className="font-mono text-sm font-bold text-ink tabular-nums">
+                                        {Number(unitCount).toLocaleString()}
+                                    </span>
+                                )}
+                                <StatusChips status={status} />
+                                <Link
+                                    href={detailHref}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-line bg-soft/50 px-2.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-primary/40 hover:text-primary"
+                                >
+                                    <span>View</span>
+                                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                                </Link>
+                            </div>
+                        </div>
+                    );
+                })}
+            </div>
+        );
+    }
 
     const renderRow = (property) => {
         const activeBooking = getActiveBooking(property.id || property._id);
