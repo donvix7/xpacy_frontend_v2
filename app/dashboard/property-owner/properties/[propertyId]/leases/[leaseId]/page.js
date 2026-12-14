@@ -12,7 +12,6 @@ import {
     Home,
     Mail,
     MapPin,
-    Pencil,
     Phone,
     RefreshCw,
     Shield,
@@ -23,7 +22,6 @@ import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DataTable from "@/app/_components/DataTable";
 import EmptyState from "@/app/_components/EmptyState";
 import HeroBand from "@/app/_components/HeroBand";
-import LeaseStatusControls from "@/app/_components/LeaseStatusControls";
 import StatusChips from "@/app/_components/StatusChips";
 import {
     getLeaseById,
@@ -281,12 +279,6 @@ export default async function ViewLeaseDetailsPage({ params }) {
         { label: "Phone Number", value: tenantPhone, icon: Phone, mono: true },
     ]);
 
-    const editHref = `/admin/add-new-lease?leaseId=${encodeURIComponent(
-        lease.id || lease._id || leaseId
-    )}&propertyId=${encodeURIComponent(id)}&returnTo=${encodeURIComponent(
-        `${baseHref}/leases/${lease.id || lease._id || leaseId}`
-    )}`;
-
     return (
         <div className="space-y-8 p-2 sm:p-4">
             {dataErrorMessages.length > 0 ? (
@@ -306,29 +298,6 @@ export default async function ViewLeaseDetailsPage({ params }) {
                 title={leaseNumber}
                 description={`Lease agreement for ${unitNumber !== "—" ? unitNumber : "unit"} · ${propertyName}`}
                 badge={<StatusChips status={status} />}
-                actions={
-                    <>
-                        <LeaseStatusControls
-                            leaseId={lease.id || lease._id || leaseId}
-                            propertyId={id}
-                            organizationId={
-                                lease.organizationId ||
-                                property?.organizationId ||
-                                property?.organization?.id ||
-                                null
-                            }
-                            leaseNumber={leaseNumber}
-                            currentStatus={status}
-                        />
-                        <Link
-                            href={editHref}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-white/95 px-3.5 py-2 text-xs font-semibold text-side transition-colors hover:bg-white"
-                        >
-                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                            Edit Lease
-                        </Link>
-                    </>
-                }
                 stats={[
                     {
                         label: "Rent Amount",

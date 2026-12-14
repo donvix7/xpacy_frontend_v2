@@ -21,7 +21,6 @@ import {
     DoorOpen,
     CheckCircle2,
     ArrowUpRight,
-    Pencil,
 } from "lucide-react";
 import { getTenantById } from "@/app/_lib/data-services";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
@@ -30,7 +29,6 @@ import EmptyState from "@/app/_components/EmptyState";
 import DataTable from "@/app/_components/DataTable";
 import StatusChips from "@/app/_components/StatusChips";
 import CopyButton from "@/app/_components/CopyButton";
-import LinkTenantToUserButton from "@/app/_components/LinkTenantToUserButton";
 import TenantIdentityCard from "@/app/_components/TenantIdentityCard";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
@@ -417,20 +415,12 @@ export default async function TenantDetailsPage({ params }) {
                 stats={heroStats}
                 actions={
                     <>
-                        <Link
-                            href={`/admin/add-new-tenant?tenantId=${encodeURIComponent(tenant.id || tenantId)}&returnTo=${encodeURIComponent(`/dashboard/property-owner/tenants/${tenant.id || tenantId}`)}`}
-                            className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-3.5 py-2 text-[12.5px] font-semibold text-side transition-colors hover:bg-white"
-                        >
-                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                            Edit tenant
-                        </Link>
-                        <LinkTenantToUserButton
-                            tenantId={tenant.id || tenantId}
-                            tenantName={tenantName}
-                            tenantEmail={tenant.email || ""}
-                            linkedUserId={tenant.userId || tenant.user?.id || null}
-                            linkedUserEmail={tenant.user?.email || null}
-                        />
+                        {(tenant.userId || tenant.user?.id) && (
+                            <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-500/20 px-3 py-2 text-[12px] font-semibold text-emerald-100">
+                                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                User linked
+                            </span>
+                        )}
                         {tenant.email && (
                             <Link
                                 href={`mailto:${tenant.email}`}

@@ -65,6 +65,7 @@ export default function DocumentDetailsView({
     basePath = "/dashboard/property-owner",
     propertyId: propertyIdProp = null,
     dataErrorMessages = [],
+    canManage = true,
 }) {
     const documentsHref = propertyIdProp
         ? `${basePath}/properties/${encodeURIComponent(propertyIdProp)}/documents`
@@ -180,7 +181,7 @@ export default function DocumentDetailsView({
                                 Open Document
                             </a>
                         )}
-                        {docId && (
+                        {canManage && docId && (
                             <DeleteDocumentButton
                                 documentId={docId}
                                 documentName={name}

@@ -80,7 +80,7 @@ export default function DashboardSidebarShell({
 
             {/* Right Column: Header + Scrollable Content */}
             <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-                <header className="shrink-0">{header}</header>
+                <header className="relative z-20 shrink-0">{header}</header>
                 <main className="relative z-0 min-h-0 flex-1 overflow-y-auto bg-canvas">
                     {children}
                 </main>

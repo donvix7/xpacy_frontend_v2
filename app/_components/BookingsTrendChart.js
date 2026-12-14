@@ -9,7 +9,7 @@ const BookingsTrendChart = ({ bookings = [] }) => {
   const counts = Object.fromEntries(keys.map((key) => [key, 0]));
   let datedCount = 0;
   for (const booking of records) {
-    const date = getReportDate(booking, ["created_at", "createdAt", "booked_at", "booking_date", "start_date", "date"]);
+    const date = getReportDate(booking, ["created_at", "createdAt", "checkIn", "booked_at", "booking_date", "start_date", "date"]);
     if (!date) continue;
     const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
     if (key in counts) { counts[key] += 1; datedCount += 1; }

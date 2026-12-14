@@ -68,6 +68,7 @@ function formatAmount(amount, currency = "NGN") {
 export default async function WalletSettingsView({
     backHref = "/dashboard/property-owner/wallet",
     fundHref = "/admin/fund-wallet",
+    readOnly = false,
 }) {
     const results = await Promise.allSettled([getWallet(), getUserProfile()]);
 
@@ -429,7 +430,7 @@ export default async function WalletSettingsView({
                                 className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-4 py-2.5 text-[13px] font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20 cursor-pointer"
                             />
                         )}
-                        {hasVirtualAccount && (
+                        {!readOnly && hasVirtualAccount && (
                             <form action={refreshVirtualAccount}>
                                 <button
                                     type="submit"
@@ -443,16 +444,18 @@ export default async function WalletSettingsView({
                                 </button>
                             </form>
                         )}
-                        <Link
-                            href={fundHref}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
-                        >
-                            <Wallet
-                                className="h-3.5 w-3.5"
-                                aria-hidden="true"
-                            />
-                            Fund wallet
-                        </Link>
+                        {!readOnly && fundHref && (
+                            <Link
+                                href={fundHref}
+                                className="inline-flex items-center gap-1.5 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
+                            >
+                                <Wallet
+                                    className="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                />
+                                Fund wallet
+                            </Link>
+                        )}
                     </div>
                 </div>
             </section>
@@ -471,8 +474,9 @@ export default async function WalletSettingsView({
                             No virtual account yet
                         </h2>
                         <p className="mx-auto mt-1 max-w-sm text-[12.5px] text-mute">
-                            Create one to receive bank transfers directly into
-                            your wallet. Setup takes less than a minute.
+                            {readOnly
+                                ? "No virtual account has been provisioned for this wallet yet."
+                                : "Create one to receive bank transfers directly into your wallet. Setup takes less than a minute."}
                         </p>
                     </div>
                 </section>
@@ -534,7 +538,7 @@ export default async function WalletSettingsView({
             )}
 
             {/* ---------- Create form ---------- */}
-            {!hasVirtualAccount && (
+            {!readOnly && !hasVirtualAccount && (
                 <section className="rounded-2xl border border-line bg-card">
                     <div className="border-b border-line px-5 py-4">
                         <div className="flex items-center gap-2">
@@ -581,7 +585,7 @@ export default async function WalletSettingsView({
             </div>
 
             {/* ---------- Caution ---------- */}
-            {hasVirtualAccount && (
+            {!readOnly && hasVirtualAccount && (
                 <section className="overflow-hidden rounded-2xl border border-red-200 bg-card">
                     <div className="flex items-center justify-between gap-3 border-b border-red-200 bg-red-50 px-5 py-3">
                         <div className="flex items-center gap-2">

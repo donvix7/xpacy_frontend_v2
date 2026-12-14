@@ -140,6 +140,7 @@ export default async function MaintenanceDetailsView({
     propertyId,
     basePath = "/dashboard/property-owner",
     dataErrorMessages = [],
+    canManage = true,
 }) {
     const propertyHref = `${basePath}/properties/${propertyId}`;
 
@@ -315,7 +316,7 @@ export default async function MaintenanceDetailsView({
                     .join(" · ")}
                 badge={<StatusChips status={status} />}
                 actions={
-                    maintenanceId ? (
+                    canManage && maintenanceId ? (
                         <>
                             <AssignStaffButton
                                 maintenanceId={maintenanceId}
@@ -384,7 +385,9 @@ export default async function MaintenanceDetailsView({
             <DashboardGridItem title={`Comments (${comments.length})`}>
                 {comments.length === 0 ? (
                     <p className="text-xs text-mute">
-                        No comments yet. Add the first update below.
+                        {canManage
+                            ? "No comments yet. Add the first update below."
+                            : "No comments or updates yet."}
                     </p>
                 ) : (
                     <div className="divide-y divide-line">
@@ -414,7 +417,7 @@ export default async function MaintenanceDetailsView({
                     </div>
                 )}
 
-                {maintenanceId && (
+                {canManage && maintenanceId && (
                     <AddMaintenanceCommentForm
                         maintenanceId={maintenanceId}
                         propertyId={propertyId}

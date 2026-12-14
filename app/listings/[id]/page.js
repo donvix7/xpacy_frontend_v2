@@ -3,6 +3,7 @@ import Image from "next/image";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import {
+  ArrowLeft,
   ChevronLeft,
   Building2,
   MapPin,
@@ -24,6 +25,7 @@ import Footer from "@/app/_components/Footer";
 import PropertyDetailsHeader from "@/app/_components/PropertyDetailsHeader";
 import PropertySavedIcon from "@/app/_components/ProperySavedIcon";
 import ListingPropertyUnitsSection from "@/app/_components/ListingPropertyUnitsSection";
+import ListingCommentsSection from "@/app/_components/ListingCommentsSection";
 import {
   getSingleListing,
   getPropertyById,
@@ -163,6 +165,15 @@ export default async function PublicListingDetailsPage({ params, searchParams })
   const cookieStore = await cookies();
   const token = cookieStore.get("token");
   const isAuthenticated = Boolean(token?.value);
+  const userEmail = cookieStore.get("userEmail")?.value || "";
+  const currentUserName = userEmail
+    ? userEmail
+        .split("@")[0]
+        .replace(/[._-]+/g, " ")
+        .replace(/\b\w/g, (c) => c.toUpperCase())
+    : isAuthenticated
+      ? "You"
+      : "Guest";
 
   let listing = null;
   try {
@@ -391,14 +402,14 @@ export default async function PublicListingDetailsPage({ params, searchParams })
                   <h2 className="text-lg font-semibold text-primary-900 sm:text-[1.375rem]">
                     Amenities
                   </h2>
-                  <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card shadow-sm">
                     {amenities.map((label, idx) => (
                       <li
                         key={idx}
-                        className="flex items-center gap-2.5 rounded-lg border border-gray-100 bg-white px-3.5 py-2.5 text-sm font-medium text-gray-800 shadow-xs"
+                        className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-ink"
                       >
-                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
-                          <Check className="h-3.5 w-3.5" />
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
                         </span>
                         <span>{label}</span>
                       </li>
@@ -407,6 +418,44 @@ export default async function PublicListingDetailsPage({ params, searchParams })
                 </div>
               </>
             )}
+
+            {/* Likes & comments section */}
+            <ListingCommentsSection
+              listingKey={String(resolvedListingId)}
+              initialLikes={Number(
+                listing.likesCount ??
+                  listing._count?.likes ??
+                  (Array.isArray(listing.likes) ? listing.likes.length : listing.likes) ??
+                  0
+              )}
+              initialLiked={Boolean(listing.isLiked)}
+              initialComments={Array.isArray(listing.comments) ? listing.comments : []}
+              currentUserName={currentUserName}
+            />
+
+            {/* Interactive action bar */}
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-card px-5 py-4 shadow-sm">
+              <div className="flex flex-wrap items-center gap-3">
+                <Link
+                  href={backHref}
+                  className="inline-flex items-center gap-2 rounded-xl border border-line bg-soft/60 px-4 py-2.5 text-sm font-semibold text-slate-900 dark:text-white transition-colors hover:border-primary/40 hover:bg-soft"
+                >
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                  All listings
+                </Link>
+                <a
+                  href="#"
+                  className="inline-flex items-center gap-2 rounded-xl bg-primary dark:bg-side-active px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:opacity-90"
+                >
+                  Back to top
+                </a>
+              </div>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                {formatDate(listing.publishedAt || listing.createdAt) !== "—"
+                  ? `Published ${formatDate(listing.publishedAt || listing.createdAt)}`
+                  : categoryLabel}
+              </span>
+            </div>
           </div>
 
           {/* Right 1 Column: Sticky Pricing & Action Sidebar */}

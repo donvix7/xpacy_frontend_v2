@@ -1,5 +1,3 @@
-import Link from "next/link";
-import { Plus } from "lucide-react";
 import { getAllOrganization } from "@/app/_lib/data-services";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import AdminOrganizationsList from "@/app/_components/AdminOrganizationsList";
@@ -102,7 +100,7 @@ export default async function Page() {
                                 Organizations
                             </h1>
                             <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-side-mute">
-                                Manage your organizations, team members, and properties in one unified workspace.
+                                View your organizations, team members, and properties in one unified workspace.
                             </p>
                         </div>
 
@@ -129,16 +127,6 @@ export default async function Page() {
                             </div>
                         ))}
                     </dl>
-
-                      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-4">
-                            <Link
-                                href="/admin/add-new-organization"
-                                className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
-                            >
-                                <Plus className="h-4 w-4" aria-hidden="true" />
-                                Create organization
-                            </Link>
-                        </div>
                 </div>
             </section>
 

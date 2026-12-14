@@ -68,6 +68,7 @@ export default function MediaDetailsView({
     basePath = "/dashboard/property-owner",
     propertyId: propertyIdProp = null,
     dataErrorMessages = [],
+    canManage = true,
 }) {
     const mediaHref = propertyIdProp
         ? `${basePath}/properties/${encodeURIComponent(propertyIdProp)}/media`
@@ -211,7 +212,7 @@ export default function MediaDetailsView({
                 ]}
                 actions={
                     <>
-                        {mediaId && (
+                        {canManage && mediaId && (
                             <Link
                                 href={`/admin/add-new-media?mediaId=${encodeURIComponent(mediaId)}${propertyId ? `&propertyId=${encodeURIComponent(propertyId)}` : ""}&returnTo=${encodeURIComponent(`${mediaHref}/${encodeURIComponent(mediaId)}`)}`}
                                 className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
@@ -237,7 +238,7 @@ export default function MediaDetailsView({
                                 label="Open asset"
                             />
                         )}
-                        {mediaId && (
+                        {canManage && mediaId && (
                             <DeleteMediaButton
                                 mediaId={mediaId}
                                 mediaTitle={title}

@@ -203,25 +203,14 @@ export default async function PropertyBuildingsPage({ params }) {
             <HeroBand
                 tagline={`Buildings console · ${today}`}
                 title="Buildings"
-                description="View and manage buildings associated with this property — floors, unit capacity and structure details in one place."
+                description="View buildings associated with this property — floors, unit capacity and structure details in one place."
                 stats={heroStats}
-                actions={
-                    <Link
-                        href={`/admin/add-new-building?propertyId=${encodeURIComponent(propertyId)}&returnTo=${encodeURIComponent(`${baseHref}/buildings`)}`}
-                        className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
-                    >
-                        <Plus className="h-4 w-4" aria-hidden="true" />
-                        Add building
-                    </Link>
-                }
             />
 
             <DashboardGridItem title={`Buildings (${list.length})`}>
                 {list.length === 0 ? (
                     <EmptyState
                         message="No buildings found for this property."
-                        cta="Add a building"
-                        link={`/admin/add-new-building?propertyId=${encodeURIComponent(propertyId)}&returnTo=${encodeURIComponent(`${baseHref}/buildings`)}`}
                     />
                 ) : (
                     <DataTable

@@ -4,7 +4,7 @@ import { getSettledErrorMessages } from "@/app/_lib/api-error";
 
 export const metadata = {
     title: "Property Documents | Xpacy",
-    description: "View and manage documents linked to this property.",
+    description: "View documents linked to this property.",
 };
 
 export default async function PropertyDocumentsPage({ params }) {
@@ -31,6 +31,7 @@ export default async function PropertyDocumentsPage({ params }) {
             propertyId={propertyId}
             propertyName={property?.name || property?.property_name || null}
             dataErrorMessages={dataErrorMessages}
+            canManage={false}
         />
     );
 }

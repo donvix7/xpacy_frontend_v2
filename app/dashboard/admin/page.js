@@ -101,6 +101,7 @@ export default async function Page() {
         getAccountSubscriptions(),
         getSubscriptionPlans(),
     ]);
+    
     const dataErrorMessages = getSettledErrorMessages(results);
 
     const profile = results[0].status === "fulfilled" ? results[0].value : null;

@@ -9,6 +9,10 @@ export default async function EditTenantRedirectPage({ params }) {
         redirect("/dashboard/property-owner/tenants");
     }
 
-    const returnTo = encodeURIComponent(`/dashboard/property-owner/tenants/${id}`);
-    redirect(`/admin/add-new-tenant?tenantId=${encodeURIComponent(id)}&returnTo=${returnTo}`);
+    const targetId = id ? encodeURIComponent(id) : "";
+    redirect(
+        targetId
+            ? `/dashboard/property-owner/tenants/${targetId}`
+            : "/dashboard/property-owner/tenants"
+    );
 }

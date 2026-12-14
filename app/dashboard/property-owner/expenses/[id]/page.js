@@ -50,6 +50,7 @@ export default async function PropertyOwnerExpenseDetailsPage({ params }) {
             expense={expense}
             basePath="/dashboard/property-owner"
             dataErrorMessages={dataErrorMessages}
+            canManage={false}
         />
     );
 }

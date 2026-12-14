@@ -25,8 +25,10 @@ const safeFormatDate = (dateStr) => {
     }
 };
 
-export default function PaymentsTableList({ invoices }) {
+export default function PaymentsTableList({ invoices, readOnly = false }) {
     if (!invoices?.length) return <EmptyState message={"No payment history found."} />
+
+    const headers = readOnly ? tableHeadings.slice(0, -1) : tableHeadings;
 
     const renderRow = (invoice) => {
         const status = (invoice.payment_status || invoice.status || "N/A");
@@ -59,9 +61,11 @@ export default function PaymentsTableList({ invoices }) {
                 <td className="p-4 text-right font-bold text-primary">
                     {invoice.total || invoice.amount || invoice.property?.property_price ? formatCurrency(invoice.total || invoice.amount || invoice.property?.property_price) : "N/A"}
                 </td>
-                <td className="p-4 text-center">
-                    <PaymentsOptionsMenu id={invoice.id || invoice._id} />
-                </td>
+                {!readOnly && (
+                    <td className="p-4 text-center">
+                        <PaymentsOptionsMenu id={invoice.id || invoice._id} />
+                    </td>
+                )}
             </tr>
         );
     };
@@ -83,9 +87,11 @@ export default function PaymentsTableList({ invoices }) {
   {/* Header: title + status/menu */}
   <div className="flex w-full">
     <div className="flex flex-col gap-0.5 min-w-0 w-full">
-      <div className="flex self-end">
-      <PaymentsOptionsMenu id={invoice.id || invoice._id} />
-      </div>
+      {!readOnly && (
+        <div className="flex self-end">
+          <PaymentsOptionsMenu id={invoice.id || invoice._id} />
+        </div>
+      )}
       <div className="flex justify-between">
         <label>Invoice Number:</label>
       <p className="font-bold text-sm text-gray-900 truncate">
@@ -137,7 +143,7 @@ export default function PaymentsTableList({ invoices }) {
 
     return (
         <DataTable
-            headers={tableHeadings}
+            headers={headers}
             data={invoices}
             renderRow={renderRow}
             renderMobileCard={renderMobileCard}

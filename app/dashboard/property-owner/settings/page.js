@@ -1,10 +1,6 @@
-import Link from "next/link";
-import { UserPlus } from "lucide-react";
 import MobileDashboardHeader from "@/app/_components/MobileDashboardHeader";
 import ProfileForm from "@/app/_components/ProfileForm";
 import ProfilePhoto from "@/app/_components/ProfilePhoto";
-import UpdatePasswordForm from "@/app/_components/UpdatePasswordForm";
-import DeleteProfileButton from "@/app/_components/DeleteProfileButton";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import {
   getActiveOrganizationRole,
@@ -96,7 +92,7 @@ export default async function Page() {
   return (
     <div className="space-y-8 p-2">
       {dataErrorMessages.length > 0 ? <DataErrorNotice messages={dataErrorMessages} /> : null}
-      <MobileDashboardHeader />
+      <MobileDashboardHeader showMenu={false} />
 
       {/* ---------- Hero summary ---------- */}
       <section className="relative overflow-hidden rounded-2xl border border-line bg-side text-side-ink">
@@ -110,7 +106,7 @@ export default async function Page() {
                 Account Settings
               </h1>
               <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-side-mute">
-                Manage your profile, password and account preferences — keep everything up to date.
+                View your profile and account details.
               </p>
             </div>
             
@@ -134,42 +130,23 @@ export default async function Page() {
               </div>
             ))}
           </dl>
-
-                {organizationId && (
-              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-4">
-                <Link
-                  href={`/admin/add-new-owner?organizationId=${encodeURIComponent(organizationId)}${organization?.name ? `&organizationName=${encodeURIComponent(organization.name)}` : ""}&returnTo=${encodeURIComponent("/dashboard/property-owner/settings")}`}
-                  className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
-                >
-                  <UserPlus className="h-4 w-4" aria-hidden="true" />
-                  Create owner profile
-                </Link>
-              </div>
-            )}
         </div>
       </section>
 
       {/* ---------- Existing sections ---------- */}
       <div className="flex flex-col gap-12">
-        <DashboardGridItem title="Profile Photo">
+        <DashboardGridItem title="Profile Information">
           <ProfilePhoto
             profile={profile}
             organizationId={organizationId}
             organizationRole={organizationRole}
             organizationName={organization?.name}
+            readOnly={true}
           />
         </DashboardGridItem>
 
         <DashboardGridItem title="Personal Information">
-          <ProfileForm profile={profile} />
-        </DashboardGridItem>
-
-        <DashboardGridItem title="Account Security">
-          <UpdatePasswordForm />
-        </DashboardGridItem>
-
-        <DashboardGridItem title="Caution">
-          <DeleteProfileButton />
+          <ProfileForm profile={profile} readOnly={true} />
         </DashboardGridItem>
       </div>
     </div>

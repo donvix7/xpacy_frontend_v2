@@ -112,7 +112,7 @@ export default async function Page() {
       <PaymentsOverviewWrapper bookings={myBookings} />
 
       <DashboardGridItem title="All Payments">
-        <PaymentsTableList bookings={myBookings} />
+        <PaymentsTableList bookings={myBookings} readOnly={true} />
       </DashboardGridItem>
     </div>
   );

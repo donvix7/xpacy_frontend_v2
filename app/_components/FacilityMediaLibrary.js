@@ -8,11 +8,10 @@ import {
   Building2,
   Copy,
   Check,
+  ExternalLink,
   Film,
   Image as ImageIcon,
   Layers,
-  LayoutGrid,
-  List,
   Pencil,
   Plus,
   Search,
@@ -22,7 +21,6 @@ import {
 import HeroBand from "@/app/_components/HeroBand";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import EmptyState from "@/app/_components/EmptyState";
-import MediaPreviewModalButton from "@/app/_components/MediaPreviewModalButton";
 import DeleteMediaButton from "@/app/_components/DeleteMediaButton";
 import MediaAttachmentField from "@/app/_components/MediaAttachmentField";
 import SpinnerMini from "@/app/_components/SpinnerMini";
@@ -91,10 +89,11 @@ export default function FacilityMediaLibrary({
   today = "",
   basePath = "/dashboard/facility-manager",
   roleLabel = "Facility manager",
+  canManage = true,
 }) {
   const router = useRouter();
 
-  const [viewMode, setViewMode] = useState("grid");
+  const [previewItem, setPreviewItem] = useState(null);
   const [kindFilter, setKindFilter] = useState("ALL");
   const [propertyFilter, setPropertyFilter] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
@@ -283,6 +282,38 @@ export default function FacilityMediaLibrary({
     });
   }, [initialMedia, kindFilter, propertyFilter, searchQuery]);
 
+  useEffect(() => {
+    if (!previewItem) return;
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setPreviewItem(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      document.body.style.overflow = originalOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [previewItem]);
+
+  useEffect(() => {
+    if (!previewItem) return;
+    const currentId = String(
+      previewItem?.id || previewItem?._id || previewItem?.mediaId || ""
+    );
+    if (
+      currentId &&
+      !initialMedia.some(
+        (item) =>
+          String(item?.id || item?._id || item?.mediaId || "") === currentId
+      )
+    ) {
+      setPreviewItem(null);
+    }
+  }, [initialMedia, previewItem]);
+
   const activePropOrgId = useMemo(() => {
     const match = properties.find(
       (p) => String(p?.id || p?._id || "") === String(propertyId || defaultPropId)
@@ -295,7 +326,11 @@ export default function FacilityMediaLibrary({
       <HeroBand
         tagline={`${roleLabel} · ${today}`}
         title="Media Library"
-        description="Upload, organize, and attach property or unit photos, walkthrough videos, and floor plans across your forms."
+        description={
+          canManage
+            ? "Upload, organize, and attach property or unit photos, walkthrough videos, and floor plans across your forms."
+            : "Browse and preview property or unit photos, walkthrough videos, and floor plans across your portfolio."
+        }
         stats={[
           { label: "Total Media", value: initialMedia.length, hint: "All uploaded assets" },
           { label: "Images", value: imageCount, hint: "Photos & gallery" },
@@ -303,28 +338,30 @@ export default function FacilityMediaLibrary({
           { label: "Properties", value: properties.length, hint: "Linked properties" },
         ]}
         actions={
-          <button
-            type="button"
-            onClick={() => setUploadOpen((prev) => !prev)}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
-          >
-            {uploadOpen ? (
-              <>
-                <X className="h-4 w-4" aria-hidden="true" />
-                Close uploader
-              </>
-            ) : (
-              <>
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Upload media
-              </>
-            )}
-          </button>
+          canManage ? (
+            <button
+              type="button"
+              onClick={() => setUploadOpen((prev) => !prev)}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
+            >
+              {uploadOpen ? (
+                <>
+                  <X className="h-4 w-4" aria-hidden="true" />
+                  Close uploader
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                  Upload media
+                </>
+              )}
+            </button>
+          ) : null
         }
       />
 
       {/* Inline Upload & Attach Panel */}
-      {uploadOpen && (
+      {canManage && uploadOpen && (
         <form
           onSubmit={handleUploadSubmit}
           className="rounded-2xl border border-line bg-card p-5 shadow-sm sm:p-7 space-y-6"
@@ -531,33 +568,6 @@ export default function FacilityMediaLibrary({
                 className="w-full rounded-lg border border-line bg-card py-2 pl-8 pr-3 text-xs text-ink outline-none focus:border-primary"
               />
             </div>
-
-            <div className="inline-flex rounded-lg border border-line bg-soft p-0.5">
-              <button
-                type="button"
-                onClick={() => setViewMode("grid")}
-                aria-label="Grid view"
-                className={`cursor-pointer rounded-md p-1.5 transition-colors ${
-                  viewMode === "grid"
-                    ? "bg-card text-primary shadow-sm"
-                    : "text-mute hover:text-ink"
-                }`}
-              >
-                <LayoutGrid className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("table")}
-                aria-label="Table view"
-                className={`cursor-pointer rounded-md p-1.5 transition-colors ${
-                  viewMode === "table"
-                    ? "bg-card text-primary shadow-sm"
-                    : "text-mute hover:text-ink"
-                }`}
-              >
-                <List className="h-4 w-4" />
-              </button>
-            </div>
           </div>
         </div>
 
@@ -570,27 +580,24 @@ export default function FacilityMediaLibrary({
             }
             description={
               initialMedia.length === 0
-                ? "Upload property images, walkthrough videos, or floor plans to build your reusable media library."
+                ? canManage
+                  ? "Upload property images, walkthrough videos, or floor plans to build your reusable media library."
+                  : "No property images, walkthrough videos, or floor plans have been uploaded yet."
                 : "Try clearing your search or switching the media filter."
             }
-            cta={initialMedia.length === 0 ? "Upload media" : undefined}
+            cta={canManage && initialMedia.length === 0 ? "Upload media" : undefined}
             onAction={
-              initialMedia.length === 0 ? () => setUploadOpen(true) : undefined
+              canManage && initialMedia.length === 0
+                ? () => setUploadOpen(true)
+                : undefined
             }
           />
-        ) : viewMode === "grid" ? (
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        ) : (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
             {filteredMedia.map((item, idx) => {
               const id = item?.id || item?._id || `media-${idx}`;
-              const assetMediaId = String(item?.mediaId || item?.id || item?._id || "").trim();
               const itemUrl = getMediaUrl(item);
-              const itemKind = getMediaKind(item);
-              const itemMime = getMediaMime(item);
               const itemFileName = item?.fileName || item?.media?.fileName || "";
-              const itemFileSize = item?.fileSize ?? item?.media?.fileSize;
-              const createdAt = item?.createdAt || item?.created_at || "";
-              const updatedAt = item?.updatedAt || item?.updated_at || "";
-              const uploadedById = item?.uploadedById || "";
               const title =
                 itemFileName ||
                 item?.caption ||
@@ -598,161 +605,286 @@ export default function FacilityMediaLibrary({
                 "Untitled Media";
               const isImg = isImageMedia(item);
               const isVid = isVideoMedia(item);
-              const itemPropId = item?.propertyId || item?.property?.id || "";
-              const isAttached = Boolean(itemPropId);
-              const editHref =
-                isAttached && (item?.id || item?._id)
-                  ? `/admin/add-new-media?mediaId=${encodeURIComponent(item.id || item._id)}&propertyId=${encodeURIComponent(itemPropId)}&returnTo=${encodeURIComponent(`${basePath}/media`)}`
-                  : null;
 
               return (
-                <article
+                <button
                   key={id}
-                  className="group flex flex-col overflow-hidden rounded-2xl border border-line bg-card transition-all duration-200 hover:border-primary/35 hover:shadow-md"
+                  type="button"
+                  onClick={() => setPreviewItem(item)}
+                  aria-label={`Preview ${title}`}
+                  className="group relative aspect-square w-full cursor-pointer overflow-hidden rounded-xl border border-line bg-soft transition-colors hover:border-primary/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
-                  <div className="relative aspect-[16/10] w-full overflow-hidden bg-soft">
-                    {isImg && itemUrl ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
+                  {isImg && itemUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={itemUrl}
+                      alt={title}
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    />
+                  ) : isVid && itemUrl ? (
+                    <>
+                      <video
                         src={itemUrl}
-                        alt={title}
-                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        preload="metadata"
+                        muted
+                        playsInline
+                        className="h-full w-full object-cover"
                       />
-                    ) : isVid && itemUrl ? (
-                      <>
-                        <video
-                          src={itemUrl}
-                          preload="metadata"
-                          className="h-full w-full object-cover"
-                          muted
-                          playsInline
-                        />
-                        <span className="pointer-events-none absolute bottom-2.5 left-3 inline-flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-0.5 text-[10px] font-semibold text-white">
-                          <Film className="h-3 w-3" aria-hidden="true" />
-                          Video
-                        </span>
-                      </>
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-mute">
-                        {isVid ? (
-                          <Film className="h-10 w-10" />
-                        ) : (
-                          <Layers className="h-10 w-10" />
-                        )}
-                      </div>
-                    )}
-
-                    
-                    {item?.unitName ? (
-                      <span className="absolute right-3 top-3 rounded-full bg-slate-900/80 px-2.5 py-0.5 text-[10px] font-semibold text-white">
-                        {item.unitName}
+                      <span className="pointer-events-none absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-white backdrop-blur-xs">
+                        <Film className="h-3.5 w-3.5" aria-hidden="true" />
                       </span>
-                    ) : itemMime ? (
-                      <></>
+                    </>
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center text-mute">
+                      {isVid ? (
+                        <Film className="h-8 w-8" aria-hidden="true" />
+                      ) : (
+                        <Layers className="h-8 w-8" aria-hidden="true" />
+                      )}
+                    </div>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </DashboardGridItem>
+
+      {/* Media Preview Modal */}
+      {previewItem &&
+        (() => {
+          const item = previewItem;
+          const id = item?.id || item?._id || "";
+          const assetMediaId = String(
+            item?.mediaId || item?.id || item?._id || ""
+          ).trim();
+          const itemUrl = getMediaUrl(item);
+          const itemKind = getMediaKind(item) || "IMAGE";
+          const itemMime = getMediaMime(item);
+          const itemFileName = item?.fileName || item?.media?.fileName || "";
+          const itemFileSize = item?.fileSize ?? item?.media?.fileSize ?? null;
+          const createdAt = item?.createdAt || item?.created_at || "";
+          const updatedAt = item?.updatedAt || item?.updated_at || "";
+          const uploadedById = item?.uploadedById || "";
+          const captionText = item?.caption || "";
+          const title =
+            itemFileName || captionText || item?.title || "Untitled Media";
+          const isImg = isImageMedia(item);
+          const isVid = isVideoMedia(item);
+          const itemPropId = item?.propertyId || item?.property?.id || "";
+          const isAttached = Boolean(itemPropId);
+          const editHref =
+            isAttached && (item?.id || item?._id)
+              ? `/admin/add-new-media?mediaId=${encodeURIComponent(
+                  item.id || item._id
+                )}&propertyId=${encodeURIComponent(
+                  itemPropId
+                )}&returnTo=${encodeURIComponent(`${basePath}/media`)}`
+              : null;
+          const formattedSize = formatFileSize(itemFileSize);
+          const formattedCreated = formatMediaDate(createdAt, { withTime: true });
+          const formattedUpdated = formatMediaDate(updatedAt, { withTime: true });
+          const copyKey = id || itemUrl;
+
+          return (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs"
+              role="dialog"
+              aria-modal="true"
+              aria-label={title}
+              onClick={() => setPreviewItem(null)}
+            >
+              <div
+                className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-line bg-card text-left text-ink shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {/* Header */}
+                <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-3.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                      {isVid ? (
+                        <Film className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <ImageIcon className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="truncate text-sm font-semibold text-ink">
+                        {title}
+                      </h3>
+                      {captionText && captionText !== title ? (
+                        <p className="truncate text-xs text-mute">
+                          {captionText}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    {itemUrl && (
+                      <a
+                        href={itemUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-primary hover:text-primary"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span className="hidden sm:inline">Open in new tab</span>
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setPreviewItem(null)}
+                      aria-label="Close preview"
+                      className="cursor-pointer rounded-lg p-1.5 text-mute transition-colors hover:bg-soft hover:text-ink"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Body */}
+                <div className="flex flex-1 items-center justify-center overflow-auto bg-black/90 p-4">
+                  {isVid && itemUrl ? (
+                    <video
+                      src={itemUrl}
+                      controls
+                      className="max-h-[68vh] w-full rounded-lg"
+                    />
+                  ) : isImg && itemUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={itemUrl}
+                      alt={title}
+                      className="max-h-[68vh] w-auto max-w-full rounded-lg object-contain"
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center gap-3 py-10 text-center text-white">
+                      <p className="text-sm font-medium">
+                        Preview is not available for this file type.
+                      </p>
+                      {itemUrl && (
+                        <a
+                          href={itemUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-xs font-semibold text-side hover:bg-white/90"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                          Open file in new tab
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Metadata & Actions Footer */}
+                <div className="space-y-3 border-t border-line bg-soft/40 px-5 py-3.5 text-xs text-mute">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                    <span>
+                      <strong className="font-semibold text-ink">Kind:</strong>{" "}
+                      {titleCase(itemKind)}
+                    </span>
+                    {itemMime ? (
+                      <span className="font-mono">
+                        <strong className="font-sans font-semibold text-ink">
+                          MIME:
+                        </strong>{" "}
+                        {itemMime}
+                      </span>
+                    ) : null}
+                    {formattedSize !== "—" ? (
+                      <span className="font-mono">
+                        <strong className="font-sans font-semibold text-ink">
+                          Size:
+                        </strong>{" "}
+                        {formattedSize}
+                      </span>
+                    ) : null}
+                    <span className="inline-flex items-center gap-1">
+                      <Building2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                      <strong className="font-semibold text-ink">Property:</strong>{" "}
+                      {item?.propertyName || "Media Library · Unattached"}
+                      {item?.unitName ? ` · ${item.unitName}` : ""}
+                    </span>
+                    {formattedCreated !== "—" ? (
+                      <span>
+                        <strong className="font-semibold text-ink">Uploaded:</strong>{" "}
+                        {formattedCreated}
+                      </span>
+                    ) : null}
+                    {formattedUpdated !== "—" &&
+                    formattedUpdated !== formattedCreated ? (
+                      <span>
+                        <strong className="font-semibold text-ink">Updated:</strong>{" "}
+                        {formattedUpdated}
+                      </span>
+                    ) : null}
+                    {uploadedById ? (
+                      <span className="font-mono" title={uploadedById}>
+                        <strong className="font-sans font-semibold text-ink">
+                          Uploader:
+                        </strong>{" "}
+                        {String(uploadedById).slice(0, 8)}…
+                      </span>
                     ) : null}
                   </div>
 
-                  <div className="flex flex-1 flex-col gap-2 p-4">
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-ink" title={title}>
-                        {title}
-                      </p>
-                      {item?.caption && item.caption !== title && (
-                        <p className="mt-0.5 line-clamp-1 text-xs text-mute">
-                          {item.caption}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] text-mute">
-                      <span className="inline-flex items-center gap-1 truncate">
-                        <Building2 className="h-3 w-3 shrink-0" />
-                        {item?.propertyName || "Media Library · Unattached"}
-                      </span>
-                      <span>·</span>
-                      <span>{formatDate(createdAt)}</span>
-                      {itemFileSize ? (
-                        <>
-                          <span>·</span>
-                          <span className="font-mono">{formatFileSize(itemFileSize)}</span>
-                        </>
-                      ) : null}
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-mute">
-                      {itemMime ? (
-                        <span className="rounded bg-soft px-1.5 py-0.5 font-mono text-[10.5px] text-ink/80">
-                          {itemMime}
-                        </span>
-                      ) : (
-                        <span />
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {itemUrl && (
+                        <button
+                          type="button"
+                          onClick={() => handleCopyUrl(item)}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1 text-xs font-semibold text-ink transition-colors hover:border-primary hover:text-primary"
+                        >
+                          {copiedId === copyKey ? (
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                          <span>
+                            {copiedId === copyKey ? "Copied URL" : "Copy URL"}
+                          </span>
+                        </button>
                       )}
                       {assetMediaId && (
                         <button
                           type="button"
                           onClick={() => handleCopyMediaId(item)}
                           title={`Copy Media ID: ${assetMediaId}`}
-                          className="inline-flex cursor-pointer items-center gap-1 font-mono text-[10.5px] text-mute hover:text-primary"
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-card px-2.5 py-1 font-mono text-[11px] font-medium text-ink transition-colors hover:border-primary hover:text-primary"
                         >
                           {copiedId === `id:${assetMediaId}` ? (
-                            <>
-                              <Check className="h-3 w-3 text-emerald-600" />
-                              ID copied
-                            </>
+                            <Check className="h-3 w-3 text-emerald-600" />
                           ) : (
-                            <>ID: {assetMediaId.slice(0, 8)}…</>
+                            <Copy className="h-3 w-3" />
                           )}
+                          <span>
+                            {copiedId === `id:${assetMediaId}`
+                              ? "Copied ID"
+                              : `ID: ${assetMediaId.slice(0, 8)}…`}
+                          </span>
                         </button>
                       )}
                     </div>
 
-                    <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-                      <div className="flex items-center gap-1.5">
-                        {itemUrl && (
-                          <MediaPreviewModalButton
-                            url={itemUrl}
-                            title={title}
-                            caption={item?.caption || ""}
-                            kind={itemKind || "IMAGE"}
-                            mimeType={itemMime}
-                            fileName={itemFileName}
-                            fileSize={itemFileSize}
-                            createdAt={createdAt}
-                            updatedAt={updatedAt}
-                            mediaId={assetMediaId}
-                            uploadedById={uploadedById}
-                            variant="compact"
-                            label="Preview"
-                          />
-                        )}
-                        {itemUrl && (
-                          <button
-                            type="button"
-                            onClick={() => handleCopyUrl(item)}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-line bg-card px-2.5 py-1 text-xs font-semibold text-ink transition-colors hover:border-primary hover:text-primary"
-                          >
-                            {copiedId === id ? (
-                              <Check className="h-3 w-3 text-emerald-600" />
-                            ) : (
-                              <Copy className="h-3 w-3" />
-                            )}
-                            {copiedId === id ? "Copied" : "Copy URL"}
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
+                    {canManage && (
+                      <div className="flex items-center gap-2">
                         {editHref && (
                           <Link
                             href={editHref}
-                            className="inline-flex items-center gap-1 rounded-lg border border-line bg-card px-2 py-1 text-xs font-semibold text-ink hover:border-primary hover:text-primary"
+                            className="inline-flex items-center gap-1 rounded-lg border border-line bg-card px-2.5 py-1 text-xs font-semibold text-ink transition-colors hover:border-primary hover:text-primary"
                           >
-                            <Pencil className="h-3 w-3" />
+                            <Pencil className="h-3 w-3" aria-hidden="true" />
+                            <span>Edit</span>
                           </Link>
                         )}
                         {(isAttached ? item?.id || item?._id : assetMediaId) && (
                           <DeleteMediaButton
-                            mediaId={isAttached ? item.id || item._id : assetMediaId}
+                            mediaId={
+                              isAttached ? item.id || item._id : assetMediaId
+                            }
                             mediaTitle={title}
                             propertyId={isAttached ? itemPropId || null : null}
                             scope={isAttached ? "property" : "library"}
@@ -760,176 +892,13 @@ export default function FacilityMediaLibrary({
                           />
                         )}
                       </div>
-                    </div>
+                    )}
                   </div>
-                </article>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-line text-[11px] font-semibold uppercase tracking-wider text-mute">
-                  <th className="p-3">Media</th>
-                  <th className="p-3">Kind &amp; MIME</th>
-                  <th className="p-3">Size</th>
-                  <th className="p-3">Property / Status</th>
-                  <th className="p-3">Uploaded / Updated</th>
-                  <th className="p-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line">
-                {filteredMedia.map((item, idx) => {
-                  const id = item?.id || item?._id || `row-${idx}`;
-                  const assetMediaId = String(item?.mediaId || item?.id || item?._id || "").trim();
-                  const itemUrl = getMediaUrl(item);
-                  const itemKind = getMediaKind(item);
-                  const itemMime = getMediaMime(item);
-                  const itemFileName = item?.fileName || item?.media?.fileName || "";
-                  const itemFileSize = item?.fileSize ?? item?.media?.fileSize;
-                  const createdAt = item?.createdAt || item?.created_at || "";
-                  const updatedAt = item?.updatedAt || item?.updated_at || "";
-                  const uploadedById = item?.uploadedById || "";
-                  const title =
-                    itemFileName ||
-                    item?.caption ||
-                    item?.title ||
-                    "Untitled Media";
-                  const isImg = isImageMedia(item);
-                  const isVid = isVideoMedia(item);
-                  const itemPropId = item?.propertyId || item?.property?.id || "";
-                  const isAttached = Boolean(itemPropId);
-
-                  return (
-                    <tr key={id} className="transition-colors hover:bg-soft/50">
-                      <td className="p-3">
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-line bg-soft">
-                            {isImg && itemUrl ? (
-                              /* eslint-disable-next-line @next/next/no-img-element */
-                              <img
-                                src={itemUrl}
-                                alt={title}
-                                className="h-full w-full object-cover"
-                              />
-                            ) : isVid && itemUrl ? (
-                              <video
-                                src={itemUrl}
-                                preload="metadata"
-                                muted
-                                playsInline
-                                className="h-full w-full object-cover"
-                              />
-                            ) : isVid ? (
-                              <Film className="h-4 w-4 text-primary" />
-                            ) : (
-                              <ImageIcon className="h-4 w-4 text-primary" />
-                            )}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="max-w-[220px] truncate font-semibold text-ink" title={title}>
-                              {title}
-                            </p>
-                            {assetMediaId ? (
-                              <button
-                                type="button"
-                                onClick={() => handleCopyMediaId(item)}
-                                title={`Copy Media ID: ${assetMediaId}`}
-                                className="cursor-pointer font-mono text-[11px] text-mute hover:text-primary"
-                              >
-                                {copiedId === `id:${assetMediaId}`
-                                  ? "Copied ID"
-                                  : `ID: ${assetMediaId.slice(0, 8)}…`}
-                              </button>
-                            ) : item?.caption && item.caption !== title ? (
-                              <p className="max-w-[220px] truncate text-xs text-mute">
-                                {item.caption}
-                              </p>
-                            ) : null}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="p-3">
-                        <div className="flex flex-col items-start gap-1">
-                          <span className="inline-flex rounded-full border border-line bg-soft px-2.5 py-0.5 text-[11px] font-semibold text-ink">
-                            {titleCase(itemKind)}
-                          </span>
-                          {itemMime && (
-                            <span className="font-mono text-[11px] text-mute">
-                              {itemMime}
-                            </span>
-                          )}
-                        </div>
-                      </td>
-                      <td className="p-3 font-mono text-xs text-ink">
-                        {formatFileSize(itemFileSize)}
-                      </td>
-                      <td className="p-3 text-xs text-mute">
-                        <p className="text-ink">
-                          {item?.propertyName || "Unattached (Media Library)"}
-                        </p>
-                        {item?.unitName && (
-                          <p className="text-[11px] text-mute">{item.unitName}</p>
-                        )}
-                      </td>
-                      <td className="p-3 text-xs text-mute">
-                        <p className="font-medium text-ink">
-                          {formatDate(createdAt)}
-                        </p>
-                        {updatedAt && updatedAt !== createdAt && (
-                          <p className="text-[11px] text-mute">
-                            Upd: {formatDate(updatedAt)}
-                          </p>
-                        )}
-                      </td>
-                      <td className="p-3 text-right">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          {itemUrl && (
-                            <MediaPreviewModalButton
-                              url={itemUrl}
-                              title={title}
-                              caption={item?.caption || ""}
-                              kind={itemKind || "IMAGE"}
-                              mimeType={itemMime}
-                              fileName={itemFileName}
-                              fileSize={itemFileSize}
-                              createdAt={createdAt}
-                              updatedAt={updatedAt}
-                              mediaId={assetMediaId}
-                              uploadedById={uploadedById}
-                              variant="compact"
-                              label="Open"
-                            />
-                          )}
-                          {itemUrl && (
-                            <button
-                              type="button"
-                              onClick={() => handleCopyUrl(item)}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-line bg-card px-2.5 py-1 text-xs font-semibold text-ink hover:border-primary hover:text-primary"
-                            >
-                              {copiedId === id ? "Copied" : "Copy URL"}
-                            </button>
-                          )}
-                          {(isAttached ? item?.id || item?._id : assetMediaId) && (
-                            <DeleteMediaButton
-                              mediaId={isAttached ? item.id || item._id : assetMediaId}
-                              mediaTitle={title}
-                              propertyId={isAttached ? itemPropId || null : null}
-                              scope={isAttached ? "property" : "library"}
-                              variant="compact"
-                            />
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </DashboardGridItem>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
     </div>
   );
 }

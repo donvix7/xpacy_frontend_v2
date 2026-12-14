@@ -126,24 +126,46 @@ export async function getRentProperties() {
 }
 
 export async function getProperties(id) {
-  const token = getRawToken()
-if (!token || !id) return null;
+  const token = await getRawToken();
+  const isOptionsObj = typeof id === "object" && id !== null;
+  const orgId = String(isOptionsObj ? id.organizationId || "" : id || "").trim();
+  const limit = isOptionsObj && id.limit ? id.limit : 20;
+  if (!token || !id) return null;
   try {
-    const response = await safeFetch(`https://services.xpacy.com/api/v1/properties?organizationId=${id}&page=1&limit=20&sortBy=createdAt&sortOrder=desc
-`, {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      cache: "no-store",
-    });
+    const response = await safeFetch(
+      `${SERVICE_URL}/properties?page=1&limit=${encodeURIComponent(limit)}&sortBy=createdAt&sortOrder=desc`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        cache: "no-store",
+      }
+    );
     const data = await response.json();
-    return data || null;
+    if (!data) return null;
+    if (orgId) {
+      if (Array.isArray(data)) {
+        return filterPropertiesByOrganization(data, orgId);
+      }
+      if (Array.isArray(data?.data)) {
+        return {
+          ...data,
+          data: filterPropertiesByOrganization(data.data, orgId),
+        };
+      }
+      if (Array.isArray(data?.properties)) {
+        return {
+          ...data,
+          properties: filterPropertiesByOrganization(data.properties, orgId),
+        };
+      }
+    }
+    return data;
   } catch (error) {
     throw toDataServiceError(error, "getProperties");
   }
-
 }
 
 export async function getLatestPropertie(){
@@ -1684,7 +1706,7 @@ export async function getOrganizationProperties(organizationId) {
     let totalPages = 1;
     for (let page = 1; page <= totalPages; page += 1) {
       const response = await safeFetch(
-        `${SERVICE_URL}/properties?organizationId=${encodeURIComponent(organizationId)}&page=${page}&limit=20&sortBy=createdAt&sortOrder=desc`,
+        `${SERVICE_URL}/properties?page=${page}&limit=20&sortBy=createdAt&sortOrder=desc`,
         {
           method: "GET",
           headers: {
@@ -1711,9 +1733,9 @@ export async function getOrganizationProperties(organizationId) {
               : [];
       properties.push(...pageProperties);
       const meta = payload?.meta || payload?.pagination || payload?.data?.meta || payload?.data?.pagination;
-      totalPages = Math.max(page, Number(meta?.totalPages) || 1);
+      totalPages = Math.min(Math.max(page, Number(meta?.totalPages) || 1), 25);
     }
-    return properties || [];
+    return filterPropertiesByOrganization(properties, organizationId);
   } catch (err) {
     console.warn(err);
     return [];

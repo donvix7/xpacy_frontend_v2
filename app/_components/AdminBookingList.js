@@ -16,7 +16,7 @@ const tableHeadings = [
     { heading: "" }
 ];
 
-export default async function AdminBookingList({ bookings }) {
+export default async function AdminBookingList({ bookings, readOnly = false }) {
     let bookedData = bookings;
     
     if (!bookedData) {
@@ -44,7 +44,7 @@ export default async function AdminBookingList({ bookings }) {
                     {booking.amount || booking.property?.property_price ? formatCurrency(booking.amount || booking.property?.property_price) : "N/A"}
                 </td>
                 <td className="p-4 text-center">
-                    <BookingOptionsMenu id={booking.id || booking._id} />
+                    <BookingOptionsMenu id={booking.id || booking._id} readOnly={readOnly} />
                 </td>
             </tr>
         );
@@ -59,7 +59,7 @@ export default async function AdminBookingList({ bookings }) {
                   
                     <div className="flex flex-col gap-2 w-full">
                          <div className="flex self-end">
-                            <BookingOptionsMenu id={booking.id || booking._id} />
+                            <BookingOptionsMenu id={booking.id || booking._id} readOnly={readOnly} />
                         </div>
                         <div className="flex justify-between gap-3">
                             <label className="text-sm text-slate-600 dark:text-slate-300">Property Name:</label>

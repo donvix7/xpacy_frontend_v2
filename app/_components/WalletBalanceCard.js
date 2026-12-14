@@ -86,6 +86,7 @@ export default function WalletBalanceCard({
     withdrawHref = "/dashboard/user/wallet/withdraw",
     settingsHref = "/dashboard/user/wallet/settings",
     onSync,
+    readOnly = false,
 }) {
     const router = useRouter();
     const [isSyncing, startSync] = useTransition();
@@ -326,22 +327,23 @@ export default function WalletBalanceCard({
                         </div>
 
                         {/* Quick Action Pills */}
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          
-                            <button
-                                type="button"
-                                onClick={handleSyncClick}
-                                disabled={isSyncing}
-                                title="Sync wallet balance"
-                                className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-gray-300/80 bg-white/70 text-gray-700 transition-all hover:bg-white hover:text-black active:scale-[0.95] disabled:opacity-50 dark:border-white/20 dark:bg-white/10 dark:text-white/80 dark:hover:bg-white/20"
-                            >
-                                <RefreshCw
-                                    className={`h-3.5 w-3.5 ${
-                                        isSyncing ? "animate-spin" : ""
-                                    }`}
-                                />
-                            </button>
-                        </div>
+                        {!readOnly && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={handleSyncClick}
+                                    disabled={isSyncing}
+                                    title="Sync wallet balance"
+                                    className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-gray-300/80 bg-white/70 text-gray-700 transition-all hover:bg-white hover:text-black active:scale-[0.95] disabled:opacity-50 dark:border-white/20 dark:bg-white/10 dark:text-white/80 dark:hover:bg-white/20"
+                                >
+                                    <RefreshCw
+                                        className={`h-3.5 w-3.5 ${
+                                            isSyncing ? "animate-spin" : ""
+                                        }`}
+                                    />
+                                </button>
+                            </div>
+                        )}
                     </div>
                 </div>
             </div>

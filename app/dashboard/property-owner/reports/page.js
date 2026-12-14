@@ -1,10 +1,6 @@
 import { cookies } from "next/headers";
-import {
-  getPropertyOwnerProperties,
-  getPropertyOwnerServices,
-  getPropertyOwnerBookings,
-  getPropertyOwnerInvoices,
-} from "@/app/_lib/data-services";
+import { fetchLivePortfolioReportData } from "@/app/_lib/live-reports";
+import { normalizeDashboardStats } from "@/app/_components/DashboardPortfolioSummary";
 import PropertiesPieChart from "@/app/_components/PropertiesPieChart";
 import PropertyStatusChart from "@/app/_components/PropertyStatusChart";
 import ServiceGrowthChart from "@/app/_components/ServiceGrowthChart";
@@ -20,38 +16,32 @@ import {
   getReportAmount,
   getReportPaidAmount,
   getReportStatus,
-  toReportArray,
 } from "@/app/_lib/report-utils";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
-import { getSettledErrorMessages } from "@/app/_lib/api-error";
 
 const chartBox =
   "bg-card text-ink p-3 sm:p-6 rounded-lg border border-line shadow-sm min-h-[320px] min-w-0";
 
 export default async function Page() {
   const cookieStore = await cookies();
-  const token = cookieStore.get("token");
+  const organizationId = String(
+    cookieStore.get("organizationId")?.value ||
+      cookieStore.get("organization_id")?.value ||
+      ""
+  ).trim();
 
-  const results = await Promise.allSettled([
-    getPropertyOwnerProperties(token, { limit: 10000 }),
-    getPropertyOwnerServices(token),
-    getPropertyOwnerBookings(token),
-    getPropertyOwnerInvoices(token),
-  ]);
-    const dataErrorMessages = getSettledErrorMessages(results);
-
-  const propertiesData =
-    results[0].status === "fulfilled" ? results[0].value : [];
-  const services = results[1].status === "fulfilled" ? results[1].value : [];
-  const bookings = results[2].status === "fulfilled" ? results[2].value : [];
-  const invoices = results[3].status === "fulfilled" ? results[3].value : [];
-
-  const properties = toReportArray(
-    Array.isArray(propertiesData?.[0]) ? propertiesData[0] : propertiesData,
-  );
-  const myServices = toReportArray(services);
-  const myBookings = toReportArray(bookings);
-  const myInvoices = toReportArray(invoices);
+  const {
+    properties,
+    maintenanceRequests: myServices,
+    bookings: myBookings,
+    expenses,
+    revenueRecords: myInvoices,
+    dashboardStats,
+    dataErrorMessages,
+  } = await fetchLivePortfolioReportData({
+    organizationId,
+    role: "owner",
+  });
 
   const occupiedCount = properties.filter((p) =>
     ["occupied", "rented", "leased"].includes(
@@ -62,10 +52,22 @@ export default async function Page() {
       ]),
     ),
   ).length;
-  const occupancyRate =
+  const propOccupancyRate =
     properties.length > 0
       ? Math.round((occupiedCount / properties.length) * 100)
       : 0;
+
+  const stats = normalizeDashboardStats(dashboardStats, {
+    totalProperties: properties.length,
+    occupiedUnits: occupiedCount,
+    occupancyRate: propOccupancyRate,
+  });
+  const occupancyRate =
+    stats.totalUnits > 0 ? stats.occupancyRate : propOccupancyRate;
+  const occupancyHint =
+    stats.totalUnits > 0
+      ? `${stats.occupiedUnits} of ${stats.totalUnits} units`
+      : `${occupiedCount} of ${properties.length} occupied`;
 
   const paidInvoices = myInvoices.filter((inv) =>
     ["paid", "completed", "successful", "success"].includes(
@@ -86,25 +88,19 @@ export default async function Page() {
     0,
   );
 
-  const maintenanceServices = myServices.filter((s) =>
-    [
-      "maintenance",
-      "repair",
-      "plumbing",
-      "electrical",
-      "cleaning",
-      "hvac",
-      "painting",
-      "general",
-    ].includes((s.service_type || s.category || "").toLowerCase()),
-  );
-  const maintenanceCost = maintenanceServices.reduce(
-    (sum, s) => sum + getReportAmount({ amount: s.cost ?? s.amount }),
+  const maintenanceCost = myServices.reduce(
+    (sum, s) =>
+      sum + getReportAmount({ amount: s.actualCost ?? s.estimatedCost ?? s.cost ?? s.amount }),
     0,
   );
+  const expensesTotal = expenses.reduce(
+    (sum, e) => sum + getReportAmount({ amount: e.amount }),
+    0,
+  );
+  const totalExpenses = expensesTotal > 0 ? expensesTotal : maintenanceCost;
 
   const serviceChargeInvoices = myInvoices.filter((inv) =>
-    (inv.reason || inv.type || "").toLowerCase().includes("service charge"),
+    (inv.reason || inv.type || inv.category || "").toLowerCase().includes("service charge"),
   );
   const serviceChargeCollected = serviceChargeInvoices
     .filter((inv) =>
@@ -115,19 +111,19 @@ export default async function Page() {
     .reduce((sum, inv) => sum + getReportPaidAmount(inv), 0);
 
   const totalRevenue = collected;
-  const netIncome = collected - maintenanceCost;
+  const netIncome = collected - totalExpenses;
 
   // ---- Hero stats (top 4 headline numbers) --------------------------------
   const heroStats = [
     {
       label: "Occupancy Rate",
       value: `${occupancyRate}%`,
-      hint: `${occupiedCount} of ${properties.length} occupied`,
+      hint: occupancyHint,
     },
     {
       label: "Revenue Collected",
       value: formatCurrency(collected),
-      hint: `${paidInvoices.length} paid invoices`,
+      hint: `${paidInvoices.length} paid records`,
     },
     {
       label: "Outstanding",
@@ -137,7 +133,7 @@ export default async function Page() {
     {
       label: "Net Income",
       value: formatCurrency(netIncome),
-      hint: "Revenue − maintenance",
+      hint: "Revenue − expenses",
     },
   ];
 
@@ -154,7 +150,7 @@ export default async function Page() {
       tone: "pink",
     },
     { label: "Total Revenue", value: formatCurrency(totalRevenue), tone: "emerald" },
-    { label: "Total Expenses", value: formatCurrency(maintenanceCost), tone: "red" },
+    { label: "Total Expenses", value: formatCurrency(totalExpenses), tone: "red" },
   ];
 
   const toneClasses = {
@@ -308,7 +304,7 @@ export default async function Page() {
               <div className="rounded-lg border border-line bg-soft/50 p-4 text-center">
                 <p className="mb-1 text-sm text-mute">Total Expenses</p>
                 <p className="text-2xl font-bold text-red-600">
-                  {formatCurrency(maintenanceCost)}
+                  {formatCurrency(totalExpenses)}
                 </p>
               </div>
               <div className="rounded-lg border border-line bg-soft/50 p-4 text-center">

@@ -6,7 +6,6 @@ import {
   getPropertyOwnerProfile,
   getPropertyOwnerProperties,
 } from "@/app/_lib/data-services";
-import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import HeroBand from "@/app/_components/HeroBand";
 import TenantsManager from "@/app/_components/TenantsManager";
@@ -90,7 +89,7 @@ export default async function Page() {
         title="Tenants"
         description="Comprehensive tenant directory — monitor identity verifications, occupations, emergency contacts, and active tenancy agreements."
         stats={heroStats}
-        actions={
+        badge={
           <div className="flex flex-wrap items-center gap-2">
             <Link
               href="/admin/add-new-tenant?returnTo=/dashboard/property-manager/tenants"
@@ -103,12 +102,10 @@ export default async function Page() {
         }
       />
 
-      <DashboardGridItem title={`Tenant Directory (${totalTenants})`}>
-        <TenantsManager
-          tenants={tenantsList}
-          basePath="/dashboard/property-manager/tenants"
-        />
-      </DashboardGridItem>
+      <TenantsManager
+        tenants={tenantsList}
+        basePath="/dashboard/property-manager/tenants"
+      />
     </div>
   );
 }

@@ -113,7 +113,7 @@ export default async function Page() {
             </div>
           </div>
 
-          <DashboardGridItem title="Profile Photo">
+          <DashboardGridItem title="Profile Information">
           <ProfilePhoto
             profile={profile}
             organizationId={organizationId}

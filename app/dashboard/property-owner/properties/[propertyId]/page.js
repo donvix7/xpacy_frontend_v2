@@ -176,6 +176,7 @@ export default async function Page({ params }) {
             organizationName={organizationName}
             basePath="/dashboard/property-owner"
             dataErrorMessages={dataErrorMessages}
+            canManage={false}
         />
     );
 }

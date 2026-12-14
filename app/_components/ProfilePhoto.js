@@ -1,10 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { useRef, useTransition } from "react";
+import { useId, useRef, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { Mail, Phone } from "lucide-react";
+import { Building2, Camera, Mail, Phone } from "lucide-react";
 import { uploadDisplayPhoto } from "../_lib/action";
 import SpinnerMini from "./SpinnerMini";
 import { compressImages } from "../_lib/image-compression";
@@ -15,7 +15,9 @@ export default function ProfilePhoto({
   organizationId,
   organizationRole,
   organizationName,
+  readOnly = false,
 }) {
+  const inputId = useId();
   const fileInputRef = useRef(null);
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -85,9 +87,43 @@ export default function ProfilePhoto({
   };
 
   return (
-    <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-      <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center">
-        <div className="relative flex h-[100px] w-[100px] shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-gray-200">
+    <div className="flex flex-col-reverse gap-6 sm:flex-row sm:items-center sm:justify-center sm:gap-8">
+      <div className="min-w-0  flex-1 space-y-4 ">
+        <div className="space-y-2 items-center  justify-center">
+           <h2 className="truncate flex items-center justify-center sm:items-start sm:justify-start tracking-tight text-ink text-5xl sm:leading-tight">
+            {fullName || "Profile Information"}
+          </h2>
+          {organizationId && (
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className="inline-flex items-center justify-center rounded-full bg-primary-50 px-3 py-1 text-xs font-semibold capitalize text-primary ring-1 ring-inset ring-primary/15">
+                {organizationRole?.replace(/[_-]/g, " ") || "Role unavailable"}
+              </span>
+              {organizationName && (
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-mute">
+                  <Building2 className="h-3.5 w-3.5 shrink-0 text-primary/80" aria-hidden="true" />
+                  <span>{organizationName}</span>
+                </span>
+              )}
+            </div>
+          )}
+
+         
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-mute">
+          <span className="inline-flex min-w-0 items-center gap-1.5">
+            <Mail className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <span className="truncate text-ink/80">{email || "No email on file"}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 font-mono text-[13px] text-ink/80">
+            <Phone className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            <span>{phone || "No phone number"}</span>
+          </span>
+        </div>
+      </div>
+
+      <div className="flex shrink-0 flex-col items-center gap-3">
+        <div className="relative flex h-28 w-28 items-center justify-center overflow-hidden rounded-full border-2 border-line bg-soft shadow-md ring-4 ring-primary/10 sm:h-36 sm:w-36">
           {isPending ? (
             <SpinnerMini />
           ) : (
@@ -100,55 +136,31 @@ export default function ProfilePhoto({
             />
           )}
         </div>
-
-        <div className="min-w-0 space-y-1.5">
-          <p className="truncate text-lg font-semibold text-ink">
-            {fullName || "Profile photo"}
-          </p>
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-mute">
-            <span className="inline-flex min-w-0 items-center gap-1.5">
-              <Mail className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-              <span className="truncate">{email || "No email on file"}</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5 font-mono">
-              <Phone className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-              <span>{phone || "No phone number"}</span>
-            </span>
-          </div>
-          <p className="font-mono text-[11.5px] text-mute">
-            PNG, JPEG under 15MB
-          </p>
-        </div>
-      </div>
-
-      <div className="flex shrink-0 flex-col items-start gap-3.5 lg:items-end">
-        {organizationId && (
-          <div className="text-left lg:text-right">
-            {organizationName && (
-              <p className="text-xs text-gray-500">{organizationName}</p>
-            )}
-            <span className="inline-flex rounded-full bg-primary-50 px-3 py-1 text-sm font-semibold capitalize text-primary">
-              {organizationRole?.replace(/[_-]/g, " ") || "Role unavailable"}
+        {!readOnly && (
+          <div className="flex flex-col items-center gap-1.5">
+            <label
+              className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:opacity-90"
+              htmlFor={inputId}
+            >
+              <input
+                ref={fileInputRef}
+                disabled={isPending}
+                type="file"
+                id={inputId}
+                className="hidden"
+                onChange={handleChange}
+                accept="image/png, image/jpeg, image/webp"
+              />
+              <Camera className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                {rawPicture ? "Replace Picture" : "Upload Picture"}
+              </span>
+            </label>
+            <span className="text-center font-mono text-[11px] text-mute">
+              PNG, JPEG or WEBP · Max 15MB
             </span>
           </div>
         )}
-        <label
-          className="flex cursor-pointer items-center justify-center rounded-lg bg-primary px-3.5 py-3 font-mono font-bold text-white"
-          htmlFor="profile"
-        >
-          <input
-            ref={fileInputRef}
-            disabled={isPending}
-            type="file"
-            id="profile"
-            className="hidden"
-            onChange={handleChange}
-            accept="image/png, image/jpeg, image/webp"
-          />
-          <span>
-            {rawPicture ? "Replace Picture" : "Upload Picture"}
-          </span>
-        </label>
       </div>
     </div>
   );

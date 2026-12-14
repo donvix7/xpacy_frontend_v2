@@ -3,7 +3,7 @@ import FacilityMediaLibrary from "@/app/_components/FacilityMediaLibrary";
 
 export const metadata = {
   title: "Media Library | Property Owner",
-  description: "Upload, preview, and reuse all property images and videos.",
+  description: "Preview and browse property images and videos.",
 };
 
 export default async function PropertyOwnerMediaPage() {
@@ -23,6 +23,7 @@ export default async function PropertyOwnerMediaPage() {
       today={today}
       basePath="/dashboard/property-owner"
       roleLabel="Property owner"
+      canManage={false}
     />
   );
 }

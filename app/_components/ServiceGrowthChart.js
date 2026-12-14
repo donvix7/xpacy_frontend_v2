@@ -9,7 +9,7 @@ const ServiceGrowthChart = ({ services = [] }) => {
   const counts = Object.fromEntries(keys.map((key) => [key, 0]));
   let datedCount = 0;
   for (const service of records) {
-    const date = getReportDate(service, ["created_at", "createdAt", "requested_at", "request_date", "scheduled_date", "date"]);
+    const date = getReportDate(service, ["created_at", "createdAt", "scheduledAt", "requested_at", "request_date", "scheduled_date", "date"]);
     if (!date) continue;
     const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
     if (key in counts) { counts[key] += 1; datedCount += 1; }

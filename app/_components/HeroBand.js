@@ -6,10 +6,26 @@ export default function HeroBand({
   actions,
   stats = [],
   children,
+  backgroundImage = null,
   className = "",
 }) {
   return (
     <section className={`relative overflow-hidden rounded-2xl border border-line bg-side text-side-ink ${className}`}>
+      {backgroundImage && (
+        <>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={backgroundImage}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-side from-15% via-side/80 via-50% to-side/15"
+          />
+        </>
+      )}
       <div className="relative z-10 flex flex-col gap-6 p-5 sm:p-7">
         <div className="flex flex-wrap items-start justify-between gap-5">
           <div className="min-w-0">
@@ -42,7 +58,11 @@ export default function HeroBand({
             {stats.map((stat, i) => (
               <div
                 key={stat.label || i}
-                className="rounded-xl border border-white/15 bg-white/10 p-3.5 backdrop-blur-sm sm:p-4"
+                className={`rounded-xl border border-white/15 p-3.5 sm:p-4 ${
+                  backgroundImage
+                    ? "bg-side/50 backdrop-blur-md"
+                    : "bg-white/10 backdrop-blur-sm"
+                }`}
               >
                 <dt className="text-[10px] font-medium uppercase tracking-[0.12em] text-side-mute">
                   {stat.label}

@@ -64,8 +64,8 @@ export default function PMHeroSection({ banners = [], isAuthenticated = false })
       </div>
 
       {/* 2. Cinematic Navy & Gradient Dark Overlays */}
-      <div className="absolute inset-0 z-1 bg-gradient-to-r from-[#14242f]/30 via-[#203645]/40 to-[#14242f]/50" />
-      <div className="absolute inset-0 z-1 bg-gradient-to-t from-[#14242f]/5 via-transparent to-black/20" />
+      <div className="absolute inset-0 z-1 bg-gradient-to-r from-[#0d1a24]/85 via-[#14242f]/75 to-[#14242f]/55" />
+      <div className="absolute inset-0 z-1 bg-gradient-to-t from-[#0d1a24]/60 via-transparent to-[#0d1a24]/30" />
 
       {/* 3. Subtle ambient light accents */}
       <div className="absolute top-1/4 -left-48 w-96 h-96 bg-primary-700/25 blur-[130px] rounded-full pointer-events-none z-2" />
@@ -82,7 +82,7 @@ export default function PMHeroSection({ banners = [], isAuthenticated = false })
             </span>
           </h1>
 
-          <p className="max-w-xl font-mono text-[15px] leading-relaxed text-gray-200 sm:text-base md:text-lg">
+          <p className="max-w-xl font-mono text-[15px] leading-relaxed text-white/85 sm:text-base md:text-lg">
             From lease signing to maintenance requests. Tenant portals, owner
             portals, automated workflows &amp; AI-powered operations — one
             unified platform.

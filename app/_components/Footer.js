@@ -16,7 +16,7 @@ import {
 
 export default function Footer() {
   return (
-    <footer className="flex flex-col gap-10 bg-primary-900 px-5 py-12 text-white sm:px-6 md:px-[7%] md:pt-16 md:pb-8">
+    <footer className="flex flex-col gap-10 border-t border-line/20 bg-side px-5 py-12 text-white sm:px-6 md:px-[7%] md:pt-16 md:pb-8">
          <div className="flex flex-col items-center gap-2.5">
             <img
               src="/xpacy-footer-logo.png"
@@ -39,7 +39,7 @@ export default function Footer() {
           </p>
           <nav
             aria-label="Company links"
-            className="flex flex-col font-mono text-sm font-medium "
+            className="flex flex-col !bg-transparent font-mono text-sm font-medium "
           >
             <Link href="/" className="inline-flex min-h-9 items-center gap-2.5 text-white/90 transition-colors hover:text-white">
               <Home className="h-4 w-4 shrink-0 text-side-mute" aria-hidden="true" />
@@ -136,7 +136,7 @@ export default function Footer() {
           </p>
           <nav
             aria-label="Help links"
-            className="flex flex-col space-y-1.5 font-mono text-sm font-medium sm:space-y-2 md:items-start"
+            className="flex flex-col !bg-transparent space-y-1.5 font-mono text-sm font-medium sm:space-y-2 md:items-start"
           >
             <Link href="/contact" className="inline-flex min-h-9 items-center gap-2.5 text-white/90 transition-colors hover:text-white">
               <LifeBuoy className="h-4 w-4 shrink-0 text-side-mute" aria-hidden="true" />

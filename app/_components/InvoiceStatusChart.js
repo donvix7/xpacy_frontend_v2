@@ -5,6 +5,8 @@ const STATUS_LABELS = {
   paid: "Paid", pending: "Pending", overdue: "Overdue", partial: "Partially Paid",
   "partially-paid": "Partially Paid", cancelled: "Cancelled", canceled: "Cancelled",
   refunded: "Refunded", draft: "Draft", unpaid: "Unpaid",
+  successful: "Successful", success: "Successful", completed: "Completed",
+  failed: "Failed", active: "Active",
 };
 
 const InvoiceStatusChart = ({ invoices = [], currency = false }) => {

@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { ArrowUpRight, Pencil, Plus, Receipt } from "lucide-react";
+import { Plus, Receipt } from "lucide-react";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DataTable from "@/app/_components/DataTable";
 import EmptyState from "@/app/_components/EmptyState";
+import ExpenseOptionsMenu from "@/app/_components/ExpenseOptionsMenu";
 import HeroBand from "@/app/_components/HeroBand";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 
@@ -44,6 +45,7 @@ export default function ExpensesListView({
     expenses = [],
     basePath = "/dashboard/property-owner",
     dataErrorMessages = [],
+    canManage = true,
 }) {
     const list = Array.isArray(expenses) ? expenses : [];
     const expensesHref = `${basePath}/expenses`;
@@ -103,14 +105,16 @@ export default function ExpensesListView({
                     },
                     { label: "Categories", value: categoriesCount, hint: "Distinct cost types" },
                 ]}
-                actions={
-                    <Link
-                        href={addHref}
-                        className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
-                    >
-                        <Plus className="h-4 w-4" aria-hidden="true" />
-                        Create expense
-                    </Link>
+                badge={
+                    canManage ? (
+                        <Link
+                            href={addHref}
+                            className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
+                        >
+                            <Plus className="h-4 w-4" aria-hidden="true" />
+                            Create expense
+                        </Link>
+                    ) : null
                 }
             />
 
@@ -119,9 +123,13 @@ export default function ExpensesListView({
                     <EmptyState
                         icon={<Receipt className="h-10 w-10 text-primary" aria-hidden="true" />}
                         title="No expenses recorded"
-                        message="Start tracking maintenance bills, utilities, and operating expenses."
-                        cta="Create expense"
-                        link={addHref}
+                        message={
+                            canManage
+                                ? "Start tracking maintenance bills, utilities, and operating expenses."
+                                : "No expenses have been recorded yet."
+                        }
+                        cta={canManage ? "Create expense" : undefined}
+                        link={canManage ? addHref : undefined}
                     />
                 ) : (
                     <DataTable
@@ -203,21 +211,13 @@ export default function ExpensesListView({
                                     const expId = exp.id || exp._id;
                                     if (!expId) return null;
                                     return (
-                                        <div className="flex items-center justify-end gap-2">
-                                            <Link
-                                                href={`/admin/add-new-expense?expenseId=${encodeURIComponent(expId)}&returnTo=${encodeURIComponent(expensesHref)}`}
-                                                className="inline-flex items-center gap-1 rounded-lg border border-line bg-card px-2.5 py-1 text-xs font-semibold text-ink transition-colors hover:border-primary hover:text-primary"
-                                            >
-                                                <Pencil className="h-3 w-3" />
-                                                Edit
-                                            </Link>
-                                            <Link
-                                                href={`${expensesHref}/${encodeURIComponent(expId)}`}
-                                                className="inline-flex items-center gap-1 rounded-lg border border-line bg-card px-2.5 py-1 text-xs font-semibold text-ink transition-colors hover:border-primary hover:text-primary"
-                                            >
-                                                View
-                                                <ArrowUpRight className="h-3.5 w-3.5" />
-                                            </Link>
+                                        <div className="flex items-center justify-end">
+                                            <ExpenseOptionsMenu
+                                                expenseId={expId}
+                                                detailHref={`${expensesHref}/${encodeURIComponent(expId)}`}
+                                                editHref={`/admin/add-new-expense?expenseId=${encodeURIComponent(expId)}&returnTo=${encodeURIComponent(expensesHref)}`}
+                                                canManage={canManage}
+                                            />
                                         </div>
                                     );
                                 },

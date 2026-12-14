@@ -4,7 +4,7 @@ import { getSettledErrorMessages } from "@/app/_lib/api-error";
 
 export const metadata = {
     title: "Property Media | Xpacy",
-    description: "View and manage photos, videos, floor plans, and virtual tours linked to this property.",
+    description: "View photos, videos, floor plans, and virtual tours linked to this property.",
 };
 
 export default async function PropertyMediaPage({ params }) {
@@ -31,6 +31,7 @@ export default async function PropertyMediaPage({ params }) {
             propertyId={propertyId}
             propertyName={property?.name || property?.property_name || null}
             dataErrorMessages={dataErrorMessages}
+            canManage={false}
         />
     );
 }

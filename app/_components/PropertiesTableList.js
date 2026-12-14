@@ -11,6 +11,7 @@ import DataTable from "./DataTable";
 import { Suspense } from "react";
 import { ArrowUpRight, Building2 } from "lucide-react";
 import { getEntityImageUrl } from "@/app/_lib/media-url";
+import MobilePropertyCard from "./MobilePropertyCard";
 
 const legacyTableHeadings = [
     { heading: "Property" },
@@ -183,126 +184,16 @@ export default function PropertiesTableList({ properties, bookings = [], paginat
         );
     };
 
-    const renderMobileCard = (property) => {
-        const activeBooking = getActiveBooking(property.id || property._id);
-        const name = property?.property_name || property?.name || "Untitled property";
-        const status = property?.status || property?.property_status || "N/A";
-        const location = [property?.city, property?.state].filter(Boolean).join(", ") || property?.address || "Location unavailable";
-        const Views = property?.views || "N/A";
-        const Featured = property?.featured ? "Yes" : "No";
-
+    const renderMobileCard = (property, index) => {
+        const propId = property.id || property._id;
+        const activeBooking = getActiveBooking(propId);
         return (
-            <div key={property.id || property._id} className="flex flex-col gap-4 p-4 border-b border-line bg-card last:border-0 w-full rounded-xl border">
-                <div className="flex items-start justify-between gap-4">
-                    <div className="flex flex-col items-center gap-3 relative w-full">
-                        <div className="flex items-start justify-between w-full gap-3">
-                            <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-soft border border-line">
-                                <Image
-                                    src={getEntityImageUrl(property)}
-                                    alt={name}
-                                    className="object-cover"
-                                    fill
-                                    unoptimized
-                                />
-                            </div>
-                            <div className="min-w-0 self-end">
-                                <PropertyOptionsMenu id={property.id || property._id} />
-                            </div>
-                        </div>
-
-                        <div className="flex flex-col gap-y-3 w-full">
-                            <div className="flex justify-between items-center gap-2">
-                                <label className="text-sm text-mute">Name</label>
-                                <span className="text-sm font-semibold text-ink truncate max-w-[200px]" title={name}>
-                                    {name}
-                                </span>
-                            </div>
-
-                            <div className="flex justify-between items-center gap-2">
-                                <label className="text-sm text-mute">Location</label>
-                                <div className="flex items-center text-xs text-mute truncate max-w-[200px]">
-                                    <FaMapMarkerAlt size={10} className="mr-1 shrink-0 text-mute" />
-                                    <span className="truncate">{location}</span>
-                                </div>
-                            </div>
-
-                            {isOrganizationProperty ? (
-                                <div className="flex justify-between items-center">
-                                    <label className="text-sm text-mute">Type</label>
-                                    <span className="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold capitalize w-fit bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-200">
-                                        {(property.propertyType || "N/A").replaceAll("_", " ")}
-                                    </span>
-                                </div>
-                            ) : (
-                                <div className="flex justify-between items-center">
-                                    <label className="text-sm text-mute">Price</label>
-                                    <span className="text-sm font-bold text-primary font-mono">
-                                        {property.property_price ? formatCurrency(property.property_price) : "N/A"}
-                                    </span>
-                                </div>
-                            )}
-
-                            <div className="flex flex-col gap-2 p-3 text-sm text-mute bg-soft rounded-lg border border-line/60">
-                                {isOrganizationProperty ? (
-                                    <>
-                                        <div className="flex justify-between items-center text-xs">
-                                            <span className="font-semibold text-mute">Units</span>
-                                            <span className="font-semibold text-ink tabular-nums">
-                                                {property.totalUnits ?? property._count?.units ?? "N/A"}
-                                            </span>
-                                        </div>
-                                        <div className="flex justify-between items-center text-xs">
-                                            <span className="font-semibold text-mute">Buildings</span>
-                                            <span className="font-semibold text-ink tabular-nums">
-                                                {property._count?.buildings ?? "N/A"}
-                                            </span>
-                                        </div>
-                                        {property.organization?.name && (
-                                            <div className="flex justify-between items-center text-xs">
-                                                <span className="font-semibold text-mute">Organization</span>
-                                                <span className="font-semibold text-ink truncate max-w-[140px]">
-                                                    {property.organization.name}
-                                                </span>
-                                            </div>
-                                        )}
-                                        <div className="flex justify-between items-center text-xs">
-                                            <span className="font-semibold text-mute">Status</span>
-                                            <StatusChips status={status} />
-                                        </div>
-                                    </>
-                                ) : (
-                                    <>
-                                        <div className="flex justify-between items-center text-xs">
-                                            <span className="font-semibold text-mute">Views</span>
-                                            <span className="font-medium text-ink tabular-nums">{Views}</span>
-                                        </div>
-                                        <div className="flex justify-between items-center text-xs">
-                                            <span className="font-semibold text-mute">Property Status</span>
-                                            <StatusChips status={status} />
-                                        </div>
-                                        <div className="flex justify-between items-center text-xs">
-                                            <span className="font-semibold text-mute">Availability</span>
-                                            <StatusChips status={property.availability_status || "N/A"} />
-                                        </div>
-                                        <div className="flex justify-between items-center text-xs">
-                                            <span className="font-semibold text-mute">Featured</span>
-                                            <span className="font-medium text-ink">{Featured}</span>
-                                        </div>
-                                        {(property.reserve_amount || activeBooking?.amount) && (
-                                            <div className="flex justify-between items-center text-xs pt-1.5 border-t border-line">
-                                                <span className="font-semibold text-mute">Reserve</span>
-                                                <span className="font-bold text-primary font-mono">
-                                                    {formatCurrency(property.reserve_amount || activeBooking?.amount)}
-                                                </span>
-                                            </div>
-                                        )}
-                                    </>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
+            <MobilePropertyCard
+                key={propId ?? index}
+                property={property}
+                activeBooking={activeBooking}
+                isOrganizationProperty={isOrganizationProperty}
+            />
         );
     };
 

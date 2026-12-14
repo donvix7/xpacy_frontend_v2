@@ -46,28 +46,32 @@ const DeleteBookingModal = ({ bookingId, onClose }) => {
     );
 };
 
-export default function BookingOptionsMenu({ id }) {
+export default function BookingOptionsMenu({ id, readOnly = false }) {
     const tableOptions = [
         {
             label: "View booking",
             href: `/admin/booking-details/${id}`,
             icon: <VscNote className="text-gray-400" />
         },
-        {
-            label: "Edit booking",
-            href: `/admin/edit-booking/${id}`,
-            icon: <CiEdit className="text-gray-400" />
-        },
-        {
-            label: "Issue invoice",
-            href: `/dashboard/admin/bookings/issue-invoice/${id}`,
-            icon: <MdOutlineReceipt className="text-gray-400" />
-        },
-        {
-            label: "Delete booking",
-            icon: <RiDeleteBin6Line className="text-gray-400" />,
-            modal: <DeleteBookingModal bookingId={id} />
-        },
+        ...(readOnly
+            ? []
+            : [
+                  {
+                      label: "Edit booking",
+                      href: `/admin/edit-booking/${id}`,
+                      icon: <CiEdit className="text-gray-400" />,
+                  },
+                  {
+                      label: "Issue invoice",
+                      href: `/dashboard/admin/bookings/issue-invoice/${id}`,
+                      icon: <MdOutlineReceipt className="text-gray-400" />,
+                  },
+                  {
+                      label: "Delete booking",
+                      icon: <RiDeleteBin6Line className="text-gray-400" />,
+                      modal: <DeleteBookingModal bookingId={id} />,
+                  },
+              ]),
     ];
 
     return (

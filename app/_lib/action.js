@@ -6256,6 +6256,7 @@ export async function createPropertyBooking(bookingData, propertyId = null) {
       headers,
       body: JSON.stringify(payload),
     });
+    console.log(responsein)
 
     if ((response.status === 404 || response.status === 405) && propertyId) {
       response = await safeFetch(

@@ -42,6 +42,7 @@ import {
 } from "@/app/_components/PropertyActionControls";
 import {
     DEFAULT_PROPERTY_IMAGE,
+    getEntityImageUrl,
     resolvePropertyImage,
 } from "@/app/_lib/media-url";
 
@@ -343,6 +344,7 @@ export default function PropertyDetailsView({
     organizationName = null,
     basePath = "/dashboard/property-owner",
     dataErrorMessages = [],
+    canManage = true,
 }) {
     const property = normalizeProperty(rawProperty);
     const details = buildDetailRows(property, basePath, organizationName);
@@ -464,6 +466,8 @@ export default function PropertyDetailsView({
         .filter(Boolean)
         .join(", ");
 
+    const heroImage = getEntityImageUrl(property, DEFAULT_PROPERTY_IMAGE);
+
     return (
         <div className="space-y-8 p-2 sm:p-4">
             {dataErrorMessages.length > 0 ? (
@@ -484,23 +488,28 @@ export default function PropertyDetailsView({
                 title={property.name}
                 description={`${locationText || "No address provided"}${property.postalCode ? ` · ${property.postalCode}` : ""}`}
                 badge={<StatusChips status={property.status} />}
+                backgroundImage={heroImage}
                 stats={heroStats}
                 actions={
                     <>
-                        <Link
-                            href={`/admin/add-new-property?propertyId=${encodeURIComponent(property.id)}&returnTo=${encodeURIComponent(`${basePath}/properties/${property.id}`)}`}
-                            className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-3.5 py-2 text-[12.5px] font-semibold text-side transition-colors hover:bg-white"
-                        >
-                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                            Edit property
-                        </Link>
-                        <Link
-                            href={`/admin/add-new-maintenance?propertyId=${encodeURIComponent(property.id)}&returnTo=${encodeURIComponent(`${basePath}/properties/${property.id}`)}`}
-                            className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-[12.5px] font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20"
-                        >
-                            <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
-                            Maintenance request
-                        </Link>
+                        {canManage && (
+                            <>
+                                <Link
+                                    href={`/admin/add-new-property?propertyId=${encodeURIComponent(property.id)}&returnTo=${encodeURIComponent(`${basePath}/properties/${property.id}`)}`}
+                                    className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-3.5 py-2 text-[12.5px] font-semibold text-side transition-colors hover:bg-white"
+                                >
+                                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                                    Edit property
+                                </Link>
+                                <Link
+                                    href={`/admin/add-new-maintenance?propertyId=${encodeURIComponent(property.id)}&returnTo=${encodeURIComponent(`${basePath}/properties/${property.id}`)}`}
+                                    className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-[12.5px] font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20"
+                                >
+                                    <Wrench className="h-3.5 w-3.5" aria-hidden="true" />
+                                    Maintenance request
+                                </Link>
+                            </>
+                        )}
                         <Link
                             href={`${basePath}/properties/${encodeURIComponent(property.id)}/documents`}
                             className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-[12.5px] font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20"
@@ -508,11 +517,13 @@ export default function PropertyDetailsView({
                             <Files className="h-3.5 w-3.5" aria-hidden="true" />
                             All Documents
                         </Link>
-                        <DeletePropertyButton
-                            propertyId={property.id}
-                            propertyName={property.name}
-                            redirectTo={`${basePath}/properties`}
-                        />
+                        {canManage && (
+                            <DeletePropertyButton
+                                propertyId={property.id}
+                                propertyName={property.name}
+                                redirectTo={`${basePath}/properties`}
+                            />
+                        )}
                     </>
                 }
             />
@@ -665,16 +676,18 @@ export default function PropertyDetailsView({
 
             {/* ---------- Managers & Owners (DataTable) ---------- */}
             <DashboardGridItem title={`Managers & Owners (${peopleList.length})`}>
-                <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
-                    <AddManagerButton
-                        propertyId={property.id}
-                        availableMembers={availableMembers}
-                    />
-                    <AddOwnerButton
-                        propertyId={property.id}
-                        availableOwners={availableOwners}
-                    />
-                </div>
+                {canManage && (
+                    <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
+                        <AddManagerButton
+                            propertyId={property.id}
+                            availableMembers={availableMembers}
+                        />
+                        <AddOwnerButton
+                            propertyId={property.id}
+                            availableOwners={availableOwners}
+                        />
+                    </div>
+                )}
                 {peopleList.length === 0 ? (
                     <EmptyState
                         icon={<Users className="h-10 w-10 text-primary" aria-hidden="true" />}
@@ -751,20 +764,25 @@ export default function PropertyDetailsView({
                                     </div>
                                 ),
                             },
-                            {
-                                heading: "",
-                                align: "right",
-                                render: (person) =>
-                                    person.group === "Manager" && (person.id || person.userId) ? (
-                                        <div className="flex justify-end">
-                                            <RemoveManagerButton
-                                                propertyId={property.id}
-                                                managerId={person.id || person.userId}
-                                                managerName={personName(person)}
-                                            />
-                                        </div>
-                                    ) : null,
-                            },
+                            ...(canManage
+                                ? [
+                                      {
+                                          heading: "",
+                                          align: "right",
+                                          render: (person) =>
+                                              person.group === "Manager" &&
+                                              (person.id || person.userId) ? (
+                                                  <div className="flex justify-end">
+                                                      <RemoveManagerButton
+                                                          propertyId={property.id}
+                                                          managerId={person.id || person.userId}
+                                                          managerName={personName(person)}
+                                                      />
+                                                  </div>
+                                              ) : null,
+                                      },
+                                  ]
+                                : []),
                         ]}
                     />
                 )}
@@ -772,15 +790,17 @@ export default function PropertyDetailsView({
 
             {/* ---------- Property Tenants (DataTable) ---------- */}
             <DashboardGridItem title={`Tenants (${tenantsList.length})`}>
-                <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
-                    <Link
-                        href={`/admin/add-new-tenant?propertyId=${encodeURIComponent(property.id)}&returnTo=${encodeURIComponent(`${basePath}/properties/${property.id}`)}`}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-primary/90"
-                    >
-                        <Plus className="h-3.5 w-3.5" />
-                        Add tenant
-                    </Link>
-                </div>
+                {canManage && (
+                    <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
+                        <Link
+                            href={`/admin/add-new-tenant?propertyId=${encodeURIComponent(property.id)}&returnTo=${encodeURIComponent(`${basePath}/properties/${property.id}`)}`}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-primary/90"
+                        >
+                            <Plus className="h-3.5 w-3.5" />
+                            Add tenant
+                        </Link>
+                    </div>
+                )}
                 {tenantsList.length === 0 ? (
                     <EmptyState
                         icon={<UserRound className="h-10 w-10 text-primary" aria-hidden="true" />}

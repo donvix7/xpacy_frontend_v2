@@ -41,7 +41,7 @@ export default function PMBottomCta() {
         <div className="mt-8 flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row sm:gap-4">
           <a
             href="#demo-form-card"
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-white px-8 py-4 font-sans text-base font-bold text-primary shadow-xl transition-all duration-200 hover:bg-secondary-100 hover:shadow-2xl group cursor-pointer sm:w-auto"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#ffffff] px-8 py-4 font-sans text-base font-bold text-[#1f3a52] shadow-xl transition-all duration-200 hover:bg-[#f5f0e7] hover:shadow-2xl group cursor-pointer sm:w-auto"
           >
             <span>Book a Free Demo</span>
             <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />

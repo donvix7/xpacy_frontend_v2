@@ -90,6 +90,7 @@ export default async function Page({ searchParams }) {
         <PropertyOwnerServicesTable
           services={paginatedServices}
           pagination={pagination}
+          canManage={false}
         />
       </DashboardGridItem>
     </div>

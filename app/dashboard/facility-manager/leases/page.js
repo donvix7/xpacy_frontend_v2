@@ -80,7 +80,7 @@ export default async function Page() {
                 title="Leases"
                 description="Manage lease agreements across your portfolio — track active tenancies, pending approvals, and expired contracts in one place."
                 stats={heroStats}
-                actions={
+                badge={
                     <Link
                         href="/admin/add-new-lease?returnTo=/dashboard/facility-manager/leases"
                         className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"

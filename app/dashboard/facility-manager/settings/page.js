@@ -26,13 +26,9 @@ export default async function Page() {
     getActiveOrganizationRole(),
   ]);
   const dataErrorMessages = getSettledErrorMessages(results);
-
   const profile = results[0].status === "fulfilled" ? results[0].value : null;
-  const organizationResult =
-    results[1].status === "fulfilled" ? results[1].value : null;
-  const organizationRole =
-    results[2].status === "fulfilled" ? results[2].value : "";
-
+  const organizationResult = results[1].status === "fulfilled" ? results[1].value : null;
+  const organizationRole = results[2].status === "fulfilled" ? results[2].value : null;
   const organization =
     organizationResult?.organization ||
     organizationResult?.data?.organization ||
@@ -97,9 +93,7 @@ export default async function Page() {
 
   return (
     <div className="space-y-8 p-2">
-      {dataErrorMessages.length > 0 ? (
-        <DataErrorNotice messages={dataErrorMessages} />
-      ) : null}
+      {dataErrorMessages.length > 0 ? <DataErrorNotice messages={dataErrorMessages} /> : null}
       <MobileDashboardHeader />
 
       {/* ---------- Hero summary ---------- */}
@@ -119,30 +113,7 @@ export default async function Page() {
             </div>
           </div>
 
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {heroStats.map((stat) => (
-              <div
-                key={stat.label}
-                className="rounded-xl border border-white/15 bg-white/10 p-3.5 backdrop-blur-sm sm:p-4"
-              >
-                <dt className="text-[11px] font-medium uppercase tracking-[0.12em] text-side-mute">
-                  {stat.label}
-                </dt>
-                <dd className="mt-1 truncate text-[18px] font-semibold leading-tight tracking-[-0.3px] text-white sm:text-[20px]">
-                  {stat.value}
-                </dd>
-                <p className="mt-1.5 truncate text-[11.5px] text-side-mute">
-                  {stat.hint}
-                </p>
-              </div>
-            ))}
-          </dl>
-        </div>
-      </section>
-
-      {/* ---------- Existing sections ---------- */}
-      <div className="flex flex-col gap-12">
-        <DashboardGridItem title="Profile Photo">
+          <DashboardGridItem title="Profile Information">
           <ProfilePhoto
             profile={profile}
             organizationId={organizationId}
@@ -150,6 +121,12 @@ export default async function Page() {
             organizationName={organization?.name}
           />
         </DashboardGridItem>
+        </div>
+      </section>
+
+      {/* ---------- Existing sections ---------- */}
+      <div className="flex flex-col gap-12">
+        
 
         <DashboardGridItem title="Personal Information">
           <ProfileForm profile={profile} />

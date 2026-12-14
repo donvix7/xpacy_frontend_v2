@@ -6,7 +6,6 @@ import {
 } from "@/app/_lib/data-services";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import EmptyState from "@/app/_components/EmptyState";
-import ScheduleInspection from "@/app/_components/ScheduleInspection";
 import InspectionsTable from "@/app/_components/InspectionsTable";
 import { isInspectionBooking, parseBookingDate } from "@/app/_lib/utils";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
@@ -107,7 +106,7 @@ export default async function Page() {
                 Inspections
               </h1>
               <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-side-mute">
-                Schedule and track inspections across your properties — see what's upcoming, completed and pending.
+                Track inspections across your properties — see what's upcoming, completed and pending.
               </p>
             </div>
           </div>
@@ -139,14 +138,13 @@ export default async function Page() {
       <DashboardGridItem title="Property Inspections">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-4">
           <p className="font-mono text-sm text-gray-500">
-            Schedule and track inspections for your properties.
+            Track upcoming, completed, and pending inspections for your properties.
           </p>
-          <ScheduleInspection properties={properties} />
         </div>
         {inspections.length > 0 ? (
           <InspectionsTable inspections={inspections} />
         ) : (
-          <EmptyState message='No inspections scheduled yet. Click "Schedule Inspection" to book an inspection date for your property.' />
+          <EmptyState message="No inspections scheduled yet." />
         )}
       </DashboardGridItem>
     </div>

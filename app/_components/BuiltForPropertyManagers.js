@@ -50,15 +50,15 @@ export default function BuiltForPropertyManagers() {
   ];
 
   return (
-    <section className="border-b border-gray-200/60 bg-gray-50/70 px-5 py-14 sm:px-6 sm:py-20 md:px-[7%] md:py-28">
+    <section className="border-b border-line bg-canvas px-5 py-14 sm:px-6 sm:py-20 md:px-[7%] md:py-28">
       <div className="mx-auto max-w-7xl">
         {/* Section Header */}
         <div className="mx-auto mb-10 max-w-2xl space-y-3 text-center md:mb-14">
           
-          <h2 className="text-2xl font-bold font-sans text-primary tracking-tight">
+          <h2 className="text-2xl font-bold font-sans text-ink tracking-tight">
             Built for Property Managers
           </h2>
-          <p className="text-sm sm:text-base text-gray-600 font-mono">
+          <p className="text-sm sm:text-base text-mute font-mono">
             Every tool you need, engineered specifically to eliminate administrative bottlenecks and maximize rental yields.
           </p>
         </div>
@@ -68,7 +68,7 @@ export default function BuiltForPropertyManagers() {
           {pmServices.map((service, idx) => (
             <div
               key={idx}
-              className="group relative h-[300px] w-full overflow-hidden rounded-xl border border-primary-100 shadow-md transition-all duration-300 md:h-full md:flex-1 md:hover:flex-2 md:hover:shadow-2xl"
+              className="group relative h-[300px] w-full overflow-hidden rounded-xl border border-line shadow-md transition-all duration-300 md:h-full md:flex-1 md:hover:flex-2 md:hover:shadow-2xl"
             >
               {/* Background & Default Content View */}
               <div
@@ -91,7 +91,7 @@ export default function BuiltForPropertyManagers() {
                   </p>
                   <a
                     href="#demo-form-card"
-                    className="mt-1 inline-flex min-h-10 w-fit items-center gap-1.5 rounded-lg bg-secondary px-4 py-2 font-mono text-[12.5px] font-bold text-primary-900"
+                    className="mt-1 inline-flex min-h-10 w-fit items-center gap-1.5 rounded-lg bg-secondary px-4 py-2 font-mono text-[12.5px] font-bold text-[#14242f]"
                   >
                     <span>Book a Demo</span>
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -110,7 +110,7 @@ export default function BuiltForPropertyManagers() {
               </div>
 
               {/* Desktop hover / active expansion overlay - "Our Services" style */}
-              <div className="absolute inset-0 z-20 hidden flex-col items-center justify-center gap-3 bg-primary/95 p-6 text-center font-mono text-white opacity-0 backdrop-blur-xs transition-opacity duration-300 pointer-events-none group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 md:flex">
+              <div className="absolute inset-0 z-20 hidden flex-col items-center justify-center gap-3 bg-side/95 p-6 text-center font-mono text-white opacity-0 backdrop-blur-xs transition-opacity duration-300 pointer-events-none group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 md:flex">
                 <span className="rounded-full border border-secondary/30 bg-secondary/20 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-secondary">
                   {service.tag}
                 </span>
@@ -123,7 +123,7 @@ export default function BuiltForPropertyManagers() {
                 <div className="pt-2">
                   <a
                     href="#demo-form-card"
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-secondary px-4 py-2 font-mono text-xs font-bold text-primary-900 shadow-sm transition-colors hover:bg-secondary-500"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-secondary px-4 py-2 font-mono text-xs font-bold text-[#14242f] shadow-sm transition-colors hover:bg-secondary-500"
                   >
                     <span>Book a Demo</span>
                     <ArrowRight className="w-3.5 h-3.5" />

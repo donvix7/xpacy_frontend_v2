@@ -46,6 +46,7 @@ export default async function PropertyMediaDetailsPage({ params }) {
             basePath="/dashboard/property-owner"
             propertyId={propertyId}
             dataErrorMessages={dataErrorMessages}
+            canManage={false}
         />
     );
 }

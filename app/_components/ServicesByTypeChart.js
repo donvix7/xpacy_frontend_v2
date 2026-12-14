@@ -7,8 +7,8 @@ import { toReportArray } from "@/app/_lib/report-utils";
 const ServicesByTypeChart = ({ services = [] }) => {
   // Group services by type
   const typeCounts = toReportArray(services).reduce((acc, service) => {
-    const rawType = String(service.service_type || service.category || service.type || "Unspecified").trim();
-    const type = rawType ? rawType.toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase()) : "Unspecified";
+    const rawType = String(service.category || service.service_type || service.type || "Unspecified").trim();
+    const type = rawType ? rawType.replace(/[_-]+/g, " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase()) : "Unspecified";
     acc[type] = (acc[type] || 0) + 1;
     return acc;
   }, {});

@@ -16,14 +16,12 @@ import {
     Sofa,
     Layers,
     FileText,
-    Pencil,
     ArrowUpRight,
 } from "lucide-react";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DataTable from "@/app/_components/DataTable";
 import EmptyState from "@/app/_components/EmptyState";
 import HeroBand from "@/app/_components/HeroBand";
-import DeleteUnitButton from "@/app/_components/DeleteUnitButton";
 import StatusChips from "@/app/_components/StatusChips";
 import UnitMediaSection from "@/app/_components/UnitMediaSection";
 import { getAllMedia, getUnitById, getPropertyById } from "@/app/_lib/data-services";
@@ -285,12 +283,6 @@ export default async function ViewUnitDetailsPage({ params }) {
                 value !== undefined && value !== null && value !== "" && value !== "—"
         );
 
-    const editHref = `/admin/add-new-unit?unitId=${encodeURIComponent(
-        unit.id || unitId
-    )}&propertyId=${encodeURIComponent(id)}&returnTo=${encodeURIComponent(
-        `${baseHref}/units/${unit.id || unitId}`
-    )}`;
-
     return (
         <div className="space-y-8 p-2 sm:p-4">
             {dataErrorMessages.length > 0 ? (
@@ -312,23 +304,6 @@ export default async function ViewUnitDetailsPage({ params }) {
                     .filter(Boolean)
                     .join(" · ")}
                 badge={<StatusChips status={unitStatus} />}
-                actions={
-                    <>
-                        <Link
-                            href={editHref}
-                            className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-3.5 py-2 text-[12.5px] font-semibold text-side transition-colors hover:bg-white"
-                        >
-                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                            Edit unit
-                        </Link>
-                        <DeleteUnitButton
-                            unitId={unit.id || unitId}
-                            propertyId={id}
-                            unitLabel={unitLabel}
-                            redirectTo={`${baseHref}/units`}
-                        />
-                    </>
-                }
                 stats={[
                     { label: "Bedrooms", value: bedrooms, hint: "Sleeping rooms" },
                     { label: "Bathrooms", value: bathrooms, hint: "Bath facilities" },
@@ -375,7 +350,7 @@ export default async function ViewUnitDetailsPage({ params }) {
                 unitId={unit.id || unitId}
                 unitLabel={unitLabel}
                 baseHref={baseHref}
-                canManage
+                canManage={false}
             />
 
             {/* Leases */}

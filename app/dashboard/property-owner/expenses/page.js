@@ -5,7 +5,7 @@ import { getSettledErrorMessages } from "@/app/_lib/api-error";
 
 export const metadata = {
     title: "Expenses | Xpacy",
-    description: "Track and manage property and organization expenses.",
+    description: "View and monitor property and organization expenses.",
 };
 
 export default async function PropertyOwnerExpensesPage() {
@@ -27,6 +27,7 @@ export default async function PropertyOwnerExpensesPage() {
             expenses={expenses}
             basePath="/dashboard/property-owner"
             dataErrorMessages={dataErrorMessages}
+            canManage={false}
         />
     );
 }

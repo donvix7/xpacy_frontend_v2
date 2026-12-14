@@ -30,7 +30,7 @@ export async function generateMetadata({ params }) {
     }
 }
 
-export default async function PropertyManagerDocumentDetailsPage({ params }) {
+export default async function PropertyOwnerDocumentDetailsPage({ params }) {
     const { id } = await params;
     const results = await Promise.allSettled([fetchDocument(id)]);
     const dataErrorMessages = getSettledErrorMessages(results);
@@ -39,8 +39,9 @@ export default async function PropertyManagerDocumentDetailsPage({ params }) {
     return (
         <DocumentDetailsView
             document={document}
-            basePath="/dashboard/property-manager"
+            basePath="/dashboard/property-owner"
             dataErrorMessages={dataErrorMessages}
+            canManage={false}
         />
     );
 }

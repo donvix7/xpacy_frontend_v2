@@ -74,6 +74,7 @@ export default async function PropertyMaintenanceDetailsPage({ params }) {
             propertyId={propertyId}
             basePath="/dashboard/property-owner"
             dataErrorMessages={dataErrorMessages}
+            canManage={false}
         />
     );
 }

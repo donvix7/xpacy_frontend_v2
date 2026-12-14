@@ -11,14 +11,11 @@ import {
     MapPin,
     Wallet,
     TrendingUp,
-    Pencil,
-    Plus,
 } from "lucide-react";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DataTable from "@/app/_components/DataTable";
 import EmptyState from "@/app/_components/EmptyState";
 import HeroBand from "@/app/_components/HeroBand";
-import DeleteBuildingButton from "@/app/_components/DeleteBuildingButton";
 import StatusChips from "@/app/_components/StatusChips";
 import { getBuildingById, getPropertyById } from "@/app/_lib/data-services";
 import { formatCurrency } from "@/app/_lib/utils";
@@ -209,10 +206,6 @@ export default async function ViewBuildingDetailsPage({ params }) {
         );
     }
 
-    const currentBuildingId = building.id || buildingId;
-    const returnTo = `${baseHref}/buildings/${encodeURIComponent(currentBuildingId)}`;
-    const addUnitHref = `/admin/add-new-unit?propertyId=${encodeURIComponent(id)}&buildingId=${encodeURIComponent(currentBuildingId)}&returnTo=${encodeURIComponent(returnTo)}`;
-
     const buildingName =
         building.name || `Building ${building.id?.slice(0, 8) || ""}`;
     const totalFloors =
@@ -348,30 +341,6 @@ export default async function ViewBuildingDetailsPage({ params }) {
                 tagline="Building Profile"
                 title={buildingName}
                 description={`Building · ${propertyName}`}
-                actions={
-                    <div className="flex flex-wrap items-center gap-2">
-                        <Link
-                            href={addUnitHref}
-                            className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-3.5 py-2 text-[12.5px] font-semibold text-side transition-colors hover:bg-white"
-                        >
-                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                            Add unit
-                        </Link>
-                        <Link
-                            href={`/admin/add-new-building?buildingId=${encodeURIComponent(currentBuildingId)}&propertyId=${encodeURIComponent(id)}&returnTo=${encodeURIComponent(returnTo)}`}
-                            className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-[12.5px] font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20"
-                        >
-                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                            Edit building
-                        </Link>
-                        <DeleteBuildingButton
-                            buildingId={currentBuildingId}
-                            propertyId={id}
-                            buildingName={buildingName}
-                            redirectTo={`${baseHref}/buildings`}
-                        />
-                    </div>
-                }
                 stats={[
                     { label: "Total Floors", value: totalFloors, hint: "Building levels" },
                     {
@@ -453,31 +422,19 @@ export default async function ViewBuildingDetailsPage({ params }) {
                     <EmptyState
                         message="No units yet"
                         description="This building doesn't have any units yet."
-                        cta="Add unit"
-                        link={addUnitHref}
                         compact
                     />
                 ) : (
-                    <div className="space-y-4">
-                        <div className="flex justify-end">
-                            <Link
-                                href={addUnitHref}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary/90"
-                            >
-                                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                                Add unit
-                            </Link>
-                        </div>
-                        <DataTable
-                            headers={unitHeaders}
-                            data={units}
-                            renderRow={renderUnitRow}
-                            renderMobileCard={renderUnitMobileCard}
-                            showPagination={false}
-                            className="p-0! border-none shadow-none"
-                            emptyMessage="No units found."
-                        />
-                    </div>
+                    <DataTable
+                        headers={unitHeaders}
+                        data={units}
+                        renderRow={renderUnitRow}
+                        renderMobileCard={renderUnitMobileCard}
+                        showPagination={false}
+                        className="p-0! border-none shadow-none"
+                        emptyMessage="No units found."
+                    />
+                )}
                 )}
             </DashboardGridItem>
         </div>

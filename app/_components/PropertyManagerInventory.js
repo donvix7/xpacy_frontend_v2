@@ -16,7 +16,7 @@ const conditionStyle = {
 
 const storageKey = (propertyId) => `xpacy-inventory-${propertyId}`;
 
-export default function PropertyManagerInventory({ properties = [] }) {
+export default function PropertyManagerInventory({ properties = [], readOnly = false }) {
     // Defined inside the component to prevent hydration mismatches from
     // module-scope JSX instantiation (React icon SVGs differ between SSR & client).
     const INVENTORY_CATEGORIES = [
@@ -48,9 +48,9 @@ export default function PropertyManagerInventory({ properties = [] }) {
     }, [selectedPropertyId]);
 
     useEffect(() => {
-        if (!selectedPropertyId || Object.keys(inventory).length === 0) return;
+        if (readOnly || !selectedPropertyId || Object.keys(inventory).length === 0) return;
         localStorage.setItem(storageKey(selectedPropertyId), JSON.stringify(inventory));
-    }, [inventory, selectedPropertyId]);
+    }, [inventory, selectedPropertyId, readOnly]);
 
     const setCondition = (item, condition) => {
         setInventory(prev => ({ ...prev, [item]: condition }));
@@ -99,7 +99,7 @@ export default function PropertyManagerInventory({ properties = [] }) {
                         ))}
                     </select>
                 </div>
-                {selectedPropertyId && allItems.length > 0 && (
+                {!readOnly && selectedPropertyId && allItems.length > 0 && (
                     <button
                         type="button"
                         onClick={resetInventory}
@@ -137,16 +137,24 @@ export default function PropertyManagerInventory({ properties = [] }) {
                                 return (
                                     <div key={item} className="px-4 py-3 flex items-center justify-between gap-4">
                                         <span className="text-sm font-mono text-gray-700">{item}</span>
-                                        <select
-                                            value={condition}
-                                            onChange={(e) => setCondition(item, e.target.value)}
-                                            className={`px-3 py-1.5 rounded-full text-sm font-bold font-mono border border-gray-200 focus:outline-none ${condition ? conditionStyle[condition] : "bg-gray-50 text-gray-500"}`}
-                                        >
-                                            <option value="">Select condition</option>
-                                            {CONDITIONS.map(option => (
-                                                <option key={option} value={option}>{option}</option>
-                                            ))}
-                                        </select>
+                                        {readOnly ? (
+                                            <span
+                                                className={`px-3 py-1.5 rounded-full text-sm font-bold font-mono border border-gray-200 ${condition ? conditionStyle[condition] : "bg-gray-50 text-gray-500"}`}
+                                            >
+                                                {condition || "Not recorded"}
+                                            </span>
+                                        ) : (
+                                            <select
+                                                value={condition}
+                                                onChange={(e) => setCondition(item, e.target.value)}
+                                                className={`px-3 py-1.5 rounded-full text-sm font-bold font-mono border border-gray-200 focus:outline-none ${condition ? conditionStyle[condition] : "bg-gray-50 text-gray-500"}`}
+                                            >
+                                                <option value="">Select condition</option>
+                                                {CONDITIONS.map(option => (
+                                                    <option key={option} value={option}>{option}</option>
+                                                ))}
+                                            </select>
+                                        )}
                                     </div>
                                 );
                             })}

@@ -151,7 +151,7 @@ export default async function Page() {
 
       {/* ---------- Existing sections ---------- */}
       <div className="flex flex-col gap-12">
-        <DashboardGridItem title="Profile Photo">
+        <DashboardGridItem title="Profile Information">
           <ProfilePhoto
             profile={profile}
             organizationId={organizationId}

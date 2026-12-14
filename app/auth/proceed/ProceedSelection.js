@@ -445,7 +445,7 @@ export default function ProceedSelection({
                         {isSubmitting ? (
                             <LoaderCircle className="h-4 w-4 animate-spin" />
                         ) : null}
-                        {hasOrganizations && selectedId ? "Continue to workspace" : "Continue to dashboard"}
+                        {hasOrganizations && selectedId ? "Continue to workspace" : "Continue as Userard"}
                         {!isSubmitting && (
                             <ChevronRight aria-hidden="true" className="h-4 w-4" />
                         )}

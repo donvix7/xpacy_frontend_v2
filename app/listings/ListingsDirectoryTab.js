@@ -1,19 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Image from "next/image";
-import Link from "next/link";
 import {
-  ArrowUpRight,
   LayoutGrid,
-  MapPin,
   Maximize2,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
   SlidersHorizontal,
 } from "lucide-react";
-import { formatCurrency } from "@/app/_lib/utils";
+import ListingGradientCard from "@/app/_components/ListingGradientCard";
 import {
   DEFAULT_PROPERTY_IMAGE,
   getEntityImageUrl,
@@ -373,187 +369,54 @@ export default function ListingsDirectoryTab({ listings = [], organizationId }) 
           view === "grid" ? (
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
               {visible.map((listing) => (
-                <article
+                <ListingGradientCard
                   key={listing.key}
-                  className="overflow-hidden rounded-xl border border-primary-100 bg-white shadow-sm transition hover:shadow-md"
-                >
-                  <Link href={listing.href} className="relative block h-52 bg-gray-100">
-                    <Image
-                      src={listing.image || DEFAULT_PROPERTY_IMAGE}
-                      alt={listing.name}
-                      fill
-                      unoptimized
-                      className="object-cover"
-                    />
-                    <span className="absolute left-3 top-3 rounded-full bg-primary px-3 py-1.5 text-xs font-bold text-white">
-                      {listing.categoryName}
-                    </span>
-                  </Link>
-                  <div className="space-y-3 p-4">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <h3 className="truncate font-bold text-gray-900">
-                          {listing.name}
-                        </h3>
-                        <p className="mt-1 line-clamp-2 text-sm text-gray-500">
-                          {listing.title && listing.title !== listing.name
-                            ? listing.title
-                            : listing.description ||
-                              "View property details and availability."}
-                        </p>
-                      </div>
-                    </div>
-                    <p className="flex items-center gap-1.5 text-sm text-gray-500">
-                      {listing.address || "Location available on request"}
-                    </p>
-                    <div className="flex items-end justify-between border-t border-gray-100 pt-3">
-                      <div>
-                        <p className="text-xs text-gray-400">
-                          {listing.unit?.unitNumber
-                            ? `Unit ${listing.unit.unitNumber}`
-                            : listing.resolvedUnitType}
-                        </p>
-                        <p className="mt-1 text-sm font-extrabold text-primary">
-                          {listing.price == null
-                            ? "Price on request"
-                            : formatCurrency(listing.price)}
-                        </p>
-                      </div>
-                      <Link
-                        href={listing.href}
-                        className="rounded-lg bg-primary-50 px-3 py-2 text-sm font-bold text-primary hover:bg-primary-100"
-                      >
-                        Details
-                      </Link>
-                    </div>
-                  </div>
-                </article>
+                  listing={listing}
+                  href={listing.href}
+                  title={listing.title || listing.name}
+                  propertyName={listing.name}
+                  location={listing.address || "Location available on request"}
+                  listingType={listing.categoryName}
+                  status={listing.status || "PUBLISHED"}
+                  price={listing.price}
+                  deposit={listing.deposit}
+                  unitDisplay={
+                    listing.unit?.unitNumber
+                      ? `Unit ${listing.unit.unitNumber}`
+                      : listing.resolvedUnitType
+                  }
+                  availabilityText={listing.availabilityText}
+                  amenities={listing.amenityItems}
+                  image={listing.image}
+                  size="compact"
+                />
               ))}
             </div>
           ) : (
             <div className="flex flex-col gap-6">
-              {visible.map((listing) => {
-                const headline = listing.title || listing.name;
-                const unitDisplay = listing.unit?.unitNumber
-                  ? `Unit ${listing.unit.unitNumber}`
-                  : listing.resolvedUnitType;
-
-                return (
-                  <article
-                    key={listing.key}
-                    className="overflow-hidden rounded-2xl border border-line bg-card shadow-sm transition hover:shadow-md"
-                  >
-                    <Link
-                      href={listing.href}
-                      className="relative block h-72 w-full bg-soft sm:h-96"
-                    >
-                      <Image
-                        src={listing.image || DEFAULT_PROPERTY_IMAGE}
-                        alt={headline}
-                        fill
-                        unoptimized
-                        className="object-cover"
-                      />
-                      <span className="absolute left-4 top-4 rounded-full bg-primary px-3.5 py-1.5 text-xs font-bold text-white shadow-sm">
-                        {listing.categoryName}
-                      </span>
-                    </Link>
-
-                    <div className="space-y-5 p-5 sm:p-6">
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                        <div className="min-w-0">
-                          <Link
-                            href={listing.href}
-                            className="block text-xl font-bold text-ink transition-colors hover:text-primary sm:text-2xl"
-                          >
-                            {headline}
-                          </Link>
-                          {listing.title && listing.title !== listing.name && (
-                            <p className="mt-1 text-sm font-medium text-mute">
-                              {listing.name}
-                            </p>
-                          )}
-                          <p className="mt-2 flex items-center gap-1.5 text-sm text-mute">
-                            <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
-                            <span>
-                              {listing.address || "Location available on request"}
-                            </span>
-                          </p>
-                        </div>
-
-                        <div className="shrink-0 sm:text-right">
-                          <p className="text-2xl font-extrabold tabular-nums text-primary">
-                            {listing.price == null
-                              ? "Price on request"
-                              : formatCurrency(listing.price)}
-                          </p>
-                          {listing.deposit != null && Number(listing.deposit) > 0 && (
-                            <p className="mt-1 text-xs font-medium text-mute">
-                              Deposit: {formatCurrency(listing.deposit)}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      {listing.description && (
-                        <p className="text-sm leading-relaxed text-mute">
-                          {listing.description}
-                        </p>
-                      )}
-
-                      <dl className="grid grid-cols-2 gap-3 rounded-xl border border-line bg-soft/40 p-4 text-xs sm:grid-cols-3">
-                        <div>
-                          <dt className="text-[11px] font-semibold uppercase tracking-wider text-mute">
-                            Unit / Type
-                          </dt>
-                          <dd className="mt-1 font-semibold text-ink">
-                            {unitDisplay}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-[11px] font-semibold uppercase tracking-wider text-mute">
-                            Listing Type
-                          </dt>
-                          <dd className="mt-1 font-semibold text-ink">
-                            {listing.categoryName}
-                          </dd>
-                        </div>
-                        <div className="col-span-2 sm:col-span-1">
-                          <dt className="text-[11px] font-semibold uppercase tracking-wider text-mute">
-                            Availability
-                          </dt>
-                          <dd className="mt-1 font-semibold text-ink">
-                            {listing.availabilityText}
-                          </dd>
-                        </div>
-                      </dl>
-
-                      {listing.amenityItems.length > 0 && (
-                        <div className="flex flex-wrap gap-2">
-                          {listing.amenityItems.slice(0, 8).map((amenity, idx) => (
-                            <span
-                              key={`${amenity}-${idx}`}
-                              className="rounded-full border border-line bg-soft/60 px-3 py-1 text-xs font-medium capitalize text-ink"
-                            >
-                              {amenity}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      <div className="flex items-center justify-end border-t border-line pt-4">
-                        <Link
-                          href={listing.href}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary/90"
-                        >
-                          <span>View full details</span>
-                          <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-                        </Link>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
+              {visible.map((listing) => (
+                <ListingGradientCard
+                  key={listing.key}
+                  listing={listing}
+                  href={listing.href}
+                  title={listing.title || listing.name}
+                  propertyName={listing.name}
+                  location={listing.address || "Location available on request"}
+                  listingType={listing.categoryName}
+                  status={listing.status || "PUBLISHED"}
+                  price={listing.price}
+                  deposit={listing.deposit}
+                  unitDisplay={
+                    listing.unit?.unitNumber
+                      ? `Unit ${listing.unit.unitNumber}`
+                      : listing.resolvedUnitType
+                  }
+                  availabilityText={listing.availabilityText}
+                  amenities={listing.amenityItems}
+                  image={listing.image}
+                  size="full"
+                />
+              ))}
             </div>
           )
         ) : (

@@ -4,10 +4,10 @@ import { getSettledErrorMessages } from "@/app/_lib/api-error";
 
 export const metadata = {
     title: "Documents | Xpacy",
-    description: "Manage property and organization documents.",
+    description: "View property and organization documents.",
 };
 
-export default async function PropertyManagerDocumentsPage() {
+export default async function PropertyOwnerDocumentsPage() {
     const results = await Promise.allSettled([getAllDocuments()]);
     const dataErrorMessages = getSettledErrorMessages(results);
     const documents =
@@ -18,8 +18,9 @@ export default async function PropertyManagerDocumentsPage() {
     return (
         <DocumentsListView
             documents={documents}
-            basePath="/dashboard/property-manager"
+            basePath="/dashboard/property-owner"
             dataErrorMessages={dataErrorMessages}
+            canManage={false}
         />
     );
 }

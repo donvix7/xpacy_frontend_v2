@@ -7,7 +7,7 @@ import { updateUserProfile } from "../_lib/action";
 import toast from "react-hot-toast";
 
 
-export default function ProfileForm({ user, profile, updateAction }) {
+export default function ProfileForm({ user, profile, updateAction, readOnly = false }) {
     const [pending, startTransition] = useTransition();
     const { register, handleSubmit, formState: { errors } } = useForm({
         defaultValues: {
@@ -18,6 +18,7 @@ export default function ProfileForm({ user, profile, updateAction }) {
         }
     })
     async function onSubmit(data) {
+        if (readOnly) return;
         startTransition(async () => {
              const action = updateAction || updateUserProfile;
             const response = await action(data);
@@ -32,15 +33,15 @@ export default function ProfileForm({ user, profile, updateAction }) {
             {/* Name */}
             <div className="w-full flex lg:items-center flex-col lg:flex-row gap-4">
                 <FormInput label={"First Name"} id={"firstname"} >
-                    <input {...register("firstname", {
+                    <input disabled={readOnly} {...register("firstname", {
                         required: "Please enter your first name"
-                    })} type={"text"} name={"firstname"} id={"firstname"} placeholder={"Enter your first name"} className={`rounded-lg border bg-[#FCFEFF] px-4.5 py-3 focus:outline-none ${errors.firstname ? "border-error" : "border-primary-200"}`} />
+                    })} type={"text"} name={"firstname"} id={"firstname"} placeholder={"Enter your first name"} className={`rounded-lg border bg-[#FCFEFF] px-4.5 py-3 focus:outline-none disabled:bg-gray-100 disabled:cursor-not-allowed ${errors.firstname ? "border-error" : "border-primary-200"}`} />
                     {errors.firstname && <span className="-mt-2 text-xs text-error">{errors.firstname.message}</span>}
                 </FormInput>
                 <FormInput label={"Last Name"} id={"lastname"} >
-                    <input {...register("lastname", {
+                    <input disabled={readOnly} {...register("lastname", {
                         required: "Please enter your lastname"
-                    })} type={"text"} name={"lastname"} id={"lastname"} placeholder={"Enter your last name"} className={`rounded-lg border bg-[#FCFEFF] px-4.5 py-3 focus:outline-none ${errors.lastname ? "border-error" : "border-primary-200"}`} />
+                    })} type={"text"} name={"lastname"} id={"lastname"} placeholder={"Enter your last name"} className={`rounded-lg border bg-[#FCFEFF] px-4.5 py-3 focus:outline-none disabled:bg-gray-100 disabled:cursor-not-allowed ${errors.lastname ? "border-error" : "border-primary-200"}`} />
                     {errors.lastname && <span className="-mt-2 text-xs text-error">{errors.lastname.message}</span>}
                 </FormInput>
             </div>
@@ -54,14 +55,16 @@ export default function ProfileForm({ user, profile, updateAction }) {
                 {errors.email && <span className="-mt-2 text-xs text-error">{errors.email.message}</span>}
             </FormInput>
             <FormInput label={"Phone number"} id={"phone"} >
-                <input {...register("phone_number", {
-                })} type={"tel"} name={"phone_number"} id={"phone"} placeholder={"+2340000000000"} className={`rounded-lg border bg-[#FCFEFF] px-4.5 py-3 focus:outline-none ${errors.confirmPassword ? "border-error" : "border-primary-200"}`} />
+                <input disabled={readOnly} {...register("phone_number", {
+                })} type={"tel"} name={"phone_number"} id={"phone"} placeholder={"+2340000000000"} className={`rounded-lg border bg-[#FCFEFF] px-4.5 py-3 focus:outline-none disabled:bg-gray-100 disabled:cursor-not-allowed ${errors.confirmPassword ? "border-error" : "border-primary-200"}`} />
                 {errors.phone_number && <span className="-mt-2 text-xs text-error">{errors.phone_number.message}</span>}
             </FormInput>
             
-            <div className="flex items-center justify-center gap-4 mt-6 ">
-                <button type="submit" disabled={pending} className="bg-primary text-white  cursor-pointer  px-5 py-3 font-semibold flex space-x-2.5 font-mono items-center justify-center rounded-md hover:shadow-md disabled:bg-gray-900 disabled:cursor-not-allowed"> <span>Save Changes</span> <span>{pending && <SpinnerMini />}</span> </button>
-            </div>
+            {!readOnly && (
+                <div className="flex items-center justify-center gap-4 mt-6 ">
+                    <button type="submit" disabled={pending} className="bg-primary text-white  cursor-pointer  px-5 py-3 font-semibold flex space-x-2.5 font-mono items-center justify-center rounded-md hover:shadow-md disabled:bg-gray-900 disabled:cursor-not-allowed"> <span>Save Changes</span> <span>{pending && <SpinnerMini />}</span> </button>
+                </div>
+            )}
         </form>
     )
 }

@@ -197,25 +197,14 @@ export default async function PropertyLeasesPage({ params }) {
             <HeroBand
                 tagline={`Leases console · ${today}`}
                 title="Lease Agreements"
-                description="View and manage lease agreements associated with this property — active tenancies, terms, and rent schedules in one place."
+                description="View lease agreements associated with this property — active tenancies, terms, and rent schedules in one place."
                 stats={heroStats}
-                actions={
-                    <Link
-                        href={`/admin/add-new-lease?propertyId=${encodeURIComponent(propertyId)}`}
-                        className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
-                    >
-                        <Plus className="h-4 w-4" aria-hidden="true" />
-                        New lease
-                    </Link>
-                }
             />
 
             <DashboardGridItem title={`Lease agreements (${list.length})`}>
                 {list.length === 0 ? (
                     <EmptyState
                         message="No leases found for this property."
-                        cta="New lease"
-                        link={`/admin/add-new-lease?propertyId=${encodeURIComponent(propertyId)}`}
                     />
                 ) : (
                     <DataTable

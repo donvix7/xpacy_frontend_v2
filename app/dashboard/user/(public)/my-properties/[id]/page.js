@@ -22,6 +22,10 @@ import EmptyState from "@/app/_components/EmptyState";
 import StatusChips from "@/app/_components/StatusChips";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
+import {
+    DEFAULT_PROPERTY_IMAGE,
+    getEntityImageUrl,
+} from "@/app/_lib/media-url";
 
 const detailConfig = [
     { key: "address", label: "Address", icon: Home },
@@ -125,6 +129,7 @@ export default async function Page({ params }) {
     const managers = property.managers ?? [];
     const owners = property.owners ?? [];
     const media = property.media ?? [];
+    const heroImage = getEntityImageUrl(property, DEFAULT_PROPERTY_IMAGE);
 
     // Tile data
     const tiles = [
@@ -186,6 +191,17 @@ export default async function Page({ params }) {
                             </Link>
 
             <section className="relative overflow-hidden rounded-2xl border border-line bg-side text-side-ink">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                    src={heroImage}
+                    alt=""
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+                />
+                <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-gradient-to-r from-side from-15% via-side/80 via-50% to-side/15"
+                />
                 <div className="relative z-10 flex flex-col gap-6 p-5 sm:p-7">
                     <div className="flex flex-wrap items-start justify-between gap-5">
                         <div className="min-w-0">
@@ -219,7 +235,7 @@ export default async function Page({ params }) {
                             <Link
                                 key={tile.title}
                                 href={tile.href}
-                                className="group rounded-xl border border-white/15 bg-white/10 p-3.5 backdrop-blur-sm transition-colors hover:border-white/30 hover:bg-white/[0.14] sm:p-4"
+                                className="group rounded-xl border border-white/15 bg-side/50 p-3.5 backdrop-blur-md transition-colors hover:border-white/30 hover:bg-side/60 sm:p-4"
                             >
                                 <div className="flex items-start justify-between gap-2">
                                     <dt className="text-[11px] font-medium uppercase tracking-[0.12em] text-side-mute">

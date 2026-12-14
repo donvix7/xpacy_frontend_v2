@@ -20,15 +20,12 @@ import {
     Ruler,
     Sofa,
     Package,
-    Pencil,
     ArrowUpRight,
 } from "lucide-react";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DataTable from "@/app/_components/DataTable";
 import EmptyState from "@/app/_components/EmptyState";
 import HeroBand from "@/app/_components/HeroBand";
-import DeleteListingButton from "@/app/_components/DeleteListingButton";
-import ListingStatusControls from "@/app/_components/ListingStatusControls";
 import StatusChips from "@/app/_components/StatusChips";
 import { getSingleListing, getListingById } from "@/app/_lib/data-services";
 import { formatCurrency } from "@/app/_lib/utils";
@@ -351,12 +348,6 @@ export default async function ViewListingDetailsPage({ params }) {
           )
         : [];
 
-    const editHref = `/admin/add-new-listing?listingId=${encodeURIComponent(
-        listing.id || listingId
-    )}&propertyId=${encodeURIComponent(id)}&returnTo=${encodeURIComponent(
-        `${baseHref}/listings/${listing.id || listingId}`
-    )}`;
-
     return (
         <div className="space-y-8 p-2 sm:p-4">
             {dataErrorMessages.length > 0 ? (
@@ -378,23 +369,6 @@ export default async function ViewListingDetailsPage({ params }) {
                     .filter(Boolean)
                     .join(" · ")}
                 badge={<StatusChips status={status} />}
-                actions={
-                    <>
-                        <ListingStatusControls
-                            listingId={listing.id || listingId}
-                            propertyId={id}
-                            listingTitle={listingTitle}
-                            currentStatus={status}
-                        />
-                        <Link
-                            href={editHref}
-                            className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-3.5 py-2 text-[12.5px] font-semibold text-side transition-colors hover:bg-white"
-                        >
-                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                            Edit listing
-                        </Link>
-                    </>
-                }
                 stats={[
                     { label: "Price", value: price, hint: currency },
                     { label: "Deposit", value: deposit, hint: currency },

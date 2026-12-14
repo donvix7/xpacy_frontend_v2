@@ -67,6 +67,7 @@ function formatDate(val) {
 export default function TenantsManager({
   tenants = [],
   basePath = "/dashboard/property-owner/tenants",
+  canManage = true,
 }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL"); // ALL, ACTIVE, EMPLOYED, VERIFIED_ID, HAS_LEASES
@@ -162,11 +163,15 @@ export default function TenantsManager({
       href: detailHref,
       icon: <ArrowUpRight className="h-4 w-4 text-mute" aria-hidden="true" />,
     },
-    {
-      label: "Edit tenant",
-      href: editHref,
-      icon: <Pencil className="h-4 w-4 text-mute" aria-hidden="true" />,
-    },
+    ...(canManage
+      ? [
+          {
+            label: "Edit tenant",
+            href: editHref,
+            icon: <Pencil className="h-4 w-4 text-mute" aria-hidden="true" />,
+          },
+        ]
+      : []),
   ];
 
   const previewDetails = useMemo(() => {
@@ -201,82 +206,177 @@ export default function TenantsManager({
   }, [previewTenant, basePath]);
 
   return (
-    <div className="space-y-4">
-      {/* Search and Filters toolbar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1">
-          <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by name, email, phone, ID, employer or occupation..."
-            className="w-full rounded-xl border border-line bg-card py-2.5 pl-10 pr-9 text-xs font-medium text-ink placeholder:text-mute focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-          />
-          {searchTerm && (
-            <button
-              type="button"
-              onClick={() => setSearchTerm("")}
-              className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 text-mute hover:text-ink"
-              aria-label="Clear search"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 self-end sm:self-auto">
-          <div className="flex items-center gap-1.5 text-xs text-mute">
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Sort:</span>
+    <div className="space-y-8">
+      {/* Standalone Search and Sort Section */}
+      <section className="flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-card p-4 sm:p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative flex-1">
+            <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-mute" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search by name, email, phone, ID, employer or occupation..."
+              className="w-full rounded-xl border border-line bg-card py-2.5 pl-10 pr-9 text-xs font-medium text-ink placeholder:text-mute focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => setSearchTerm("")}
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 text-mute hover:text-ink"
+                aria-label="Clear search"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value)}
-            className="rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs font-medium text-ink focus:border-primary focus:outline-none"
-          >
-            <option value="newest">Newest First</option>
-            <option value="oldest">Oldest First</option>
-            <option value="name">Name (A-Z)</option>
-          </select>
-        </div>
-      </div>
 
-      {/* Filter Tabs */}
-      <div className="flex flex-wrap items-center gap-1.5 border-b border-line pb-3">
-        {[
-          { key: "ALL", label: "All Tenants", count: tenants.length },
-          { key: "ACTIVE", label: "Active", count: activeCount },
-          { key: "EMPLOYED", label: "Employed", count: employedCount },
-          { key: "VERIFIED_ID", label: "Verified ID", count: verifiedIdCount },
-          { key: "HAS_LEASES", label: "With Leases", count: withLeasesCount },
-        ].map((tab) => {
-          const isSelected = statusFilter === tab.key;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setStatusFilter(tab.key)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
-                isSelected
-                  ? "bg-primary text-white shadow-sm"
-                  : "bg-soft text-mute hover:bg-soft/80 hover:text-ink"
-              }`}
+          <div className="flex items-center gap-2 self-end sm:self-auto">
+            <div className="flex items-center gap-1.5 text-xs text-mute">
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Sort:</span>
+            </div>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="rounded-lg border border-line bg-card px-2.5 py-1.5 text-xs font-medium text-ink focus:border-primary focus:outline-none"
             >
-              <span>{tab.label}</span>
-              <span
-                className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold ${
-                  isSelected ? "bg-white/20 text-white" : "bg-card text-mute"
+              <option value="newest">Newest First</option>
+              <option value="oldest">Oldest First</option>
+              <option value="name">Name (A-Z)</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      {/* Standalone Filter Tenants Section */}
+      <section className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-card p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="min-w-0 truncate text-lg font-semibold text-ink">
+            Filter Tenants
+          </h2>
+          <div className="flex shrink-0 items-center gap-2.5">
+            {statusFilter !== "ALL" && (
+              <button
+                type="button"
+                onClick={() => setStatusFilter("ALL")}
+                className="cursor-pointer rounded-lg border border-line bg-soft/60 px-2.5 py-1 text-xs font-semibold text-mute transition-colors hover:bg-soft hover:text-ink"
+              >
+                Reset
+              </button>
+            )}
+            <span className="font-mono text-xs font-medium text-mute">
+              {filteredTenants.length} of {tenants.length} shown
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-col divide-y divide-line">
+          {[
+            {
+              key: "ALL",
+              label: "All Tenants",
+              hint: "Show every tenant record",
+              count: tenants.length,
+              icon: User,
+              badgeClass:
+                "bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300",
+            },
+            {
+              key: "ACTIVE",
+              label: "Active",
+              hint: "Tenants with active status",
+              count: activeCount,
+              icon: UserCheck,
+              badgeClass:
+                "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
+            },
+            {
+              key: "EMPLOYED",
+              label: "Employed",
+              hint: "Verified occupation or employer",
+              count: employedCount,
+              icon: Briefcase,
+              badgeClass:
+                "bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300",
+            },
+            {
+              key: "VERIFIED_ID",
+              label: "Verified ID",
+              hint: "Submitted identification document",
+              count: verifiedIdCount,
+              icon: IdCard,
+              badgeClass:
+                "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300",
+            },
+            {
+              key: "HAS_LEASES",
+              label: "With Leases",
+              hint: "Linked to one or more leases",
+              count: withLeasesCount,
+              icon: Building2,
+              badgeClass:
+                "bg-teal-100 text-teal-700 dark:bg-teal-950/40 dark:text-teal-300",
+            },
+          ].map((tab) => {
+            const isSelected = statusFilter === tab.key;
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setStatusFilter(tab.key)}
+                aria-pressed={isSelected}
+                className={`flex w-full cursor-pointer items-center justify-between gap-4 rounded-xl px-3 py-3 text-left transition-colors ${
+                  isSelected
+                    ? "bg-primary/5 dark:bg-side-active/15"
+                    : "hover:bg-soft/60"
                 }`}
               >
-                {tab.count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+                <div className="flex min-w-0 items-center gap-3">
+                  <div
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${tab.badgeClass}`}
+                    aria-hidden="true"
+                  >
+                    <Icon className="h-4 w-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-ink">
+                      {tab.label}
+                    </p>
+                    <p className="truncate text-xs text-mute">{tab.hint}</p>
+                  </div>
+                </div>
 
-      {/* Directory Content */}
+                <div className="flex shrink-0 items-center gap-2.5">
+                  <span className="font-mono text-base font-bold tabular-nums text-ink">
+                    {tab.count}
+                  </span>
+                  <span
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                      isSelected
+                        ? "bg-primary text-white dark:bg-side-active"
+                        : "border border-line bg-soft/60 text-mute"
+                    }`}
+                  >
+                    {isSelected ? "Selected" : "Filter"}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Standalone Tenant Directory Table Section */}
+      <section className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-card p-4 sm:p-6">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="min-w-0 truncate text-lg font-semibold text-ink">
+            Tenant Directory ({filteredTenants.length})
+          </h2>
+        </div>
+
+        {/* Directory Content */}
       {filteredTenants.length === 0 ? (
         <EmptyState
           compact
@@ -284,7 +384,9 @@ export default function TenantsManager({
           description={
             searchTerm || statusFilter !== "ALL"
               ? "No tenants matched your search query or active filter. Try resetting filters."
-              : "No tenants recorded yet. You can add new tenants using the button above."
+              : canManage
+                ? "No tenants recorded yet. You can add new tenants using the button above."
+                : "No tenants recorded yet."
           }
           cta={searchTerm || statusFilter !== "ALL" ? "Clear all filters" : undefined}
           onAction={
@@ -453,6 +555,7 @@ export default function TenantsManager({
           </div>
         </>
       )}
+      </section>
 
       {/* Tenant Details Preview Modal */}
       <Modal.Window
@@ -771,13 +874,15 @@ export default function TenantsManager({
               >
                 Close
               </button>
-              <Link
-                href={previewDetails.editHref}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:border-primary/40 hover:text-primary"
-              >
-                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                Edit tenant
-              </Link>
+              {canManage && (
+                <Link
+                  href={previewDetails.editHref}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-3.5 py-2 text-xs font-semibold text-ink transition-colors hover:border-primary/40 hover:text-primary"
+                >
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  Edit tenant
+                </Link>
+              )}
               <Link
                 href={previewDetails.detailHref}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary/90"

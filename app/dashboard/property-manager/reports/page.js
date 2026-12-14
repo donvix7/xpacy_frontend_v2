@@ -1,14 +1,6 @@
 import { cookies } from "next/headers";
-import {
-    getPropertyOwnerProperties,
-    getManagedProperties,
-    getPropertyOwnerServices,
-    getBookedServices,
-    getPropertyOwnerBookings,
-    getAdminBooking,
-    getPropertyOwnerInvoices,
-    getInvoiceList,
-} from "@/app/_lib/data-services";
+import { fetchLivePortfolioReportData } from "@/app/_lib/live-reports";
+import { normalizeDashboardStats } from "@/app/_components/DashboardPortfolioSummary";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import SummaryCards from "@/app/_components/SummaryCards";
 import PropertiesPieChart from "@/app/_components/PropertiesPieChart";
@@ -24,80 +16,46 @@ import ExportButton from "@/app/_components/ExportButton";
 import { MdWarning } from "react-icons/md";
 import { FaBuilding, FaChartPie, FaFileContract, FaMoneyBillWave } from "react-icons/fa6";
 import { formatCurrency } from "@/app/_lib/utils";
-import { getReportAmount, getReportPaidAmount, getReportStatus, toReportArray } from "@/app/_lib/report-utils";
+import { getReportAmount, getReportPaidAmount, getReportStatus } from "@/app/_lib/report-utils";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
-import { getSettledErrorMessages } from "@/app/_lib/api-error";
 
 const chartBox = "bg-card text-ink p-3 sm:p-6 rounded-lg border border-line shadow-sm min-h-[320px] min-w-0";
 
 export default async function Page() {
     const cookieStore = await cookies();
-    const token = cookieStore.get("token");
+    const organizationId = String(
+        cookieStore.get("organizationId")?.value ||
+            cookieStore.get("organization_id")?.value ||
+            ""
+    ).trim();
 
-    const results = await Promise.allSettled([
-        getPropertyOwnerProperties(token, { limit: 10000 }),
-        getManagedProperties(10000),
-        getPropertyOwnerServices(token),
-        getBookedServices(token),
-        getPropertyOwnerBookings(token),
-        getAdminBooking(token),
-        getPropertyOwnerInvoices(token),
-        getInvoiceList(),
-    ]);
-    const dataErrorMessages = getSettledErrorMessages(results);
-
-    const rawOwnerProperties = results[0].status === "fulfilled" ? results[0].value : [];
-    const rawManagedProperties = results[1].status === "fulfilled" ? results[1].value : [];
-    const ownerProps = toReportArray(rawOwnerProperties);
-    const managedProps = toReportArray(rawManagedProperties);
-    const propertyMap = new Map();
-    [...managedProps, ...ownerProps].forEach((p) => {
-        const id = p?.id || p?._id || p?.property_id;
-        if (id && !propertyMap.has(id)) propertyMap.set(id, p);
-        else if (!id) propertyMap.set(Math.random(), p);
+    const {
+        properties,
+        maintenanceRequests: myServices,
+        bookings: myBookings,
+        leases,
+        revenueRecords: myInvoices,
+        dashboardStats,
+        dataErrorMessages,
+    } = await fetchLivePortfolioReportData({
+        organizationId,
+        role: "manager",
+        includeLeases: true,
     });
-    const properties = Array.from(propertyMap.values());
-
-    const rawServices1 = results[2].status === "fulfilled" ? results[2].value : [];
-    const rawServices2 = results[3].status === "fulfilled" ? results[3].value : [];
-    const servList1 = toReportArray(rawServices1);
-    const servList2 = toReportArray(rawServices2);
-    const serviceMap = new Map();
-    [...servList1, ...servList2].forEach((s) => {
-        const id = s?.id || s?._id || s?.service_id;
-        if (id && !serviceMap.has(id)) serviceMap.set(id, s);
-        else if (!id) serviceMap.set(Math.random(), s);
-    });
-    const myServices = Array.from(serviceMap.values());
-
-    const rawBookings1 = results[4].status === "fulfilled" ? results[4].value : [];
-    const rawBookings2 = results[5].status === "fulfilled" ? results[5].value : [];
-    const bookList1 = toReportArray(rawBookings1);
-    const bookList2 = toReportArray(rawBookings2);
-    const bookingMap = new Map();
-    [...bookList1, ...bookList2].forEach((b) => {
-        const id = b?.id || b?._id || b?.booking_id;
-        if (id && !bookingMap.has(id)) bookingMap.set(id, b);
-        else if (!id) bookingMap.set(Math.random(), b);
-    });
-    const myBookings = Array.from(bookingMap.values());
-
-    const rawInvoices1 = results[6].status === "fulfilled" ? results[6].value : [];
-    const rawInvoices2 = results[7].status === "fulfilled" ? results[7].value : [];
-    const invList1 = toReportArray(rawInvoices1);
-    const invList2 = toReportArray(rawInvoices2);
-    const invoiceMap = new Map();
-    [...invList1, ...invList2].forEach((inv) => {
-        const id = inv?.id || inv?._id || inv?.invoice_id;
-        if (id && !invoiceMap.has(id)) invoiceMap.set(id, inv);
-        else if (!id) invoiceMap.set(Math.random(), inv);
-    });
-    const myInvoices = Array.from(invoiceMap.values());
 
     const occupiedCount = properties.filter(p => ["occupied", "rented", "leased"].includes(getReportStatus(p, ["availability_status", "occupancy_status", "status"]))).length;
-    const occupancyRate = properties.length > 0 ? Math.round((occupiedCount / properties.length) * 100) : 0;
+    const propOccupancyRate = properties.length > 0 ? Math.round((occupiedCount / properties.length) * 100) : 0;
 
-    const activeLeases = myBookings.filter(b => ["active", "confirmed"].includes(getReportStatus(b, ["booking_status", "status"])));
+    const stats = normalizeDashboardStats(dashboardStats, {
+        totalProperties: properties.length,
+        occupiedUnits: occupiedCount,
+        occupancyRate: propOccupancyRate,
+    });
+    const occupancyRate = stats.totalUnits > 0 ? stats.occupancyRate : propOccupancyRate;
+
+    const activeLeases = leases.length > 0
+        ? leases.filter((l) => ["active", "confirmed", "signed"].includes(getReportStatus(l, ["lease_status", "status"])))
+        : myBookings.filter((b) => ["active", "confirmed"].includes(getReportStatus(b, ["booking_status", "status"])));
 
     const totalCollected = myInvoices.filter(inv => ["paid", "completed", "successful", "success"].includes(getReportStatus(inv, ["payment_status", "invoice_status", "status"]))).reduce((sum, inv) => sum + getReportPaidAmount(inv), 0);
     const totalOutstanding = myInvoices.filter(inv => ["pending", "overdue", "partial", "partially-paid", "unpaid"].includes(getReportStatus(inv, ["payment_status", "invoice_status", "status"]))).reduce((sum, inv) => sum + getReportAmount(inv), 0);

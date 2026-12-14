@@ -98,10 +98,10 @@ export default async function Page() {
       <DashboardGridItem title="Property Inventory">
         {properties.length === 0 ? (
           <p className="font-mono text-sm text-gray-500">
-            No properties available. Add a property to start tracking its inventory.
+            No properties available to view inventory for yet.
           </p>
         ) : (
-          <PropertyManagerInventory properties={properties} />
+          <PropertyManagerInventory properties={properties} readOnly={true} />
         )}
       </DashboardGridItem>
     </div>

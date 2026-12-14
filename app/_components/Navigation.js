@@ -9,7 +9,7 @@ export default function Navigation({ children, isLoggedIn = false }) {
   const links = getPublicNavigationLinks(searchParams.get("organizationId"), isLoggedIn);
 
   return (
-    <nav aria-label="Main Navigation">
+    <nav aria-label="Main Navigation" className="!bg-transparent">
       <ul className="flex items-center gap-1 xl:gap-2">
         {links.map(({ label, href }) => {
           const active = isPublicNavigationLinkActive(pathname, href);

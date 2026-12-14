@@ -16,8 +16,23 @@ const tableHeadings = [
     { heading: "" }
 ];
 
-export default function PropertyOwnerServicesTable({ services, pagination, showFilters = true }) {
-    if (!services?.length) return <EmptyState message={"No services found."} cta={"Request Service"} ctaLink={"/dashboard/property-owner/services/request"} />
+export default function PropertyOwnerServicesTable({
+    services,
+    pagination,
+    showFilters = true,
+    canManage = true,
+}) {
+    if (!services?.length) {
+        return canManage ? (
+            <EmptyState
+                message={"No services found."}
+                cta={"Request Service"}
+                ctaLink={"/dashboard/property-owner/services/request"}
+            />
+        ) : (
+            <EmptyState message={"No services found."} />
+        );
+    }
 
     const renderRow = (service) => {
         const date = service.created_at || service.createdAt || service.date_added;

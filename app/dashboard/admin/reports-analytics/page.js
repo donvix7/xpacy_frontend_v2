@@ -11,16 +11,18 @@ import BookingsTrendChart from "@/app/_components/BookingsTrendChart";
 import InvoiceStatusChart from "@/app/_components/InvoiceStatusChart";
 import {
   getAccountSubscriptions,
-  getAdminProperties,
-  getAdminServices,
   getAllAdmin,
   getAllAdminOrganization,
   getAdminOrganizationMembers,
   getAllUsers,
   getAllInvoices,
-  getAdminBooking,
   getSubscriptionPayments,
 } from "@/app/_lib/data-services";
+import {
+  deduplicateRecordsById,
+  fetchAllLiveProperties,
+  fetchLivePropertyActivity,
+} from "@/app/_lib/live-reports";
 import { toReportArray } from "@/app/_lib/report-utils";
 import { toRecordArray } from "@/app/_lib/utils";
 import { cookies } from "next/headers";
@@ -78,47 +80,55 @@ export default async function Page() {
   const token = cookieStore.get("token");
 
   const results = await Promise.allSettled([
-    getAdminProperties(),
-    getAdminServices(token),
+    fetchAllLiveProperties(),
     getAllAdminOrganization(),
     getAllAdmin(token),
     getAllUsers(token, 10000),
     getAllInvoices(undefined, token),
-    getAdminBooking(token),
     getSubscriptionPayments({ limit: 1000 }),
     getAccountSubscriptions(),
   ]);
   const dataErrorMessages = getSettledErrorMessages(results);
 
-  const propertiesData = results[0].status === "fulfilled" ? results[0].value : [];
-  const servicesData = results[1].status === "fulfilled" ? results[1].value : [];
+  const liveProperties =
+    results[0].status === "fulfilled" ? toReportArray(results[0].value) : [];
   const organizations =
-    results[2].status === "fulfilled" ? unwrapOrgs(results[2].value) : [];
-  const admins = results[3].status === "fulfilled" ? results[3].value : [];
-  const users = results[4].status === "fulfilled" ? results[4].value : [];
-  const invoices = results[5].status === "fulfilled" ? results[5].value : [];
-  const bookingsData = results[6].status === "fulfilled" ? results[6].value : [];
-  const subscriptionPayments = results[7].status === "fulfilled" ? results[7].value : [];
-  const subscriptionsRaw = results[8].status === "fulfilled" ? results[8].value : null;
+    results[1].status === "fulfilled" ? unwrapOrgs(results[1].value) : [];
+  const admins = results[2].status === "fulfilled" ? results[2].value : [];
+  const users = results[3].status === "fulfilled" ? results[3].value : [];
+  const invoices = results[4].status === "fulfilled" ? results[4].value : [];
+  const subscriptionPayments = results[5].status === "fulfilled" ? results[5].value : [];
+  const subscriptionsRaw = results[6].status === "fulfilled" ? results[6].value : null;
 
-  const properties = toReportArray(propertiesData);
-  const services = toReportArray(servicesData);
-  const bookings = toReportArray(bookingsData);
+  const embeddedOrgProperties = organizations.flatMap((org) =>
+    Array.isArray(org?.properties) ? org.properties : []
+  );
+  const properties = deduplicateRecordsById([
+    ...liveProperties,
+    ...embeddedOrgProperties,
+  ]);
+
   const invoiceRecords = toReportArray(invoices);
   const subscriptionRecords = toReportArray(subscriptionPayments);
   const payments = [...invoiceRecords, ...subscriptionRecords];
   const userRecords = toReportArray(users);
   const adminRecords = toReportArray(admins);
 
-  // Fetch organization members using the same logic as /dashboard/admin/users
-  const orgMembersResults = await Promise.allSettled(
-    organizations.map((org) => {
-      const orgId = org?.id || org?._id || org?.organizationId;
-      return orgId
-        ? getAdminOrganizationMembers(orgId, 100).catch(() => [])
-        : Promise.resolve([]);
-    })
-  );
+  // Fetch organization members and live per-property bookings/maintenance in parallel
+  const [orgMembersResults, activity] = await Promise.all([
+    Promise.allSettled(
+      organizations.map((org) => {
+        const orgId = org?.id || org?._id || org?.organizationId;
+        return orgId
+          ? getAdminOrganizationMembers(orgId, 100).catch(() => [])
+          : Promise.resolve([]);
+      })
+    ),
+    fetchLivePropertyActivity(properties),
+  ]);
+
+  const services = activity.maintenanceRequests;
+  const bookings = activity.bookings;
 
   const orgOwnersMap = new Map();
   const facilityManagersMap = new Map();

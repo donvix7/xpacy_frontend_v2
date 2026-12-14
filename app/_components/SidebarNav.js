@@ -23,6 +23,7 @@ export default function SidebarNav({
     role = "user",
     isOrganizationAdmin = false,
     collapsed = false,
+    onNavigate,
 }) {
     const userNavList = [
         {
@@ -215,7 +216,7 @@ export default function SidebarNav({
             icon: <FaWallet />
         },
             {
-            text: " Expense",
+            text: "Expenses",
             link: "/dashboard/property-owner/expenses",
             icon: <FaWallet />
         },
@@ -558,6 +559,7 @@ export default function SidebarNav({
                     >
                         <Link
                             href={list.link}
+                            onClick={onNavigate}
                             title={collapsed ? label : undefined}
                             aria-label={label}
                             className={

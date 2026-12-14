@@ -13,6 +13,7 @@ import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DataTable from "@/app/_components/DataTable";
 import EmptyState from "@/app/_components/EmptyState";
 import StatusChips from "@/app/_components/StatusChips";
+import ListingGradientCard from "@/app/_components/ListingGradientCard";
 import { getListingById } from "@/app/_lib/data-services";
 import { formatCurrency } from "@/app/_lib/utils";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
@@ -206,65 +207,21 @@ export default async function UserListingsPage({ params }) {
 
     const renderMobileCard = (listing, index) => {
         const listingId = listing.id || listing._id;
-        const detailsHref = `/dashboard/property-owner/properties/${id}/listings/${listingId}`;
+        const detailsHref = `/dashboard/facility-manager/properties/${id}/listings/${listingId}`;
 
         return (
-            <article
+            <ListingGradientCard
                 key={listingId || index}
-                className="rounded-xl border border-primary-100 bg-white p-4 shadow-sm"
-            >
-                <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                        <Link
-                            href={detailsHref}
-                            className="break-words text-sm font-bold text-primary hover:underline"
-                        >
-                            {listingTitle(listing, index)}
-                        </Link>
-                        <p className="mt-1 text-xs text-gray-500">
-                            {propertyName(listing)} • {unitDisplay(listing)}
-                        </p>
-                    </div>
-                    <StatusChips status={statusOf(listing)} />
-                </div>
-
-                <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-gray-100 pt-3 text-sm">
-                    <div className="col-span-2">
-                        <dt className="text-xs text-gray-500">Location</dt>
-                        <dd className="mt-1 text-gray-800">
-                            {locationDisplay(listing)}
-                        </dd>
-                    </div>
-                    <div>
-                        <dt className="text-xs text-gray-500">Rent</dt>
-                        <dd className="mt-1 font-bold text-gray-900">
-                            {priceAmount(listing) === null
-                                ? "—"
-                                : formatCurrency(priceAmount(listing))}
-                        </dd>
-                    </div>
-                    {valueFrom(listing, ["billingCycle", "billing_cycle"], "") && (
-                        <div>
-                            <dt className="text-xs text-gray-500">Billing cycle</dt>
-                            <dd className="mt-1 capitalize text-gray-800">
-                                {String(
-                                    valueFrom(listing, ["billingCycle", "billing_cycle"]),
-                                ).toLowerCase()}
-                            </dd>
-                        </div>
-                    )}
-                </dl>
-
-                <div className="mt-4 flex justify-end gap-2 border-t border-gray-100 pt-3">
-                
-                    <Link
-                        href={detailsHref}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
-                    >
-                        View details
-                    </Link>
-                </div>
-            </article>
+                listing={listing}
+                href={detailsHref}
+                title={listingTitle(listing, index)}
+                propertyName={propertyName(listing)}
+                location={locationDisplay(listing)}
+                status={statusOf(listing)}
+                price={priceAmount(listing)}
+                unitDisplay={unitDisplay(listing)}
+                billingCycle={valueFrom(listing, ["billingCycle", "billing_cycle"], "")}
+            />
         );
     };
 

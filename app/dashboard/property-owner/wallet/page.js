@@ -6,7 +6,6 @@ import {
     TrendingUp,
     Clock,
     CreditCard,
-    Plus,
     Receipt,
     Building2,
     ShieldCheck,
@@ -20,8 +19,6 @@ import WalletBalanceCard from "@/app/_components/WalletBalanceCard";
 import { formatCurrency } from "@/app/_lib/utils";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
 import { getWallet, getWalletTransactions } from "@/app/_lib/data-services";
-import { syncWallet } from "@/app/_lib/action";
-import SyncWalletButton from "@/app/_components/SyncWalletBtn";
 
 const headers = [
     { heading: "Reference" },
@@ -359,31 +356,10 @@ export default async function WalletPage() {
                                 My Wallet
                             </h1>
                             <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-side-mute">
-                                Manage your balance, track transactions, and
+                                Monitor your balance, track transactions, and
                                 view payout history.
                             </p>
                         </div>
-                        <div className="flex gap-2">
-                             <Link
-                                href="/dashboard/user/wallet/withdraw"
-                                className="inline-flex items-center gap-2 rounded-lg border border-white/30 bg-white/10 px-4 py-2.5 text-[13px] font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20"
-                            >
-                                <ArrowUpRight
-                                    className="h-4 w-4"
-                                    aria-hidden="true"
-                                />
-                                Withdraw
-                            </Link>
-                            <Link
-                                href="/admin/fund-wallet?returnTo=/dashboard/property-owner/wallet"
-                                className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
-                            >
-                                <Plus className="h-4 w-4" aria-hidden="true" />
-                                Fund wallet
-                            </Link>
-                            </div>
-
-                        
                     </div>
 
                     <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -410,7 +386,7 @@ export default async function WalletPage() {
                                 href="/dashboard/property-owner/wallet/settings"
                                 className="inline-flex items-center gap-2 rounded-lg border border-white/30 bg-white/10 px-4 py-2.5 text-[13px] font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20"
                             >
-                               Manage Accounts & Settings
+                               Virtual Account Details
                             </Link>
                         </div>
                 </div>
@@ -428,10 +404,8 @@ export default async function WalletPage() {
                 walletId={walletId}
                 updatedAt={updatedAt}
                 virtualAccount={virtualAccount}
-                fundHref="/admin/fund-wallet?returnTo=/dashboard/property-owner/wallet"
-                withdrawHref="/dashboard/property-owner/wallet/withdraw"
                 settingsHref="/dashboard/property-owner/wallet/settings"
-                onSync={syncWallet}
+                readOnly={true}
             />
 
             {/* ---------- Transaction history ---------- */}
@@ -440,9 +414,7 @@ export default async function WalletPage() {
                     <EmptyState
                         icon={Receipt}
                         title="No transactions yet"
-                        message="Your wallet activity will appear here once you make your first deposit or withdrawal."
-                        cta="Fund wallet"
-                        link="/admin/fund-wallet?returnTo=/dashboard/property-owner/wallet"
+                        message="Your wallet activity will appear here once transactions are recorded."
                     />
                 ) : (
                     <DataTable

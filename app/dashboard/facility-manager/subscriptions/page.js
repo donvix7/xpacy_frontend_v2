@@ -15,6 +15,7 @@ import {
     Coins,
 } from "lucide-react";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
+import HeroBand from "@/app/_components/HeroBand";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
 import { getAccountSubscriptions } from "@/app/_lib/data-services";
 import SubscriptionActions from "@/app/_components/SubscriptionActions";
@@ -137,22 +138,33 @@ export default async function SubscriptionPage() {
             icon: Building2,
             label: "Organizations",
             value: limits?.maxOrganizations,
-            sub: `${ownedOrganizationCount} used`,
+            hint: `${ownedOrganizationCount} used`,
+            badgeClass:
+                "bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300",
         },
         {
             icon: Home,
             label: "Properties",
             value: limits?.maxProperties,
+            hint: "Maximum properties allowed",
+            badgeClass:
+                "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
         },
         {
             icon: Boxes,
             label: "Buildings",
             value: limits?.maxBuildings,
+            hint: "Maximum buildings allowed",
+            badgeClass:
+                "bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300",
         },
         {
             icon: Users,
             label: "Units",
             value: limits?.maxUnits,
+            hint: "Maximum units allowed",
+            badgeClass:
+                "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300",
         },
     ];
 
@@ -170,138 +182,108 @@ export default async function SubscriptionPage() {
                 Back to dashboard
             </Link>
 
-            {/* ---------- Hero ---------- */}
-            <section className="relative overflow-hidden rounded-2xl border border-line bg-side text-side-ink">
-                <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-primary/20 blur-3xl" />
-                <div className="pointer-events-none absolute -bottom-24 -left-16 h-64 w-64 rounded-full bg-emerald-500/10 blur-3xl" />
-
-                <div className="relative z-10 flex flex-col gap-6 p-5 sm:p-7">
-                    {/* Header */}
-                    <div className="flex flex-wrap items-start justify-between gap-5">
-                        <div className="min-w-0">
-                            <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-side-mute">
-                                Account billing
-                            </p>
-                            <h1 className="mt-2 font-sans text-[26px] font-semibold leading-tight text-white sm:text-[30px]">
-                                {hasSubscription
-                                    ? plan?.name
-                                        ? `${plan.name} plan`
-                                        : "Subscription"
-                                    : "Subscription"}
-                            </h1>
-                            <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-side-mute">
-                                {hasSubscription
-                                    ? `You are on the ${
-                                          plan?.name ?? "current"
-                                      } plan, billed ${String(
-                                          interval
-                                      ).toLowerCase()}. Manage renewals, switch plans, or review limits below.`
-                                    : "You do not have an active subscription yet. Choose a plan to unlock property and organization limits."}
-                            </p>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                            {hasSubscription && isActive && (
-                                <span
-                                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider ${
-                                        isExpiringSoon
-                                            ? "bg-amber-500/15 text-amber-300"
-                                            : "bg-emerald-500/15 text-emerald-300"
-                                    }`}
-                                >
-                                    <span className="h-1 w-1 rounded-full bg-current" />
-                                    {isExpiringSoon
-                                        ? "Expiring soon"
-                                        : "Active"}
-                                </span>
-                            )}
-                            {!hasSubscription && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-red-300">
-                                    <span className="h-1 w-1 rounded-full bg-current" />
-                                    No active plan
-                                </span>
-                            )}
-                        </div>
-                    </div>
-
-                    {/* Stats grid */}
-                    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                        {heroStats.map((stat) => (
-                            <div
-                                key={stat.label}
-                                className="rounded-xl border border-white/15 bg-white/10 p-3.5 backdrop-blur-sm sm:p-4"
+            <HeroBand
+                tagline="Account billing"
+                title={
+                    hasSubscription
+                        ? plan?.name
+                            ? `${plan.name} plan`
+                            : "Subscription"
+                        : "Subscription"
+                }
+                description={
+                    hasSubscription
+                        ? `You are on the ${
+                              plan?.name ?? "current"
+                          } plan, billed ${String(
+                              interval
+                          ).toLowerCase()}. Manage renewals, switch plans, or review limits below.`
+                        : "You do not have an active subscription yet. Choose a plan to unlock property and organization limits."
+                }
+                badge={
+                    <>
+                        {hasSubscription && isActive && (
+                            <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider ${
+                                    isExpiringSoon
+                                        ? "bg-amber-500/15 text-amber-300"
+                                        : "bg-emerald-500/15 text-emerald-300"
+                                }`}
                             >
-                                <dt className="text-[11px] font-medium uppercase tracking-[0.12em] text-side-mute">
-                                    {stat.label}
-                                </dt>
-                                <dd className="mt-1 truncate text-[18px] font-semibold leading-tight tracking-[-0.3px] text-white tabular-nums sm:text-[20px]">
-                                    {stat.value}
-                                </dd>
-                                <p className="mt-1 truncate text-[11.5px] text-side-mute">
-                                    {stat.hint}
-                                </p>
-                            </div>
-                        ))}
-                    </dl>
-                </div>
-            </section>
+                                <span className="h-1 w-1 rounded-full bg-current" />
+                                {isExpiringSoon ? "Expiring soon" : "Active"}
+                            </span>
+                        )}
+                        {!hasSubscription && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-red-500/15 px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-red-300">
+                                <span className="h-1 w-1 rounded-full bg-current" />
+                                No active plan
+                            </span>
+                        )}
+                    </>
+                }
+                stats={heroStats}
+            />
 
             {/* ---------- Limits ---------- */}
             {hasSubscription && (
-                <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
-                    <div className="flex items-center justify-between gap-3 border-b border-gray-200 bg-gray-50 px-5 py-3">
-                        <div className="flex items-center gap-2">
+                <section className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-card p-4 sm:p-6">
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="flex min-w-0 items-center gap-2">
                             <Layers
-                                className="h-4 w-4 text-primary"
+                                className="h-4 w-4 shrink-0 text-primary"
                                 aria-hidden="true"
                             />
-                            <h2 className="text-[13.5px] font-semibold text-ink">
+                            <h2 className="min-w-0 truncate text-lg font-semibold text-ink">
                                 Plan limits
                             </h2>
                         </div>
-                        <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-gray-700">
-                            <span className="h-1 w-1 rounded-full bg-current" />
+                        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-soft px-2.5 py-1 font-mono text-xs font-semibold uppercase text-ink">
+                            <span className="h-1.5 w-1.5 rounded-full bg-current" />
                             {currency}
                         </span>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-4 p-5 sm:grid-cols-4 sm:p-6">
+                    <div className="flex flex-col divide-y divide-line">
                         {limitRows.map((row) => {
                             const Icon = row.icon;
                             return (
                                 <div
                                     key={row.label}
-                                    className="rounded-xl border border-gray-100 bg-gray-50/40 p-3.5"
+                                    className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0"
                                 >
-                                    <div className="flex items-center gap-2">
-                                        <Icon
-                                            className="h-3.5 w-3.5 text-gray-400"
+                                    <div className="flex min-w-0 items-center gap-3">
+                                        <div
+                                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${row.badgeClass}`}
                                             aria-hidden="true"
-                                        />
-                                        <span className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-gray-500">
-                                            {row.label}
-                                        </span>
+                                        >
+                                            <Icon className="h-5 w-5" />
+                                        </div>
+                                        <div className="min-w-0">
+                                            <p className="truncate text-sm font-semibold text-ink">
+                                                {row.label}
+                                            </p>
+                                            <p className="truncate text-xs text-mute">
+                                                {row.hint}
+                                            </p>
+                                        </div>
                                     </div>
-                                    <p className="mt-1 text-[20px] font-semibold leading-tight text-ink tabular-nums">
+
+                                    <span className="shrink-0 font-mono text-xl font-bold tabular-nums text-ink">
                                         {row.value ?? "—"}
-                                    </p>
-                                    {row.sub && (
-                                        <p className="mt-0.5 text-[11px] text-gray-500">
-                                            {row.sub}
-                                        </p>
-                                    )}
+                                    </span>
                                 </div>
                             );
                         })}
                     </div>
 
                     {canCreateOrganization ? (
-                        <div className="border-t border-gray-100 bg-emerald-50/40 px-5 py-3 text-[11.5px] text-emerald-800 sm:px-6">
+                        <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-700 dark:text-emerald-300">
                             You can create {limits?.maxOrganizations ?? "more"}{" "}
                             organizations on this plan.
                         </div>
                     ) : (
-                        <div className="flex items-start gap-2 border-t border-gray-100 bg-amber-50/40 px-5 py-3 text-[11.5px] text-amber-800 sm:px-6">
+                        <div className="flex items-start gap-2 rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-700 dark:text-amber-300">
                             <AlertTriangle
                                 className="mt-0.5 h-3.5 w-3.5 shrink-0"
                                 aria-hidden="true"
@@ -316,14 +298,14 @@ export default async function SubscriptionPage() {
             )}
 
             {/* ---------- Subscription actions ---------- */}
-            <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
-                <div className="flex items-center justify-between gap-3 border-b border-gray-200 bg-gray-50 px-5 py-3">
+            <section className="overflow-hidden rounded-2xl border border-line bg-card">
+                <div className="flex items-center justify-between gap-3 border-b border-line bg-soft/60 px-5 py-3.5">
                     <div className="flex items-center gap-2">
                         <CreditCard
                             className="h-4 w-4 text-primary"
                             aria-hidden="true"
                         />
-                        <h2 className="text-[13.5px] font-semibold text-ink">
+                        <h2 className="text-sm font-semibold text-ink">
                             {hasSubscription
                                 ? "Manage subscription"
                                 : "Subscribe to a plan"}
@@ -333,19 +315,19 @@ export default async function SubscriptionPage() {
 
                 <div className="grid gap-4 p-5 sm:grid-cols-3 sm:p-6">
                     {/* Renew */}
-                    <div className="flex flex-col justify-between gap-3 rounded-xl border border-gray-100 bg-gray-50/40 p-4">
-                        <div className="flex items-center gap-2">
-                            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary-100 text-primary">
+                    <div className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-soft/50 p-4">
+                        <div className="flex items-center gap-2.5">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary dark:bg-sky-950/50 dark:text-sky-300">
                                 <RefreshCw
                                     className="h-3.5 w-3.5"
                                     aria-hidden="true"
                                 />
                             </span>
-                            <h3 className="text-[13.5px] font-semibold text-ink">
+                            <h3 className="text-sm font-semibold text-ink">
                                 Renew subscription
                             </h3>
                         </div>
-                        <p className="text-[11.5px] leading-relaxed text-gray-600">
+                        <p className="text-xs leading-relaxed text-mute">
                             Extend your current plan by one billing cycle.
                         </p>
                         {hasSubscription && plan?.id ? (
@@ -357,7 +339,7 @@ export default async function SubscriptionPage() {
                             >
                                 <button
                                     type="button"
-                                    className="mt-auto inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-[12px] font-semibold text-white transition-colors hover:bg-primary-800"
+                                    className="mt-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary-800 dark:bg-side-active dark:hover:bg-[#4d7ba1]"
                                 >
                                     <RefreshCw
                                         className="h-3.5 w-3.5"
@@ -370,7 +352,7 @@ export default async function SubscriptionPage() {
                             <button
                                 type="button"
                                 disabled
-                                className="mt-auto inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg bg-gray-100 px-3.5 py-2 text-[12px] font-semibold text-gray-400"
+                                className="mt-auto inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-line bg-soft px-3.5 py-2 text-xs font-semibold text-mute opacity-70"
                             >
                                 <RefreshCw
                                     className="h-3.5 w-3.5"
@@ -382,19 +364,19 @@ export default async function SubscriptionPage() {
                     </div>
 
                     {/* Switch */}
-                    <div className="flex flex-col justify-between gap-3 rounded-xl border border-gray-100 bg-gray-50/40 p-4">
-                        <div className="flex items-center gap-2">
-                            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+                    <div className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-soft/50 p-4">
+                        <div className="flex items-center gap-2.5">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-950/50 dark:text-amber-300">
                                 <ArrowRightLeft
                                     className="h-3.5 w-3.5"
                                     aria-hidden="true"
                                 />
                             </span>
-                            <h3 className="text-[13.5px] font-semibold text-ink">
+                            <h3 className="text-sm font-semibold text-ink">
                                 Switch plan
                             </h3>
                         </div>
-                        <p className="text-[11.5px] leading-relaxed text-gray-600">
+                        <p className="text-xs leading-relaxed text-mute">
                             Move to a different tier. Prorated charges may
                             apply.
                         </p>
@@ -407,7 +389,7 @@ export default async function SubscriptionPage() {
                             >
                                 <button
                                     type="button"
-                                    className="mt-auto inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-[12px] font-semibold text-amber-800 transition-colors hover:bg-amber-100"
+                                    className="mt-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-100/80 px-3.5 py-2 text-xs font-semibold text-amber-900 transition-colors hover:bg-amber-200/80 dark:border-amber-500/40 dark:bg-amber-500/20 dark:text-amber-200 dark:hover:bg-amber-500/30"
                                 >
                                     <ArrowRightLeft
                                         className="h-3.5 w-3.5"
@@ -420,7 +402,7 @@ export default async function SubscriptionPage() {
                             <button
                                 type="button"
                                 disabled
-                                className="mt-auto inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg bg-gray-100 px-3.5 py-2 text-[12px] font-semibold text-gray-400"
+                                className="mt-auto inline-flex cursor-not-allowed items-center gap-1.5 rounded-lg border border-line bg-soft px-3.5 py-2 text-xs font-semibold text-mute opacity-70"
                             >
                                 <ArrowRightLeft
                                     className="h-3.5 w-3.5"
@@ -432,21 +414,21 @@ export default async function SubscriptionPage() {
                     </div>
 
                     {/* Subscribe */}
-                    <div className="flex flex-col justify-between gap-3 rounded-xl border border-gray-100 bg-gray-50/40 p-4">
-                        <div className="flex items-center gap-2">
-                            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                    <div className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-soft/50 p-4">
+                        <div className="flex items-center gap-2.5">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
                                 <Sparkles
                                     className="h-3.5 w-3.5"
                                     aria-hidden="true"
                                 />
                             </span>
-                            <h3 className="text-[13.5px] font-semibold text-ink">
+                            <h3 className="text-sm font-semibold text-ink">
                                 {hasSubscription
                                     ? "Subscribe again"
                                     : "Subscribe"}
                             </h3>
                         </div>
-                        <p className="text-[11.5px] leading-relaxed text-gray-600">
+                        <p className="text-xs leading-relaxed text-mute">
                             {hasSubscription
                                 ? "Start a new subscription on any available plan."
                                 : "Pick a plan to unlock all features."}
@@ -460,7 +442,7 @@ export default async function SubscriptionPage() {
                             >
                                 <button
                                     type="button"
-                                    className="mt-auto inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-[12px] font-semibold text-white transition-colors hover:bg-emerald-700"
+                                    className="mt-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
                                 >
                                     <Sparkles
                                         className="h-3.5 w-3.5"
@@ -472,7 +454,7 @@ export default async function SubscriptionPage() {
                         ) : (
                             <Link
                                 href="/subscriptions"
-                                className="mt-auto inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-[12px] font-semibold text-white transition-colors hover:bg-emerald-700"
+                                className="mt-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
                             >
                                 <Sparkles
                                     className="h-3.5 w-3.5"

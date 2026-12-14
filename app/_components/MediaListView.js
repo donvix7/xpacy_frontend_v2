@@ -74,6 +74,7 @@ export default function MediaListView({
     propertyId = null,
     propertyName = null,
     dataErrorMessages = [],
+    canManage = true,
 }) {
     const list = Array.isArray(media) ? media : [];
     const mediaHref = propertyId
@@ -256,7 +257,7 @@ export default function MediaListView({
                                 label="Open"
                             />
                         )}
-                        {editHref && (
+                        {canManage && editHref && (
                             <Link
                                 href={editHref}
                                 className="inline-flex items-center gap-1 rounded-lg border border-line bg-card px-2.5 py-1 text-xs font-semibold text-ink transition-colors hover:border-primary hover:text-primary"
@@ -265,7 +266,7 @@ export default function MediaListView({
                                 Edit
                             </Link>
                         )}
-                        {id && (
+                        {canManage && id && (
                             <DeleteMediaButton
                                 mediaId={id}
                                 mediaTitle={title}
@@ -300,8 +301,8 @@ export default function MediaListView({
                 title={propertyName ? `${propertyName} — Media` : "Media"}
                 description={
                     propertyName
-                        ? `Manage photos, video walkthroughs, floor plans, and virtual tours for ${propertyName}.`
-                        : "Organize property photos, video walkthroughs, floor plans, and virtual tours across your portfolio."
+                        ? `${canManage ? "Manage" : "View"} photos, video walkthroughs, floor plans, and virtual tours for ${propertyName}.`
+                        : `${canManage ? "Organize" : "View"} property photos, video walkthroughs, floor plans, and virtual tours across your portfolio.`
                 }
                 stats={[
                     { label: "Total Media", value: list.length, hint: "All assets" },
@@ -310,13 +311,15 @@ export default function MediaListView({
                     { label: "Plans & Docs", value: planAndDocCount, hint: "Floor plans & docs" },
                 ]}
                 actions={
-                    <Link
-                        href={addHref}
-                        className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
-                    >
-                        <Plus className="h-4 w-4" aria-hidden="true" />
-                        Add media
-                    </Link>
+                    canManage ? (
+                        <Link
+                            href={addHref}
+                            className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
+                        >
+                            <Plus className="h-4 w-4" aria-hidden="true" />
+                            Add media
+                        </Link>
+                    ) : null
                 }
             />
 
@@ -325,9 +328,13 @@ export default function MediaListView({
                     <EmptyState
                         icon={<ImageIcon className="h-10 w-10 text-primary" aria-hidden="true" />}
                         title="No media uploaded yet"
-                        message="Add photos, video walkthroughs, or floor plans to showcase your properties."
-                        cta="Add media"
-                        link={addHref}
+                        message={
+                            canManage
+                                ? "Add photos, video walkthroughs, or floor plans to showcase your properties."
+                                : "No photos, video walkthroughs, or floor plans have been uploaded yet."
+                        }
+                        cta={canManage ? "Add media" : undefined}
+                        link={canManage ? addHref : undefined}
                     />
                 ) : (
                     <DataTable

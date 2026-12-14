@@ -133,7 +133,9 @@ export default function UnitMediaSection({
                   Default unit image
                 </p>
                 <p className="mt-0.5 text-[11px] text-mute">
-                  Upload custom photos, walkthrough videos, or floor plans for {unitLabel}.
+                  {canManage
+                    ? `Upload custom photos, walkthrough videos, or floor plans for ${unitLabel}.`
+                    : `No custom media uploaded for ${unitLabel} yet.`}
                 </p>
               </div>
             </div>
