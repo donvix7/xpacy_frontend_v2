@@ -36,7 +36,7 @@ export default async function AdminBlogsList({ blogs = [], filter = "all", searc
     return (
         <div className=''>
             {filteredBlogs.length === 0 ? (
-                <div className="text-center py-20 bg-white rounded-2xl border border-gray-100 italic text-gray-400">
+                <div className="text-center py-20 bg-card rounded-2xl border border-line italic text-slate-500 dark:text-slate-400">
                     No blogs found matching your criteria.
                 </div>
             ) : (

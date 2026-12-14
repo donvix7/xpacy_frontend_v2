@@ -4,6 +4,7 @@ import { useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { refreshToken, checkTokenStatus } from "@/app/_lib/action";
 import { notifyTokenRefreshed } from "@/app/_lib/token-utils";
+import { buildLoginRedirectPath, isDashboardPath } from "@/app/_lib/auth-guard";
 
 const REFRESH_BUFFER_MS = 60 * 1000; // Proactively refresh 60s before expiry
 const MIN_TIMER_DELAY_MS = 5 * 1000;
@@ -14,6 +15,15 @@ export default function TokenRefreshModal() {
   const timerRef = useRef(null);
   const refreshInFlightRef = useRef(null);
   const lastFailureAtRef = useRef(0);
+  const redirectingRef = useRef(false);
+
+  const redirectIfOnDashboard = useCallback(() => {
+    if (typeof window === "undefined" || redirectingRef.current) return;
+    const { pathname, search } = window.location;
+    if (!isDashboardPath(pathname)) return;
+    redirectingRef.current = true;
+    window.location.replace(buildLoginRedirectPath(pathname, search));
+  }, []);
 
   const scheduleTimer = useCallback((expiresInMs, fn) => {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -63,7 +73,19 @@ export default function TokenRefreshModal() {
     try {
       const status = await checkTokenStatus();
 
-      if (!status?.isAuthenticated || !status?.hasRefreshToken) {
+      if (!status?.isAuthenticated) {
+        if (timerRef.current) clearTimeout(timerRef.current);
+        redirectIfOnDashboard();
+        return;
+      }
+
+      if (status.isExpired && !status.hasRefreshToken) {
+        if (timerRef.current) clearTimeout(timerRef.current);
+        redirectIfOnDashboard();
+        return;
+      }
+
+      if (!status?.hasRefreshToken) {
         if (timerRef.current) clearTimeout(timerRef.current);
         return;
       }
@@ -77,6 +99,8 @@ export default function TokenRefreshModal() {
         const res = await refreshSessionSilently();
         if (res && typeof res.expiresInMs === "number" && res.expiresInMs > 0) {
           scheduleTimer(res.expiresInMs, scheduleCheck);
+        } else if (!res && status.isExpired) {
+          redirectIfOnDashboard();
         }
         return;
       }
@@ -87,7 +111,7 @@ export default function TokenRefreshModal() {
     } catch (err) {
       console.warn("Failed to check token status:", err);
     }
-  }, [refreshSessionSilently, scheduleTimer]);
+  }, [refreshSessionSilently, scheduleTimer, redirectIfOnDashboard]);
 
   useEffect(() => {
     void scheduleCheck();
@@ -106,6 +130,8 @@ export default function TokenRefreshModal() {
       const res = await refreshSessionSilently();
       if (res && typeof res.expiresInMs === "number" && res.expiresInMs > 0) {
         scheduleTimer(res.expiresInMs, scheduleCheck);
+      } else if (!res) {
+        redirectIfOnDashboard();
       }
     };
 
@@ -131,7 +157,7 @@ export default function TokenRefreshModal() {
       window.removeEventListener("xpacy:token-expired", handleExpiredEvent);
       window.removeEventListener("xpacy:token-refreshed", handleRefreshedEvent);
     };
-  }, [scheduleCheck, refreshSessionSilently, scheduleTimer]);
+  }, [scheduleCheck, refreshSessionSilently, scheduleTimer, redirectIfOnDashboard]);
 
   return null;
 }

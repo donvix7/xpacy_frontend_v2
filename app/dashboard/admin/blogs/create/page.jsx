@@ -35,13 +35,13 @@ const checklist = [
 
 export default function Page() {
     return (
-        <div className="flex min-h-screen w-full flex-col bg-gray-50 px-2">
+        <div className="flex min-h-screen w-full flex-col bg-canvas px-2 text-slate-900 dark:text-white">
             <main className="flex-1">
                 <div className="mx-auto w-full">
                     {/* ---------- Back link ---------- */}
                     <Link
                         href="/dashboard/admin/blogs"
-                        className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-gray-500 transition-colors hover:text-primary"
+                        className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-slate-600 dark:text-slate-300 transition-colors hover:text-primary dark:hover:text-white"
                     >
                         <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
                         Back to blogs
@@ -87,17 +87,17 @@ export default function Page() {
                     {/* ---------- Main grid: form + side panel ---------- */}
                     <div className="mt-6 grid grid-cols-1 gap-6 ">
                         {/* ---------- Form card ---------- */}
-                        <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+                        <section className="overflow-hidden rounded-2xl border border-line bg-card shadow-sm">
                             {/* Header band */}
-                            <div className="flex items-center gap-2 border-b border-gray-200 bg-gray-50 px-5 py-3 sm:px-6">
+                            <div className="flex items-center gap-2 border-b border-line bg-soft/60 px-5 py-3 sm:px-6">
                                 <FileText
                                     className="h-4 w-4 text-primary"
                                     aria-hidden="true"
                                 />
-                                <h2 className="text-[13.5px] font-semibold text-ink">
+                                <h2 className="text-[13.5px] font-semibold text-slate-900 dark:text-white">
                                     Post details
                                 </h2>
-                                <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-amber-700 ring-1 ring-amber-100">
+                                <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-amber-50 dark:bg-amber-950/50 px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 ring-1 ring-amber-100 dark:ring-amber-800/60">
                                     <Sparkles
                                         className="h-2.5 w-2.5"
                                         aria-hidden="true"
@@ -112,10 +112,10 @@ export default function Page() {
                             </div>
 
                             {/* Footer hint strip */}
-                            <div className="border-t border-gray-100 bg-gray-50/60 px-5 py-3 sm:px-6">
-                                <p className="flex items-start gap-2 text-[11.5px] text-gray-600">
+                            <div className="border-t border-line bg-soft/40 px-5 py-3 sm:px-6">
+                                <p className="flex items-start gap-2 text-[11.5px] text-slate-600 dark:text-slate-300">
                                     <AlertCircle
-                                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gray-400"
+                                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400"
                                         aria-hidden="true"
                                     />
                                     <span>
@@ -124,7 +124,7 @@ export default function Page() {
                                             *
                                         </span>{" "}
                                         are required. Your post saves with{" "}
-                                        <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[10.5px] text-gray-700 ring-1 ring-gray-200">
+                                        <code className="rounded bg-card px-1.5 py-0.5 font-mono text-[10.5px] text-slate-900 dark:text-white ring-1 ring-line">
                                             status: DRAFT
                                         </code>{" "}
                                         by default.

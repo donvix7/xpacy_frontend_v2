@@ -4,6 +4,7 @@ import Footer from "@/app/_components/Footer";
 import EmptyState from "@/app/_components/EmptyState";
 import { getActiveOrganizationRole } from "@/app/_lib/data-services";
 import { parseUserFlags } from "@/app/_lib/role-routing";
+import { hasValidAuthToken } from "@/app/_lib/auth-guard";
 
 function normalizeRole(role) {
   return String(role || "")
@@ -39,12 +40,13 @@ export default async function AdminLayout({ children }) {
   const headerStore = await headers();
   const pathname = headerStore.get("x-pathname") || "";
   const token = cookieStore.get("token")?.value;
+  const hasValidToken = hasValidAuthToken(token);
 
   const userRole = normalizeRole(cookieStore.get("userRole")?.value);
   let organizationRole = normalizeRole(
     cookieStore.get("organizationRole")?.value
   );
-  if (!organizationRole && token) {
+  if (!organizationRole && hasValidToken) {
     organizationRole = normalizeRole(
       await getActiveOrganizationRole().catch(() => "")
     );
@@ -65,7 +67,7 @@ export default async function AdminLayout({ children }) {
     ALLOWED_MANAGEMENT_ROLES.has(userRole) ||
     ALLOWED_MANAGEMENT_ROLES.has(organizationRole);
 
-  const hasAccess = Boolean(token) && isAllowedRole;
+  const hasAccess = hasValidToken && isAllowedRole;
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas text-ink">
@@ -75,12 +77,12 @@ export default async function AdminLayout({ children }) {
         ) : (
           <EmptyState
             message={
-              token
+              hasValidToken
                 ? "Only property owners, property managers, facility managers, and administrators can access this page."
                 : "Please log in to access this page."
             }
-            cta={token ? "Go to Dashboard" : "Log in"}
-            link={token ? "/dashboard" : "/auth/log-in"}
+            cta={hasValidToken ? "Go to Dashboard" : "Log in"}
+            link={hasValidToken ? "/dashboard" : "/auth/log-in"}
           />
         )}
       </main>

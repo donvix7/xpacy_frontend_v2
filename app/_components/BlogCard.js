@@ -82,21 +82,21 @@ function getStatusMeta(status) {
   if (normalized === "PUBLISHED") {
     return {
       label: "Published",
-      pill: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80",
+      pill: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:ring-emerald-800/60",
       dot: "bg-emerald-500",
     };
   }
   if (normalized === "ARCHIVED") {
     return {
       label: "Archived",
-      pill: "bg-slate-100 text-slate-600 ring-1 ring-slate-200/80",
+      pill: "bg-slate-100 text-slate-600 ring-1 ring-slate-200/80 dark:bg-soft dark:text-slate-300 dark:ring-line",
       dot: "bg-slate-400",
     };
   }
   if (normalized === "DRAFT") {
     return {
       label: "Draft",
-      pill: "bg-amber-50 text-amber-700 ring-1 ring-amber-200/80",
+      pill: "bg-amber-50 text-amber-700 ring-1 ring-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 dark:ring-amber-800/60",
       dot: "bg-amber-500",
     };
   }
@@ -124,7 +124,13 @@ export default function BlogCard({ blog, isAdmin = false }) {
     : null;
 
   return (
-    <article className="group relative flex h-full w-full flex-col overflow-hidden rounded-[22px] border border-line/90 bg-card shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-all duration-300 hover:-translate-y-1 hover:border-primary/35 hover:shadow-[0_18px_40px_-14px_rgba(15,23,42,0.16)]">
+    <article
+      className={`group relative flex h-full w-full flex-col overflow-hidden rounded-[22px] border border-line/90 bg-card shadow-[0_1px_2px_rgba(15,23,42,0.04)] ${
+        isAdmin
+          ? "transition-colors duration-200 hover:border-primary hover:ring-2 hover:ring-primary/20 dark:hover:border-side-active dark:hover:ring-side-active/30"
+          : "transition-all duration-300 hover:-translate-y-1 hover:border-primary/35 hover:shadow-[0_18px_40px_-14px_rgba(15,23,42,0.16)]"
+      }`}
+    >
       {/* Inset cover image frame */}
       <div className="p-2.5 pb-0">
         <div className="relative aspect-[16/10] w-full overflow-hidden rounded-[16px] bg-soft">
@@ -148,7 +154,7 @@ export default function BlogCard({ blog, isAdmin = false }) {
 
           {/* Category pill */}
           <div className="pointer-events-none absolute left-3 top-3 z-20 flex items-center gap-1.5">
-            <span className="rounded-full bg-white/95 px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-primary shadow-sm backdrop-blur-md">
+            <span className="rounded-full bg-white/95 px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-side shadow-sm backdrop-blur-md">
               {categoryLabel}
             </span>
             {blog?.is_featured && (
@@ -161,7 +167,7 @@ export default function BlogCard({ blog, isAdmin = false }) {
           {/* Admin options menu */}
           {isAdmin && (
             <div className="absolute right-2.5 top-2.5 z-30">
-              <div className="rounded-full border border-white/50 bg-white/95 p-0.5 shadow-md backdrop-blur-md transition-transform duration-200 hover:scale-105">
+              <div className="rounded-full border border-line bg-card/95 p-0.5 shadow-md backdrop-blur-md transition-transform duration-200 hover:scale-105">
                 <BlogOptionsMenu id={blog?.id || blog?._id} slug={blog?.slug} />
               </div>
             </div>
@@ -180,7 +186,7 @@ export default function BlogCard({ blog, isAdmin = false }) {
         <div className="flex-1">
           {/* Status & date row */}
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <time className="font-medium text-mute">{formattedDate}</time>
+            <time className="font-medium text-slate-600 dark:text-slate-300">{formattedDate}</time>
             {statusMeta && (
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.pill}`}
@@ -193,21 +199,21 @@ export default function BlogCard({ blog, isAdmin = false }) {
 
           {/* Title */}
           <Link href={blogHref} className="mt-2.5 block">
-            <h3 className="line-clamp-2 text-[18px] font-bold leading-[1.35] tracking-[-0.015em] text-ink transition-colors duration-200 group-hover:text-primary">
+            <h3 className="line-clamp-2 text-[18px] font-bold leading-[1.35] tracking-[-0.015em] text-slate-900 dark:text-white transition-colors duration-200 group-hover:text-primary dark:group-hover:text-sky-300">
               {blog?.title || "Untitled article"}
             </h3>
           </Link>
 
           {/* Excerpt */}
           {excerpt && (
-            <p className="mt-2 line-clamp-2 text-[13.5px] leading-[1.6] text-mute">
+            <p className="mt-2 line-clamp-2 text-[13.5px] leading-[1.6] text-slate-600 dark:text-slate-300">
               {excerpt}
             </p>
           )}
 
           {/* Admin slug preview */}
           {isAdmin && blog?.slug && (
-            <p className="mt-3 truncate font-mono text-[11px] text-mute/75">
+            <p className="mt-3 truncate font-mono text-[11px] text-slate-500 dark:text-slate-400">
               /blogs/{blog.slug}
             </p>
           )}
@@ -223,15 +229,15 @@ export default function BlogCard({ blog, isAdmin = false }) {
                 className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-line"
               />
             ) : (
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary/15 to-primary/5 text-[11px] font-bold tracking-tight text-primary ring-1 ring-primary/15">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-soft text-[11px] font-bold tracking-tight text-slate-900 dark:text-white ring-1 ring-line">
                 {authorInitials}
               </span>
             )}
             <div className="min-w-0">
-              <p className="truncate text-[12.5px] font-semibold leading-tight text-ink">
+              <p className="truncate text-[12.5px] font-semibold leading-tight text-slate-900 dark:text-white">
                 {authorName}
               </p>
-              <p className="mt-0.5 truncate text-[11px] text-mute">
+              <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
                 Author
               </p>
             </div>
@@ -240,7 +246,7 @@ export default function BlogCard({ blog, isAdmin = false }) {
           <Link
             href={blogHref}
             aria-label={`Read ${blog?.title || "article"}`}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-soft px-3 py-1.5 text-xs font-semibold text-ink transition-all duration-200 group-hover:bg-primary group-hover:text-white"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-soft px-3 py-1.5 text-xs font-semibold text-slate-900 dark:text-white transition-all duration-200 group-hover:bg-primary group-hover:text-white dark:group-hover:bg-side-active"
           >
             Read
             <ArrowUpRight

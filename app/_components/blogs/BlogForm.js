@@ -47,18 +47,18 @@ function Field({ label, required, hint, error, children, htmlFor }) {
             <div className="mb-1.5 flex items-baseline justify-between gap-2">
                 <label
                     htmlFor={htmlFor}
-                    className="text-[11px] font-bold uppercase tracking-[0.14em] text-gray-500"
+                    className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-600 dark:text-slate-300"
                 >
                     {label}
                     {required && <span className="ml-0.5 text-red-500">*</span>}
                 </label>
                 {hint && (
-                    <span className="text-[10.5px] text-gray-400">{hint}</span>
+                    <span className="text-[10.5px] text-slate-500 dark:text-slate-400">{hint}</span>
                 )}
             </div>
             {children}
             {error && (
-                <p className="mt-1 flex items-center gap-1 text-[11.5px] text-red-600">
+                <p className="mt-1 flex items-center gap-1 text-[11.5px] text-red-600 dark:text-red-400">
                     <AlertCircle className="h-3 w-3" aria-hidden="true" />
                     {error}
                 </p>
@@ -68,7 +68,7 @@ function Field({ label, required, hint, error, children, htmlFor }) {
 }
 
 const inputBase =
-    "w-full rounded-lg border border-gray-300 bg-white px-3.5 py-2.5 text-[13px] text-ink outline-none transition-colors placeholder:text-gray-400 focus:border-primary focus:ring-2 focus:ring-primary/20";
+    "w-full rounded-lg border border-line bg-card px-3.5 py-2.5 text-[13px] text-slate-900 dark:text-white outline-none transition-colors placeholder:text-slate-400 focus:border-primary focus:ring-2 focus:ring-primary/20";
 
 /* -------------------------------------------------------------------------- */
 /* Form                                                                       */
@@ -226,7 +226,7 @@ export default function BlogForm({ initialData = null, isEditMode = false }) {
                 <button
                     type="button"
                     onClick={() => router.back()}
-                    className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-gray-500 transition-colors hover:text-primary"
+                    className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-slate-600 dark:text-slate-300 transition-colors hover:text-primary dark:hover:text-white"
                 >
                     <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                     Back
@@ -234,8 +234,8 @@ export default function BlogForm({ initialData = null, isEditMode = false }) {
                 <span
                     className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider ${
                         isPublished
-                            ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100"
-                            : "bg-amber-50 text-amber-700 ring-1 ring-amber-100"
+                            ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300 dark:ring-emerald-800/60"
+                            : "bg-amber-50 text-amber-700 ring-1 ring-amber-100 dark:bg-amber-950/50 dark:text-amber-300 dark:ring-amber-800/60"
                     }`}
                 >
                     <span className="h-1 w-1 rounded-full bg-current" />
@@ -244,13 +244,13 @@ export default function BlogForm({ initialData = null, isEditMode = false }) {
             </div>
 
             {/* ---------- Main grid ---------- */}
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-5 lg:items-start">
                 {/* =============================================== */}
-                {/* LEFT — Writing area                              */}
+                {/* LEFT — Writing area & actions (3 columns)        */}
                 {/* =============================================== */}
-                <div className="space-y-6">
+                <div className="space-y-6 lg:col-span-3">
                     {/* Title */}
-                    <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
+                    <div className="rounded-2xl border border-line bg-card p-5 shadow-sm sm:p-6">
                         <Field
                             label="Title"
                             required
@@ -270,8 +270,8 @@ export default function BlogForm({ initialData = null, isEditMode = false }) {
                         </Field>
                     </div>
 
-                    {/* Excerpt */}
-                    <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm sm:p-6">
+                    {/* Excerpt / Description */}
+                    <div className="rounded-2xl border border-line bg-card p-5 shadow-sm sm:p-6">
                         <Field
                             label="Excerpt"
                             hint={`${excerpt.length} chars`}
@@ -290,16 +290,16 @@ export default function BlogForm({ initialData = null, isEditMode = false }) {
                     </div>
 
                     {/* Content */}
-                    <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-                        <header className="flex items-center gap-2 border-b border-gray-200 bg-gray-50 px-5 py-3 sm:px-6">
+                    <div className="overflow-hidden rounded-2xl border border-line bg-card shadow-sm">
+                        <header className="flex items-center gap-2 border-b border-line bg-soft/60 px-5 py-3 sm:px-6">
                             <FileText
                                 className="h-4 w-4 text-primary"
                                 aria-hidden="true"
                             />
-                            <h2 className="text-[13.5px] font-semibold text-ink">
+                            <h2 className="text-[13.5px] font-semibold text-slate-900 dark:text-white">
                                 Content
                             </h2>
-                            <span className="ml-auto text-[10.5px] text-gray-400">
+                            <span className="ml-auto text-[10.5px] text-slate-500 dark:text-slate-400">
                                 HTML or Markdown
                             </span>
                         </header>
@@ -309,11 +309,11 @@ export default function BlogForm({ initialData = null, isEditMode = false }) {
                             required
                             rows={20}
                             placeholder="Write your story…"
-                            className="block w-full resize-y border-0 bg-white px-5 py-4 font-mono text-[13px] leading-relaxed text-ink outline-none placeholder:text-gray-400 focus:ring-0 sm:px-6"
+                            className="block w-full resize-y border-0 bg-card px-5 py-4 font-mono text-[13px] leading-relaxed text-slate-900 dark:text-white outline-none placeholder:text-slate-400 focus:ring-0 sm:px-6"
                         />
-                        <div className="flex items-center justify-between border-t border-gray-100 bg-gray-50/60 px-5 py-2.5 sm:px-6">
+                        <div className="flex items-center justify-between border-t border-line bg-soft/40 px-5 py-2.5 sm:px-6">
                             {errors.content?.message ? (
-                                <p className="flex items-center gap-1 text-[11.5px] text-red-600">
+                                <p className="flex items-center gap-1 text-[11.5px] text-red-600 dark:text-red-400">
                                     <AlertCircle
                                         className="h-3 w-3"
                                         aria-hidden="true"
@@ -321,36 +321,82 @@ export default function BlogForm({ initialData = null, isEditMode = false }) {
                                     {errors.content.message}
                                 </p>
                             ) : (
-                                <span className="text-[11px] text-gray-400">
+                                <span className="text-[11px] text-slate-500 dark:text-slate-400">
                                     Content supports inline HTML.
                                 </span>
                             )}
-                            <span className="font-mono text-[10.5px] text-gray-400">
+                            <span className="font-mono text-[10.5px] text-slate-500 dark:text-slate-400">
                                 {content.length.toLocaleString()} chars
                             </span>
+                        </div>
+                    </div>
+
+                    {/* Interactive action bar */}
+                    <div className="sticky bottom-4 z-20">
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-card/95 px-4 py-3 shadow-lg shadow-black/5 backdrop-blur-sm sm:px-5">
+                            <p className="hidden text-[11.5px] text-slate-500 dark:text-slate-400 sm:block">
+                                {isEditMode
+                                    ? "Changes are applied on save."
+                                    : isPublished
+                                    ? "The post will be visible to readers immediately."
+                                    : "The post will be saved as a draft."}
+                            </p>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => router.back()}
+                                    className="inline-flex items-center justify-center rounded-lg border border-line bg-soft/60 px-3.5 py-2 text-[12.5px] font-semibold text-slate-900 dark:text-white transition-colors hover:bg-soft"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={isPending || isCompressing}
+                                    className="inline-flex items-center gap-2 rounded-lg bg-primary dark:bg-side-active px-4 py-2 text-[12.5px] font-semibold text-white shadow-sm shadow-primary/20 transition-colors hover:bg-primary-800 dark:hover:bg-[#4d7ba1] disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    {isPending ? (
+                                        <>
+                                            <SpinnerMini />
+                                            Saving…
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Save
+                                                className="h-3.5 w-3.5"
+                                                aria-hidden="true"
+                                            />
+                                            {isEditMode
+                                                ? "Save changes"
+                                                : isPublished
+                                                ? "Publish post"
+                                                : "Save draft"}
+                                        </>
+                                    )}
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
 
                 {/* =============================================== */}
-                {/* RIGHT — Sidebar                                  */}
+                {/* RIGHT — Cover image & metadata (2 columns)       */}
                 {/* =============================================== */}
-                <aside className="space-y-6 lg:sticky lg:top-4 lg:self-start">
+                <aside className="space-y-6 lg:col-span-2 lg:sticky lg:top-4 lg:self-start">
                     {/* Cover image */}
-                    <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-                        <header className="flex items-center gap-2 border-b border-gray-200 bg-gray-50 px-4 py-3">
+                    <section className="overflow-hidden rounded-2xl border border-line bg-card shadow-sm">
+                        <header className="flex items-center gap-2 border-b border-line bg-soft/60 px-4 py-3">
                             <ImageIcon
                                 className="h-4 w-4 text-primary"
                                 aria-hidden="true"
                             />
-                            <h3 className="text-[12.5px] font-semibold text-ink">
+                            <h3 className="text-[12.5px] font-semibold text-slate-900 dark:text-white">
                                 Cover image
                             </h3>
                         </header>
 
                         <div className="space-y-3 p-4">
                             {coverPreview ? (
-                                <div className="group relative aspect-[1200/630] overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
+                                <div className="group relative aspect-[1200/630] overflow-hidden rounded-lg border border-line bg-soft">
                                     <img
                                         src={coverPreview}
                                         alt="Cover"
@@ -375,13 +421,13 @@ export default function BlogForm({ initialData = null, isEditMode = false }) {
                                     )}
                                 </div>
                             ) : (
-                                <label className="group flex aspect-[1200/630] cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-gray-200 bg-gray-50/40 transition-all hover:border-primary/40 hover:bg-primary/5">
+                                <label className="group flex aspect-[1200/630] cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-line bg-soft/40 transition-all hover:border-primary/40 hover:bg-primary/5">
                                     {isCompressing ? (
                                         <SpinnerMini />
                                     ) : (
                                         <>
-                                            <Upload className="h-7 w-7 text-gray-300 transition-colors group-hover:text-primary" />
-                                            <span className="mt-1.5 text-[10px] font-bold uppercase tracking-widest text-gray-400 transition-colors group-hover:text-primary/70">
+                                            <Upload className="h-7 w-7 text-slate-400 transition-colors group-hover:text-primary" />
+                                            <span className="mt-1.5 text-[10px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400 transition-colors group-hover:text-primary">
                                                 Upload cover
                                             </span>
                                         </>
@@ -397,7 +443,7 @@ export default function BlogForm({ initialData = null, isEditMode = false }) {
                             )}
 
                             {coverPreview && (
-                                <label className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-[11.5px] font-semibold text-gray-700 transition-colors hover:bg-gray-50">
+                                <label className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-line bg-card px-3 py-2 text-[11.5px] font-semibold text-slate-900 dark:text-white transition-colors hover:bg-soft">
                                     <ImageIcon
                                         className="h-3.5 w-3.5"
                                         aria-hidden="true"
@@ -416,7 +462,7 @@ export default function BlogForm({ initialData = null, isEditMode = false }) {
                             <button
                                 type="button"
                                 onClick={() => setMediaPickerOpen(true)}
-                                className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-[11.5px] font-semibold text-primary transition-colors hover:bg-primary/10"
+                                className="inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 dark:border-white/20 dark:bg-white/10 px-3 py-2 text-[11.5px] font-semibold text-primary dark:text-white transition-colors hover:bg-primary/10 dark:hover:bg-white/15"
                             >
                                 <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
                                 Choose from Media Library
@@ -434,20 +480,20 @@ export default function BlogForm({ initialData = null, isEditMode = false }) {
                                 }}
                             />
 
-                            <p className="text-[11px] text-gray-500">
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
                                 Recommended 1200×630 · max 5 MB
                             </p>
                         </div>
                     </section>
 
                     {/* Details */}
-                    <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
-                        <header className="flex items-center gap-2 border-b border-gray-200 bg-gray-50 px-4 py-3">
+                    <section className="overflow-hidden rounded-2xl border border-line bg-card shadow-sm">
+                        <header className="flex items-center gap-2 border-b border-line bg-soft/60 px-4 py-3">
                             <Hash
                                 className="h-4 w-4 text-primary"
                                 aria-hidden="true"
                             />
-                            <h3 className="text-[12.5px] font-semibold text-ink">
+                            <h3 className="text-[12.5px] font-semibold text-slate-900 dark:text-white">
                                 Details
                             </h3>
                         </header>
@@ -460,8 +506,8 @@ export default function BlogForm({ initialData = null, isEditMode = false }) {
                                 error={errors.slug?.message}
                                 htmlFor="slug"
                             >
-                                <div className="flex overflow-hidden rounded-lg border border-gray-200 bg-gray-100">
-                                    <span className="flex items-center border-r border-gray-200 bg-gray-50 px-2.5 font-mono text-[11px] text-gray-500">
+                                <div className="flex overflow-hidden rounded-lg border border-line bg-soft/60">
+                                    <span className="flex items-center border-r border-line bg-soft px-2.5 font-mono text-[11px] text-slate-600 dark:text-slate-300">
                                         /blog/
                                     </span>
                                     <input
@@ -470,7 +516,7 @@ export default function BlogForm({ initialData = null, isEditMode = false }) {
                                         value={slug}
                                         disabled
                                         placeholder="blog-title-a1b2c"
-                                        className="min-w-0 flex-1 cursor-not-allowed border-0 bg-gray-100 px-3 py-2.5 font-mono text-[12px] text-gray-500 outline-none placeholder:text-gray-400"
+                                        className="min-w-0 flex-1 cursor-not-allowed border-0 bg-transparent px-3 py-2.5 font-mono text-[12px] text-slate-600 dark:text-slate-300 outline-none placeholder:text-slate-400"
                                     />
                                 </div>
                             </Field>
@@ -488,8 +534,8 @@ export default function BlogForm({ initialData = null, isEditMode = false }) {
                                         onClick={() => setStatus("DRAFT")}
                                         className={`inline-flex items-center justify-center gap-1.5 rounded-lg border-[1.5px] px-3 py-2 text-[12px] font-semibold transition-colors ${
                                             status === "DRAFT"
-                                                ? "border-amber-300 bg-amber-50 text-amber-700"
-                                                : "border-gray-200 bg-white text-gray-500 hover:border-gray-300"
+                                                ? "border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-700/60 dark:bg-amber-950/50 dark:text-amber-300"
+                                                : "border-line bg-card text-slate-600 dark:text-slate-300 hover:bg-soft"
                                         }`}
                                     >
                                         <EyeOff
@@ -503,8 +549,8 @@ export default function BlogForm({ initialData = null, isEditMode = false }) {
                                         onClick={() => setStatus("PUBLISHED")}
                                         className={`inline-flex items-center justify-center gap-1.5 rounded-lg border-[1.5px] px-3 py-2 text-[12px] font-semibold transition-colors ${
                                             status === "PUBLISHED"
-                                                ? "border-emerald-300 bg-emerald-50 text-emerald-700"
-                                                : "border-gray-200 bg-white text-gray-500 hover:border-gray-300"
+                                                ? "border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-700/60 dark:bg-emerald-950/50 dark:text-emerald-300"
+                                                : "border-line bg-card text-slate-600 dark:text-slate-300 hover:bg-soft"
                                         }`}
                                     >
                                         <Eye
@@ -519,17 +565,17 @@ export default function BlogForm({ initialData = null, isEditMode = false }) {
                     </section>
 
                     {/* Payload preview */}
-                    <section className="overflow-hidden rounded-2xl border border-primary-100 bg-primary-50/40">
-                        <header className="flex items-center gap-2 border-b border-primary-100 bg-primary-50 px-4 py-2.5">
+                    <section className="overflow-hidden rounded-2xl border border-line bg-card shadow-sm">
+                        <header className="flex items-center gap-2 border-b border-line bg-soft/60 px-4 py-2.5">
                             <Quote
                                 className="h-3.5 w-3.5 text-primary"
                                 aria-hidden="true"
                             />
-                            <h3 className="text-[11.5px] font-bold uppercase tracking-[0.14em] text-primary">
+                            <h3 className="text-[11.5px] font-bold uppercase tracking-[0.14em] text-slate-900 dark:text-white">
                                 Payload preview
                             </h3>
                         </header>
-                        <pre className="overflow-x-auto px-4 py-3 font-mono text-[10.5px] leading-relaxed text-primary-900/80">
+                        <pre className="overflow-x-auto px-4 py-3 font-mono text-[10.5px] leading-relaxed text-slate-700 dark:text-slate-300">
 {JSON.stringify(
     {
         title: title || "…",
@@ -545,52 +591,6 @@ export default function BlogForm({ initialData = null, isEditMode = false }) {
                         </pre>
                     </section>
                 </aside>
-            </div>
-
-            {/* ---------- Sticky action bar ---------- */}
-            <div className="sticky bottom-4 z-20 mt-6">
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white/95 px-4 py-3 shadow-lg shadow-black/5 backdrop-blur-sm sm:px-5">
-                    <p className="hidden text-[11.5px] text-gray-500 sm:block">
-                        {isEditMode
-                            ? "Changes are applied on save."
-                            : isPublished
-                            ? "The post will be visible to readers immediately."
-                            : "The post will be saved as a draft."}
-                    </p>
-                    <div className="flex items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={() => router.back()}
-                            className="inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white px-3.5 py-2 text-[12.5px] font-semibold text-gray-700 transition-colors hover:bg-gray-100"
-                        >
-                            Cancel
-                        </button>
-                        <button
-                            type="submit"
-                            disabled={isPending || isCompressing}
-                            className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-[12.5px] font-semibold text-white shadow-sm shadow-primary/20 transition-colors hover:bg-primary-800 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            {isPending ? (
-                                <>
-                                    <SpinnerMini />
-                                    Saving…
-                                </>
-                            ) : (
-                                <>
-                                    <Save
-                                        className="h-3.5 w-3.5"
-                                        aria-hidden="true"
-                                    />
-                                    {isEditMode
-                                        ? "Save changes"
-                                        : isPublished
-                                        ? "Publish post"
-                                        : "Save draft"}
-                                </>
-                            )}
-                        </button>
-                    </div>
-                </div>
             </div>
         </form>
     );

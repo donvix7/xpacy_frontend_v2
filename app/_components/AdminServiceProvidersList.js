@@ -35,11 +35,11 @@ export default function AdminServiceProvidersList({ providers = [] }) {
         const name = provider.company_name || provider.name || `${provider.firstname || ""} ${provider.lastname || ""}`.trim() || "N/A";
 
         return (
-            <tr key={provider._id || provider.id || index} className="border-b border-line hover:bg-soft transition-colors text-[13px] font-mono last:border-0">
-                <td className="p-4 font-bold text-ink">{index + 1}</td>
+            <tr key={provider._id || provider.id || index} className="border-b border-line hover:bg-soft/60 dark:hover:bg-white/5 transition-colors text-[13px] font-mono text-slate-900 dark:text-white last:border-0">
+                <td className="p-4 font-bold text-slate-900 dark:text-white">{index + 1}</td>
                 <td className="p-4">
                     <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 relative shrink-0">
+                        <div className="w-8 h-8 relative shrink-0 overflow-hidden rounded-full bg-soft ring-1 ring-line">
                             <Image 
                                 src={provider.display_picture ? `https://app.xpacy.com/src/upload/display_img/${provider.display_picture}` : "/avatar.png"} 
                                 alt="provider" 
@@ -48,23 +48,23 @@ export default function AdminServiceProvidersList({ providers = [] }) {
                                 fill 
                             />
                         </div>
-                        <span className="font-semibold text-ink">{name}</span>
+                        <span className="font-semibold text-slate-900 dark:text-white">{name}</span>
                     </div>
                 </td>
                 <td className="p-4">
                     <div className="flex flex-col">
-                        <span className="text-ink">{provider.phone || "N/A"}</span>
-                        <span className="text-mute text-xs">{provider.email || "N/A"}</span>
+                        <span className="text-slate-900 dark:text-white">{provider.phone || "N/A"}</span>
+                        <span className="text-slate-600 dark:text-slate-300 text-xs">{provider.email || "N/A"}</span>
                     </div>
                 </td>
-                <td className="p-4 capitalize text-ink">{provider.service_type || provider.specialization || "N/A"}</td>
+                <td className="p-4 capitalize text-slate-900 dark:text-white">{provider.service_type || provider.specialization || "N/A"}</td>
                 <td className="p-4">
                     <div className="flex flex-col">
-                        <span className="text-ink">{provider.city || "N/A"}</span>
-                        <span className="text-mute text-xs">{provider.state || ""}</span>
+                        <span className="text-slate-900 dark:text-white">{provider.city || "N/A"}</span>
+                        <span className="text-slate-600 dark:text-slate-300 text-xs">{provider.state || ""}</span>
                     </div>
                 </td>
-                <td className="p-4 text-center font-bold text-ink">
+                <td className="p-4 text-center font-bold text-slate-900 dark:text-white">
                     {provider.completed_services || 0}
                 </td>
                 <td className="p-4 text-right relative">
@@ -78,9 +78,9 @@ export default function AdminServiceProvidersList({ providers = [] }) {
         const name = provider.company_name || provider.name || `${provider.firstname || ""} ${provider.lastname || ""}`.trim() || "N/A";
 
         return (
-            <article key={provider._id || provider.id || index} className="rounded-xl border border-line bg-card p-4 shadow-sm">
+            <article key={provider._id || provider.id || index} className="rounded-xl border border-line bg-card p-4 text-slate-900 dark:text-white shadow-sm">
                 <div className="flex items-start gap-3">
-                    <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full bg-soft">
+                    <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full bg-soft ring-1 ring-line">
                         <Image
                             src={provider.display_picture ? `https://app.xpacy.com/src/upload/display_img/${provider.display_picture}` : "/avatar.png"}
                             alt=""
@@ -91,17 +91,17 @@ export default function AdminServiceProvidersList({ providers = [] }) {
                     </div>
                     <div className="min-w-0 flex-1">
                         <div className="flex items-start justify-between gap-2">
-                            <p className="break-words font-semibold text-ink">{name}</p>
+                            <p className="break-words font-semibold text-slate-900 dark:text-white">{name}</p>
                             <UserOptionsMenu id={provider._id || provider.id} role={provider?.user_role || "provider"} />
                         </div>
-                        <p className="mt-1 break-all text-xs text-mute">{provider.email || "No email"}</p>
+                        <p className="mt-1 break-all text-xs text-slate-600 dark:text-slate-300">{provider.email || "No email"}</p>
                     </div>
                 </div>
                 <dl className="mt-4 flex flex-col gap-y-3 border-t border-line pt-3 text-xs">
-                    <div className="flex justify-between"><dt className="text-mute">Phone</dt><dd className="break-words font-medium text-ink">{provider.phone || "N/A"}</dd></div>
-                    <div className="flex justify-between"><dt className="text-mute">Service type</dt><dd className="break-words font-medium capitalize text-ink">{provider.service_type || provider.specialization || "N/A"}</dd></div>
-                    <div className="flex justify-between"><dt className="text-mute">Location</dt><dd className="break-words font-medium text-ink">{[provider.city, provider.state].filter(Boolean).join(", ") || "N/A"}</dd></div>
-                    <div className="flex justify-between"><dt className="text-mute">Completed services</dt><dd className="font-semibold text-ink">{provider.completed_services || 0}</dd></div>
+                    <div className="flex justify-between"><dt className="text-slate-600 dark:text-slate-300">Phone</dt><dd className="break-words font-medium text-slate-900 dark:text-white">{provider.phone || "N/A"}</dd></div>
+                    <div className="flex justify-between"><dt className="text-slate-600 dark:text-slate-300">Service type</dt><dd className="break-words font-medium capitalize text-slate-900 dark:text-white">{provider.service_type || provider.specialization || "N/A"}</dd></div>
+                    <div className="flex justify-between"><dt className="text-slate-600 dark:text-slate-300">Location</dt><dd className="break-words font-medium text-slate-900 dark:text-white">{[provider.city, provider.state].filter(Boolean).join(", ") || "N/A"}</dd></div>
+                    <div className="flex justify-between"><dt className="text-slate-600 dark:text-slate-300">Completed services</dt><dd className="font-semibold text-slate-900 dark:text-white">{provider.completed_services || 0}</dd></div>
                 </dl>
             </article>
         );

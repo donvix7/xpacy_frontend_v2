@@ -11,17 +11,17 @@ export default async function Page({ params }) {
 
     if (!blog) {
         return (
-            <div className="min-h-screen flex flex-col bg-white">
+            <div className="min-h-screen flex flex-col bg-canvas text-slate-900 dark:text-white">
                 <AppHeader />
                 <main className="grow flex flex-col items-center justify-center p-2 text-center">
-                    <div className="w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mb-6 text-gray-300">
+                    <div className="w-20 h-20 bg-soft rounded-full flex items-center justify-center mb-6 text-slate-500 dark:text-slate-300">
                         <ChevronLeft size={40} />
                     </div>
-                    <p className="text-2xl font-black text-gray-900 mb-2 font-mono uppercase tracking-tighter italic">Blog Post Not Found</p>
-                    <p className="text-gray-500 mb-8 max-w-sm">The post you're trying to edit might have been removed or the ID is incorrect.</p>
+                    <p className="text-2xl font-black text-slate-900 dark:text-white mb-2 font-mono uppercase tracking-tighter italic">Blog Post Not Found</p>
+                    <p className="text-slate-600 dark:text-slate-300 mb-8 max-w-sm">The post you&apos;re trying to edit might have been removed or the ID is incorrect.</p>
                     <Link 
                         href="/dashboard/admin/blogs"
-                        className="px-8 py-3 bg-primary text-white font-bold rounded-xl hover:shadow-lg transition-all"
+                        className="px-8 py-3 bg-primary dark:bg-side-active text-white font-bold rounded-xl hover:shadow-lg transition-all"
                     >
                         Back to Management
                     </Link>
@@ -32,18 +32,18 @@ export default async function Page({ params }) {
     }
 
     return (
-        <div className="min-h-screen flex flex-col bg-white">
+        <div className="min-h-screen flex flex-col bg-canvas text-slate-900 dark:text-white">
             
             <main className="grow py-12 px-6">
                 <div className="max-w-4xl mx-auto mb-10 flex items-center justify-between">
                     <Link 
                         href="/dashboard/admin/blogs"
-                        className="flex items-center gap-2 text-gray-500 hover:text-primary transition-colors font-mono font-bold uppercase text-xs"
+                        className="flex items-center gap-2 text-slate-600 dark:text-slate-300 hover:text-primary dark:hover:text-white transition-colors font-mono font-bold uppercase text-xs"
                     >
                         <ChevronLeft size={16} />
                         Back to List
                     </Link>
-                    <div className="text-[10px] font-black uppercase tracking-widest text-gray-300 font-mono italic">
+                    <div className="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400 font-mono italic">
                         Editing ID: {id}
                     </div>
                 </div>

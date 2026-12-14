@@ -62,7 +62,7 @@ export default function DataTable({
     const defaultRow = (item, index) => (
         <tr
             key={keyOf(item, index)}
-            className="border-b border-line text-sm text-ink transition-colors last:border-0 hover:bg-soft"
+            className="border-b border-line text-sm text-slate-900 dark:text-white transition-colors last:border-0 hover:bg-soft/60 dark:hover:bg-white/5"
         >
             {cols.map((col, i) => (
                 <td key={col.heading || col.key || i} className={`p-4 align-middle ${alignClass(col)} ${col.className || ""}`}>
@@ -133,10 +133,10 @@ export default function DataTable({
             {rows.length > 0 && rowRenderer && (
                 <div className="hidden overflow-x-auto rounded-xl border border-line bg-card shadow-sm lg:block">
                     <table className="w-full border-collapse text-left">
-                        <thead className="border-b border-line bg-soft font-mono text-sm font-bold text-ink">
+                        <thead className="border-b border-line bg-soft font-mono text-sm font-bold text-slate-700 dark:text-slate-200">
                             <tr>
                                 {heads.map((h, i) => (
-                                    <th key={i} className={`p-4 font-bold ${alignClass(h)}`}>
+                                    <th key={i} className={`p-4 font-bold text-slate-700 dark:text-slate-200 ${alignClass(h)}`}>
                                         {h.heading}
                                     </th>
                                 ))}

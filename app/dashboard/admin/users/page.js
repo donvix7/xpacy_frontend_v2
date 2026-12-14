@@ -1,15 +1,10 @@
-import AdminPropertyOwnersList from "@/app/_components/AdminPropertyOwnersList";
-import AdminUsersList from "@/app/_components/AdminUsersList";
-import DashboardGridItem from "@/app/_components/DashboardGridItems";
+import AdminUsersDirectory from "./AdminUsersDirectory";
 import HeroBand from "@/app/_components/HeroBand";
 import {
   getAllAdminOrganization,
   getAdminOrganizationMembers,
   getAllUsers,
 } from "@/app/_lib/data-services";
-import { UserPlus } from "lucide-react";
-import Link from "next/link";
-import { FaPlus } from "react-icons/fa6";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
 
@@ -215,21 +210,6 @@ export default async function Page() {
     },
   ];
 
-  // ---- Secondary status strip (health metrics) ----------------------------
-  const statusStats = [
-    { label: "Active", value: stats.activeUsers, tone: "emerald" },
-    { label: "Inactive", value: stats.inactiveUsers, tone: "red" },
-    { label: "KYC Processing", value: stats.processedKyc, tone: "amber" },
-    { label: "Unverified", value: stats.unverifiedUsers, tone: "slate" },
-  ];
-
-  const toneClasses = {
-    emerald: "bg-emerald-50 text-emerald-700 border-emerald-100",
-    red: "bg-red-50 text-red-700 border-red-100",
-    amber: "bg-amber-50 text-amber-700 border-amber-100",
-    slate: "bg-slate-50 text-slate-700 border-slate-100",
-  };
-
   const today = new Date().toLocaleDateString("en-NG", {
     weekday: "long",
     day: "numeric",
@@ -254,46 +234,12 @@ export default async function Page() {
         stats={heroStats}
       />
 
-      {/* ---------- Status strip ---------- */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {statusStats.map((s) => (
-          <div
-            key={s.label}
-            className={`rounded-xl border p-4 ${toneClasses[s.tone]}`}
-          >
-            <p className="text-[11px] font-medium uppercase tracking-[0.12em] opacity-80">
-              {s.label}
-            </p>
-            <p className="mt-1 text-[22px] font-semibold leading-none tracking-[-0.5px] tabular-nums sm:text-[26px]">
-              {s.value.toLocaleString()}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      {/* ---------- Lists ---------- */}
-      <DashboardGridItem>
-        <AdminUsersList
-          users={usersList}
-          title="All Users List"
-          variant="tenant"
-        />
-      </DashboardGridItem>
-
-      <DashboardGridItem>
-        <AdminPropertyOwnersList
-          owners={organizationOwnersList}
-          title="Organization Owners List"
-        />
-      </DashboardGridItem>
-
-      <DashboardGridItem>
-        <AdminUsersList
-          users={facilityManagersList}
-          title="Facility Managers List"
-          variant="tenant"
-        />
-      </DashboardGridItem>
+      <AdminUsersDirectory
+        usersList={usersList}
+        organizationOwnersList={organizationOwnersList}
+        facilityManagersList={facilityManagersList}
+        stats={stats}
+      />
     </div>
   );
 }

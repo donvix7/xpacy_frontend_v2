@@ -44,15 +44,15 @@ export default function AdminServiceList({ services = [], embedded = false }) {
         const tenantName = [service.user?.firstname, service.user?.lastname].filter(Boolean).join(" ") || "N/A";
 
         return (
-            <tr key={service._id || service.id || index} className="border-b border-line hover:bg-soft transition-colors text-[13px] font-mono last:border-0">
-                <td className="p-4 font-bold text-ink">{index + 1}</td>
-                <td className="p-4 font-semibold text-ink">{service.service_type || "N/A"}</td>
-                <td className="p-4 text-mute max-w-[200px] truncate">{service.address || "N/A"}</td>
-                <td className="p-4 text-ink">{tenantName}</td>
+            <tr key={service._id || service.id || index} className="border-b border-line hover:bg-soft/60 dark:hover:bg-white/5 transition-colors text-[13px] font-mono text-slate-900 dark:text-white last:border-0">
+                <td className="p-4 font-bold text-slate-900 dark:text-white">{index + 1}</td>
+                <td className="p-4 font-semibold text-slate-900 dark:text-white">{service.service_type || "N/A"}</td>
+                <td className="p-4 text-slate-600 dark:text-slate-300 max-w-[200px] truncate">{service.address || "N/A"}</td>
+                <td className="p-4 text-slate-900 dark:text-white">{tenantName}</td>
                 <td className="p-4">
                     <div className="flex flex-col">
-                        <span className="text-ink">{dateStr}</span>
-                        <span className="text-mute text-xs">{timeStr}</span>
+                        <span className="text-slate-900 dark:text-white">{dateStr}</span>
+                        <span className="text-slate-600 dark:text-slate-300 text-xs">{timeStr}</span>
                     </div>
                 </td>
                 <td className="p-4 text-center">
@@ -60,7 +60,7 @@ export default function AdminServiceList({ services = [], embedded = false }) {
                         <StatusChips status={service.service_status || "Pending"} />
                     </div>
                 </td>
-                <td className="p-4 text-ink">{provider || "Unassigned"}</td>
+                <td className="p-4 text-slate-900 dark:text-white">{provider || "Unassigned"}</td>
                 <td className="p-4 text-right relative">
                     <ServiceOptionsMenu id={service._id || service.id} hasProvider={!!provider} />
                 </td>
@@ -75,19 +75,19 @@ export default function AdminServiceList({ services = [], embedded = false }) {
         const tenantName = [service.user?.firstname, service.user?.lastname].filter(Boolean).join(" ") || "N/A";
 
         return (
-            <article key={service._id || service.id || index} className="rounded-xl border border-line bg-card p-4 shadow-sm">
+            <article key={service._id || service.id || index} className="rounded-xl border border-line bg-card p-4 text-slate-900 dark:text-white shadow-sm">
                 <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                        <p className="truncate font-semibold text-ink">{service.service_type || "Service request"}</p>
-                        <p className="mt-1 break-words text-xs text-mute">{service.address || "Address unavailable"}</p>
+                        <p className="truncate font-semibold text-slate-900 dark:text-white">{service.service_type || "Service request"}</p>
+                        <p className="mt-1 break-words text-xs text-slate-600 dark:text-slate-300">{service.address || "Address unavailable"}</p>
                     </div>
                     <ServiceOptionsMenu id={service._id || service.id} hasProvider={!!provider} />
                 </div>
                 <dl className="mt-4 flex flex-col gap-y-3 border-t border-line pt-3 text-xs">
-                    <div className="flex justify-between"><dt className="text-mute">Tenant / Owner</dt><dd className="break-words font-medium text-ink">{tenantName}</dd></div>
-                    <div className="flex justify-between"><dt className="text-mute">Date / Time</dt><dd className="font-medium text-ink">{dateStr} · {timeStr}</dd></div>
-                    <div className="flex justify-between"><dt className="text-mute">Status</dt><dd><StatusChips status={service.service_status || "Pending"} /></dd></div>
-                    <div className="flex justify-between"><dt className="text-mute">Assigned provider</dt><dd className="break-words font-medium text-ink">{provider || "Unassigned"}</dd></div>
+                    <div className="flex justify-between"><dt className="text-slate-600 dark:text-slate-300">Tenant / Owner</dt><dd className="break-words font-medium text-slate-900 dark:text-white">{tenantName}</dd></div>
+                    <div className="flex justify-between"><dt className="text-slate-600 dark:text-slate-300">Date / Time</dt><dd className="font-medium text-slate-900 dark:text-white">{dateStr} · {timeStr}</dd></div>
+                    <div className="flex justify-between"><dt className="text-slate-600 dark:text-slate-300">Status</dt><dd><StatusChips status={service.service_status || "Pending"} /></dd></div>
+                    <div className="flex justify-between"><dt className="text-slate-600 dark:text-slate-300">Assigned provider</dt><dd className="break-words font-medium text-slate-900 dark:text-white">{provider || "Unassigned"}</dd></div>
                 </dl>
             </article>
         );

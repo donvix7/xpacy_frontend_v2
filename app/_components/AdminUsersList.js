@@ -80,11 +80,11 @@ export default function AdminUsersList({
         return (
             <tr
                 key={user._id || user.id}
-                className="border-b border-primary-100 font-mono text-sm text-neutrals-900 transition-colors last:border-0 hover:bg-gray-50"
+                className="border-b border-line font-mono text-sm text-slate-900 dark:text-white transition-colors last:border-0 hover:bg-soft/60 dark:hover:bg-white/5"
             >
                 <td className="p-4">
                     <div className="flex items-center gap-2 text-sm">
-                        <div className="relative h-8 w-8 shrink-0">
+                        <div className="relative h-8 w-8 shrink-0 overflow-hidden rounded-full bg-soft ring-1 ring-line">
                             <Image
                                 src={
                                     user.display_picture
@@ -97,7 +97,7 @@ export default function AdminUsersList({
                                 fill
                             />
                         </div>
-                        <span className="truncate font-semibold">
+                        <span className="truncate font-semibold text-slate-900 dark:text-white">
                             {user.firstname ||
                                 user.first_name ||
                                 user.firstName}{" "}
@@ -113,17 +113,17 @@ export default function AdminUsersList({
                     <>
                         <td className="p-4">
                             <div className="flex flex-col">
-                                <span className="text-xs text-gray-900">
+                                <span className="text-xs text-slate-900 dark:text-white">
                                     {user.email}
                                 </span>
-                                <span className="text-[10px] text-gray-500">
+                                <span className="text-[11px] text-slate-600 dark:text-slate-300">
                                     {user.phone || "N/A"}
                                 </span>
                             </div>
                         </td>
                         <td className="p-4">
-                            <span className="mt-1 text-[10px] font-semibold uppercase text-gray-400">
-                                {user.user_type || user.role || ""}
+                            <span className="inline-flex items-center rounded-full border border-line bg-soft px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-900 dark:text-white">
+                                {user.user_type || user.role || "User"}
                             </span>
                         </td>
                         <td className="p-4 text-center">
@@ -136,10 +136,10 @@ export default function AdminUsersList({
                     <>
                         <td className="p-4">
                             <div className="flex flex-col justify-center">
-                                <span className="text-gray-900">
+                                <span className="text-slate-900 dark:text-white">
                                     {user.email}
                                 </span>
-                                <span className="text-xs text-gray-500">
+                                <span className="text-xs text-slate-600 dark:text-slate-300">
                                     {user.phone || "N/A"}
                                 </span>
                             </div>
@@ -173,16 +173,22 @@ export default function AdminUsersList({
 
     const renderMobileCard = (user) => {
         const status = statusOf(user);
+        const roleText = (
+            user.user_role ||
+            user.user_type ||
+            user.role ||
+            "User"
+        ).replace(/[_-]/g, " ");
 
         return (
             <div
                 key={user._id || user.id}
-                className="flex w-full flex-col gap-4 border-2 border-b border-primary-100 bg-white p-4 last:border-0"
+                className="flex w-full flex-col gap-4 rounded-xl border border-line bg-card p-4 text-slate-900 dark:text-white"
             >
                 <div className="flex items-start justify-between gap-4">
                     <div className="relative flex w-full flex-col items-center gap-3">
                         <div className="flex w-full items-start justify-between gap-3">
-                            <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full bg-gray-100">
+                            <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full bg-soft ring-1 ring-line">
                                 <Image
                                     src={
                                         user.display_picture
@@ -203,11 +209,11 @@ export default function AdminUsersList({
                             </div>
                         </div>
                         <div className="flex w-full flex-col gap-y-3">
-                            <div className="flex justify-between">
-                                <label className="text-sm text-gray-500">
+                            <div className="flex justify-between gap-3">
+                                <label className="text-sm text-slate-600 dark:text-slate-300">
                                     Name
                                 </label>
-                                <span className="text-sm font-semibold">
+                                <span className="text-right text-sm font-semibold text-slate-900 dark:text-white">
                                     {user.firstname ||
                                         user.first_name ||
                                         user.firstName}{" "}
@@ -218,54 +224,53 @@ export default function AdminUsersList({
                                 </span>
                             </div>
                             {variant !== "tenant" && (
-                                <div className="flex justify-between">
-                                    <label className="text-sm text-gray-500">
+                                <div className="flex justify-between gap-3">
+                                    <label className="text-sm text-slate-600 dark:text-slate-300">
                                         Email
                                     </label>
-                                    <p className="text-xs text-gray-500">
+                                    <p className="truncate text-xs text-slate-600 dark:text-slate-300">
                                         {user.email}
                                     </p>
                                 </div>
                             )}
-                            <div className="flex justify-between">
-                                <label className="text-sm text-gray-500">
+                            <div className="flex items-center justify-between gap-3">
+                                <label className="text-sm text-slate-600 dark:text-slate-300">
                                     Role
                                 </label>
                                 <span
                                     className={`inline-block w-fit rounded-full px-2.5 py-0.5 text-[10px] font-bold capitalize ${
                                         user.user_role === "Admin"
-                                            ? "bg-purple-100 text-purple-700"
+                                            ? "bg-purple-100 text-purple-700 dark:bg-purple-950/50 dark:text-purple-300"
                                             : user.user_role ===
                                                 "Property Owner"
-                                              ? "bg-blue-100 text-blue-700"
-                                              : "bg-gray-100 text-gray-700"
+                                              ? "bg-blue-100 text-blue-700 dark:bg-blue-950/50 dark:text-blue-300"
+                                              : "bg-soft text-slate-900 dark:text-white"
                                     }`}
                                 >
-                                    {user.user_role?.replace("-", " ") ||
-                                        "User"}
+                                    {roleText}
                                 </span>
                             </div>
 
-                            <div className="flex flex-col gap-2 rounded-lg bg-gray-50 text-sm text-gray-600">
+                            <div className="flex flex-col gap-2 rounded-lg border border-line bg-soft/40 p-3 text-sm text-slate-600 dark:text-slate-300">
                                 {variant === "tenant" ? (
                                     <>
-                                        <div className="flex items-center justify-between text-xs">
-                                            <span className="font-semibold text-gray-500">
+                                        <div className="flex items-center justify-between gap-3 text-xs">
+                                            <span className="font-semibold text-slate-600 dark:text-slate-300">
                                                 Property
                                             </span>
-                                            <span className="max-w-[120px] truncate font-medium text-gray-900">
+                                            <span className="max-w-[160px] truncate font-medium text-slate-900 dark:text-white">
                                                 {user.property_name || "N/A"}
                                             </span>
                                         </div>
-                                        <div className="flex items-center justify-between text-xs">
-                                            <span className="font-semibold text-gray-500">
+                                        <div className="flex items-center justify-between gap-3 text-xs">
+                                            <span className="font-semibold text-slate-600 dark:text-slate-300">
                                                 Contact:
                                             </span>
-                                            <div className="flex flex-col items-end">
-                                                <span className="font-medium text-gray-900">
+                                            <div className="flex min-w-0 flex-col items-end">
+                                                <span className="truncate font-medium text-slate-900 dark:text-white">
                                                     {user.email || "N/A"}
                                                 </span>
-                                                <span className="text-gray-500">
+                                                <span className="text-slate-600 dark:text-slate-300">
                                                     {user.phone || "N/A"}
                                                 </span>
                                             </div>
@@ -273,23 +278,23 @@ export default function AdminUsersList({
                                     </>
                                 ) : (
                                     <>
-                                        <div className="flex items-center justify-between text-xs">
-                                            <span className="font-semibold text-gray-500">
+                                        <div className="flex items-center justify-between gap-3 text-xs">
+                                            <span className="font-semibold text-slate-600 dark:text-slate-300">
                                                 Phone
                                             </span>
-                                            <span className="font-medium text-gray-900">
+                                            <span className="font-medium text-slate-900 dark:text-white">
                                                 {user.phone || "N/A"}
                                             </span>
                                         </div>
-                                        <div className="flex items-center justify-between text-xs">
-                                            <span className="font-semibold text-gray-500">
+                                        <div className="flex items-center justify-between gap-3 text-xs">
+                                            <span className="font-semibold text-slate-600 dark:text-slate-300">
                                                 Status
                                             </span>
                                             <StatusChips status={status} />
                                         </div>
                                         {variant === "registered" && (
-                                            <div className="flex items-center justify-between text-xs">
-                                                <span className="font-semibold text-gray-500">
+                                            <div className="flex items-center justify-between gap-3 text-xs">
+                                                <span className="font-semibold text-slate-600 dark:text-slate-300">
                                                     KYC Status:
                                                 </span>
                                                 <StatusChips

@@ -34,7 +34,7 @@ export function AuthPageSkeleton() {
     );
 }
 
-/** Compact centered card — used by public pages (search, marketing). */
+/** Centered circular loading animation — used by root/public pages (`app/loading.js`, `app/search/loading.js`). */
 export function PageSkeleton() {
     return (
         <div
@@ -43,11 +43,31 @@ export function PageSkeleton() {
             aria-label="Loading page"
             className="xp-surface flex min-h-dvh w-full items-center justify-center bg-canvas px-4 py-10"
         >
-            <div className="flex w-full max-w-[420px] flex-col gap-4 rounded-2xl border border-line bg-card p-6 shadow-xl shadow-side/5">
-                <Skeleton className="mx-auto h-8 w-[148px]" />
-                <Skeleton className="mx-auto h-4 w-56" />
-                <Skeleton className="mt-2 h-24 w-full rounded-xl" />
-                <Skeleton className="h-10 w-full rounded-xl" />
+            <div className="flex flex-col items-center gap-3">
+                <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    className="h-12 w-12 animate-spin text-primary"
+                >
+                    <circle
+                        cx="12"
+                        cy="12"
+                        r="9.5"
+                        stroke="currentColor"
+                        strokeWidth="3"
+                        className="opacity-20"
+                    />
+                    <path
+                        d="M12 2.5a9.5 9.5 0 0 1 9.5 9.5"
+                        stroke="currentColor"
+                        strokeWidth="3"
+                        strokeLinecap="round"
+                    />
+                </svg>
+                <span className="text-xs font-medium uppercase tracking-[0.18em] text-mute">
+                    Loading
+                </span>
             </div>
             <span className="sr-only">Loading…</span>
         </div>

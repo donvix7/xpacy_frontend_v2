@@ -1,11 +1,54 @@
 import { NextResponse } from 'next/server';
+import {
+  buildLoginRedirectPath,
+  hasValidAuthToken,
+  isDashboardPath,
+} from './app/_lib/auth-guard';
 
 export function proxy(request) {
   const token = request.cookies.get('token')?.value;
-  const { pathname } = request.nextUrl;
+  const { pathname, search } = request.nextUrl;
   const role = (request.cookies.get('userRole')?.value || '').toLowerCase().replace(/[\s_-]/g, '');
   const isSuperAdmin = ['admin', 'administrator', 'superadmin'].includes(role);
   const isOrganizationAdmin = request.cookies.get('organizationAdmin')?.value === '1';
+  const isAuthenticated = hasValidAuthToken(token);
+
+  const redirectToLogin = (targetPathname, targetSearch = '') => {
+    const response = NextResponse.redirect(
+      new URL(buildLoginRedirectPath(targetPathname, targetSearch), request.url)
+    );
+    if (token) {
+      response.cookies.delete('token');
+    }
+    return response;
+  };
+
+  // Handle email verification redirection
+  if (pathname === "/auth/verify-email") {
+    const userToken = request.nextUrl.searchParams.get("token");
+    if (userToken) return NextResponse.redirect(new URL("/auth/verify-success", request.url));
+  }
+
+  // Protect all Dashboard routes when token is missing, malformed, or expired
+  if (isDashboardPath(pathname)) {
+    if (!isAuthenticated) {
+      return redirectToLogin(pathname, search);
+    }
+  }
+
+  // Protect Admin routes
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+    if (!pathname.startsWith('/admin/log-in') && !isAuthenticated) {
+      return redirectToLogin(pathname, search);
+    }
+  }
+
+  // Protect Invoice routes
+  if (pathname.startsWith('/invoice/')) {
+    if (!isAuthenticated) {
+      return redirectToLogin(pathname, search);
+    }
+  }
 
   if (isSuperAdmin && (pathname.startsWith('/dashboard/admin/tenants') || pathname.startsWith('/admin/add-new-tenant') || /^\/dashboard\/admin\/properties\/[^/]+/.test(pathname) || pathname.startsWith('/admin/property-details/') || pathname.startsWith('/admin/edit-property/'))) {
     return NextResponse.redirect(new URL('/dashboard/admin', request.url));
@@ -17,53 +60,6 @@ export function proxy(request) {
 
   if (role === 'propertyowner' && !isOrganizationAdmin && (pathname === '/admin/add-new-property' || pathname.startsWith('/property-owner/invite-manager'))) {
     return NextResponse.redirect(new URL('/dashboard/property-owner/bookings', request.url));
-  }
-
-
-  // Handle email verification redirection (from proxy.js)
-  if(pathname === "/auth/verify-email"){
-      const userToken = request.nextUrl.searchParams.get("token")
-      if(userToken) return NextResponse.redirect(new URL("/auth/verify-success", request.url))
-  }
-
-  // Protect Property Owner Dashboard
-  if (pathname.startsWith('/dashboard/property-owner')) {
-    if (!token) {
-      const loginUrl = new URL('/property-owner/log-in', request.url);
-      loginUrl.searchParams.set('redirectUrl', pathname);
-      return NextResponse.redirect(loginUrl);
-    }
-  }
-
-  // Protect Admin Dashboard
-  if (pathname.startsWith('/dashboard/admin') || pathname.startsWith('/admin')) {
-      // Exclude login page to avoid loop
-      if (!pathname.startsWith('/admin/log-in')) {
-          if (!token) {
-              const loginUrl = new URL('/admin/log-in', request.url);
-              // loginUrl.searchParams.set('redirectUrl', pathname); // standard admin login usually doesn't need redirect param if handled by dashboard redirect logic, but good to have.
-              return NextResponse.redirect(loginUrl);
-          }
-      }
-  }
-
-  // Protect User Dashboard (General)
-  if (pathname.startsWith('/dashboard/user')) {
-    if (!token) {
-        const loginUrl = new URL('/auth/log-in', request.url);
-        loginUrl.searchParams.set('redirectUrl', pathname);
-        return NextResponse.redirect(loginUrl);
-    }
-  }
-  
-  // Invoice protection (from proxy.js matcher /invoice/:invoiceId)
-  if (pathname.startsWith('/invoice/')) {
-       // Logic from proxy.js implied protection or just matching. Assuming protection if it was there.
-       // However, proxy.js didn't have specific logic for invoice other than matcher. 
-       // If it was just to ensure token presence:
-       if (!token) {
-           return NextResponse.redirect(new URL("/auth/log-in", request.url));
-       }
   }
 
   const requestHeaders = new Headers(request.headers);
@@ -78,10 +74,11 @@ export function proxy(request) {
 
 export const config = {
   matcher: [
-      '/dashboard/:path*', 
-      '/auth/verify-email', 
-      '/invoice/:invoiceId*', 
-      // '/book-service', // proxy.js had this, adding it back if needed for protection
+      '/dashboard',
+      '/dashboard/:path*',
+      '/auth/verify-email',
+      '/invoice/:invoiceId*',
+      // '/book-service',
       '/admin/:path*',
       '/property-owner/invite-manager/:path*'
   ],

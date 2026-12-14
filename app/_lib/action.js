@@ -9,6 +9,7 @@ import { getOrganizationMemberRole, normalizeOrganizationMembers } from "./organ
 import { getDashboardPath, getDashboardRole, parseUserFlags } from "./role-routing";
 import { toDataServiceError } from "./api-error";
 import { resolveMediaUrl } from "./media-url";
+import { decodeJwtPayload, isTokenExpired } from "./auth-guard";
 
 const URL = "https://app.xpacy.com";
 const dashboardByRole = {
@@ -841,6 +842,8 @@ export async function handleLogOut() {
 
   cookieStore.delete("token");
   cookieStore.delete("refreshToken");
+  cookieStore.delete("userRole");
+  cookieStore.delete("userFlags");
   cookieStore.delete("organizationAdmin");
   cookieStore.delete("organizationId");
   cookieStore.delete("organizationRole");
@@ -1921,23 +1924,14 @@ export async function checkTokenStatus() {
       return { isAuthenticated: true, isExpired: true, hasRefreshToken: true, expiresInMs: 0, expiresAt: 0 };
     }
 
-    let exp = null;
-    try {
-      const parts = token.value.split(".");
-      if (parts.length === 3) {
-        const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
-        const jsonStr = Buffer.from(base64, "base64").toString("utf-8");
-        const decoded = JSON.parse(jsonStr);
-        if (decoded && typeof decoded.exp === "number") {
-          exp = decoded.exp * 1000;
-        }
-      }
-    } catch (e) {
-      console.warn("Failed to decode token exp:", e);
-    }
+    const decoded = decodeJwtPayload(token.value);
+    const exp =
+      decoded && typeof decoded.exp === "number" && Number.isFinite(decoded.exp)
+        ? decoded.exp * 1000
+        : null;
 
     const now = Date.now();
-    const isExpired = exp ? now >= exp : false;
+    const isExpired = isTokenExpired(token.value, now);
     const expiresInMs = exp ? Math.max(0, exp - now) : null;
 
     return {
