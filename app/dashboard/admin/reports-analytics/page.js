@@ -10,6 +10,7 @@ import BookingsStatusChart from "@/app/_components/BookingsStatusChart";
 import BookingsTrendChart from "@/app/_components/BookingsTrendChart";
 import InvoiceStatusChart from "@/app/_components/InvoiceStatusChart";
 import {
+  getAccountSubscriptions,
   getAdminProperties,
   getAdminServices,
   getAllAdmin,
@@ -21,6 +22,7 @@ import {
   getSubscriptionPayments,
 } from "@/app/_lib/data-services";
 import { toReportArray } from "@/app/_lib/report-utils";
+import { toRecordArray } from "@/app/_lib/utils";
 import { cookies } from "next/headers";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
@@ -28,11 +30,15 @@ import { getSettledErrorMessages } from "@/app/_lib/api-error";
 const chartBox =
   "bg-card text-ink p-3 sm:p-6 rounded-lg border border-line shadow-sm flex items-center justify-center min-h-[320px] min-w-0";
 
-const getStatus = (r) => String(r?.status || "").trim().toLowerCase();
-const parseAmount = (r) => {
-  const n = parseFloat(r?.amount ?? r?.total ?? r?.total_amount ?? 0);
-  return Number.isFinite(n) ? n : 0;
-};
+function getPropertyCount(org) {
+  return Number(
+    org?._count?.properties ??
+      org?.properties?.length ??
+      org?.propertyCount ??
+      org?.propertiesCount ??
+      0
+  );
+}
 
 function normalizeRole(role) {
   return String(role || "")
@@ -80,6 +86,7 @@ export default async function Page() {
     getAllInvoices(undefined, token),
     getAdminBooking(token),
     getSubscriptionPayments({ limit: 1000 }),
+    getAccountSubscriptions(),
   ]);
   const dataErrorMessages = getSettledErrorMessages(results);
 
@@ -92,6 +99,7 @@ export default async function Page() {
   const invoices = results[5].status === "fulfilled" ? results[5].value : [];
   const bookingsData = results[6].status === "fulfilled" ? results[6].value : [];
   const subscriptionPayments = results[7].status === "fulfilled" ? results[7].value : [];
+  const subscriptionsRaw = results[8].status === "fulfilled" ? results[8].value : null;
 
   const properties = toReportArray(propertiesData);
   const services = toReportArray(servicesData);
@@ -206,16 +214,35 @@ export default async function Page() {
   ]);
   const totalUsers = allUniqueUserKeys.size;
 
-  const paidInvoices = payments.filter((p) =>
-    ["paid", "completed", "successful", "success"].includes(getStatus(p)),
+  const totalProperties = organizations.reduce(
+    (sum, org) => sum + getPropertyCount(org),
+    0
   );
-  const collected = paidInvoices.reduce((sum, p) => sum + parseAmount(p), 0);
+  const totalOrganizations = organizations.length;
+
+  const subscriptionPaymentRows = toRecordArray(subscriptionPayments);
+  const subscription =
+    subscriptionsRaw?.subscription ??
+    subscriptionsRaw?.data?.subscription ??
+    subscriptionsRaw?.data ??
+    subscriptionsRaw ??
+    null;
+  const plan = subscription?.plan ?? null;
+  const paymentCount =
+    subscription?._count?.payments ?? subscriptionPaymentRows.length;
+  const totalPaymentRows =
+    subscriptionPaymentRows.length > 0
+      ? subscriptionPaymentRows.length
+      : plan
+        ? 1
+        : 0;
+  const totalPayments = totalPaymentRows || paymentCount;
 
   const heroStats = [
     {
       label: "Properties",
-      value: properties.length,
-      hint: "Total on the platform",
+      value: totalProperties,
+      hint: "Across all orgs",
     },
     {
       label: "Users",
@@ -223,14 +250,14 @@ export default async function Page() {
       hint: "All roles combined",
     },
     {
-      label: "Services",
-      value: services.length,
-      hint: "All service requests",
+      label: "Organizations",
+      value: totalOrganizations,
+      hint: "Registered accounts",
     },
     {
-      label: "Revenue",
-      value: `₦${collected.toLocaleString()}`,
-      hint: `${paidInvoices.length} paid invoices`,
+      label: "Total Payments",
+      value: totalPayments,
+      hint: `${paymentCount} payment${paymentCount === 1 ? "" : "s"} recorded`,
     },
   ];
 
@@ -256,7 +283,7 @@ export default async function Page() {
                 Reports & Analytics
               </h1>
               <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-side-mute">
-                Platform-wide metrics across properties, users, services and revenue — everything at a glance.
+                Platform-wide metrics across properties, users, organizations and payments — everything at a glance.
               </p>
             </div>
           </div>

@@ -580,7 +580,7 @@ export default async function WalletSettingsView({
                 </div>
             </div>
 
-            {/* ---------- Danger zone ---------- */}
+            {/* ---------- Caution ---------- */}
             {hasVirtualAccount && (
                 <section className="overflow-hidden rounded-2xl border border-red-200 bg-card">
                     <div className="flex items-center justify-between gap-3 border-b border-red-200 bg-red-50 px-5 py-3">
@@ -590,7 +590,7 @@ export default async function WalletSettingsView({
                                 aria-hidden="true"
                             />
                             <h2 className="text-[13.5px] font-semibold text-red-900">
-                                Danger zone
+                                Caution
                             </h2>
                         </div>
                         <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-red-700">

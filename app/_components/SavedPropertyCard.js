@@ -9,6 +9,7 @@ import { IoMdClose } from "react-icons/io";
 import { HeartIcon } from "@heroicons/react/24/outline";
 import { MapPinIcon } from "@heroicons/react/24/outline";
 import { formatCurrency } from './../_lib/utils';
+import { getEntityImageUrl } from './../_lib/media-url';
 import { useTransition } from 'react';
 import { handleDelteSavedProp } from "../_lib/action";
 import { usePathname, useRouter } from "next/navigation";
@@ -45,9 +46,7 @@ export default function SavedPropertyCard({ property, id }) {
                 <Image
                     fill
                     quality={"80%"}
-                    src={`https://app.xpacy.com/src/upload/properties/${property?.images?.at(
-                        0
-                    )}`}
+                    src={getEntityImageUrl(property)}
                     alt="Property image"
                     className="hover:scale-101 transition-all duration-150 object-cover"
                     unoptimized

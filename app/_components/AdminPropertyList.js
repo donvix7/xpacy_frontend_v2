@@ -4,6 +4,7 @@ import StatusChips from "./StatusChips";
 import TableOptionsMenu from "./TableOptionsMenu";
 import DataTable from "./DataTable";
 import { FaMapMarkerAlt } from "react-icons/fa";
+import { getEntityImageUrl } from "../_lib/media-url";
 
 const tableHeadings = [
     { heading: "Property" },
@@ -37,17 +38,13 @@ export default async function AdminPropertyList({ properties, bookings = [], pag
                 <td className="p-4">
                     <div className="flex items-center gap-3">
                         <div className="relative w-16 h-12 rounded-lg overflow-hidden bg-soft shrink-0 border border-line">
-                            {property?.images?.[0] ? (
-                                <Image 
-                                    src={`https://app.xpacy.com/src/upload/properties/${property.images[0]}`} 
-                                    alt={property.property_name || "property-image"} 
-                                    className="object-cover" 
-                                    fill 
-                                    unoptimized
-                                />
-                            ) : (
-                                <div className="w-full h-full flex items-center justify-center text-slate-500 dark:text-slate-400 text-xs">No Img</div>
-                            )}
+                            <Image
+                                src={getEntityImageUrl(property)}
+                                alt={property?.property_name || property?.name || "property-image"}
+                                className="object-cover"
+                                fill
+                                unoptimized
+                            />
                         </div>
                         <div className="flex flex-col max-w-[200px]">
                             <span className="font-semibold text-slate-900 dark:text-white truncate" title={property?.property_name}>{property?.property_name}</span>
@@ -107,17 +104,13 @@ export default async function AdminPropertyList({ properties, bookings = [], pag
                 <div className="flex items-start  gap-4">
                     <div className="flex gap-3 overflow-hidden w-full relative">
                         <div className="relative w-20 h-20 rounded-lg overflow-hidden bg-soft shrink-0 border border-line">
-                            {property?.images?.[0] ? (
-                                <Image 
-                                    src={`https://app.xpacy.com/src/upload/properties/${property.images[0]}`} 
-                                    alt={property.property_name || "property-image"} 
-                                    className="object-cover" 
-                                    fill 
-                                    unoptimized
-                                />
-                            ) : (
-                                <div className="w-full h-full flex items-center justify-center text-slate-500 dark:text-slate-400 text-xs">No Img</div>
-                            )}
+                            <Image
+                                src={getEntityImageUrl(property)}
+                                alt={property?.property_name || property?.name || "property-image"}
+                                className="object-cover"
+                                fill
+                                unoptimized
+                            />
                         </div>
                         <div className="flex flex-col gap-1 w-full ">
                             <div className="flex self-end absolute right-0 top-0 backdrop-blur-sm">

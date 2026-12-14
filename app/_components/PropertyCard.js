@@ -5,6 +5,7 @@ import { MapPinIcon } from "@heroicons/react/24/outline";
 import Image from "next/image";
 import Link from "next/link";
 import { formatCurrency } from './../_lib/utils';
+import { getEntityImageUrl } from './../_lib/media-url';
 import PropertySavedIcon from "./ProperySavedIcon";
 
 export default function PropertyCard({ property, organizationId }) {
@@ -22,9 +23,7 @@ export default function PropertyCard({ property, organizationId }) {
                 <Image
                     fill
                     quality={"80%"}
-                    src={`https://app.xpacy.com/src/upload/properties/${property?.images?.at(
-                        0
-                    )}`}
+                    src={getEntityImageUrl(property)}
                     alt="Property image"
                     className="hover:scale-101 transition-all duration-150 object-cover"
                     unoptimized

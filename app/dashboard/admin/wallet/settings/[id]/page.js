@@ -753,7 +753,7 @@ export default async function AdminVirtualAccountDetailPage(props) {
                 )}
             </section>
 
-            {/* ---------- Danger Zone ---------- */}
+            {/* ---------- Caution ---------- */}
             <section className="overflow-hidden rounded-2xl border border-red-500/20 bg-card">
                 <div className="flex items-center justify-between gap-3 border-b border-red-500/20 bg-red-500/5 px-5 py-3.5">
                     <div className="flex items-center gap-2">
@@ -762,7 +762,7 @@ export default async function AdminVirtualAccountDetailPage(props) {
                             aria-hidden="true"
                         />
                         <h2 className="text-[14px] font-semibold text-red-600 dark:text-red-400">
-                            Danger zone
+                            Caution
                         </h2>
                     </div>
                     <span className="inline-flex items-center gap-1 rounded-full bg-red-500/10 px-2.5 py-0.5 text-[10.5px] font-bold uppercase tracking-wider text-red-600 dark:text-red-400">

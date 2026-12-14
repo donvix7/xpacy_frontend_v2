@@ -40,6 +40,10 @@ import {
     RemoveManagerButton,
     AddOwnerButton,
 } from "@/app/_components/PropertyActionControls";
+import {
+    DEFAULT_PROPERTY_IMAGE,
+    resolvePropertyImage,
+} from "@/app/_lib/media-url";
 
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                    */
@@ -959,11 +963,18 @@ export default function PropertyDetailsView({
             {/* ---------- Media ---------- */}
             <DashboardGridItem title={`Media (${property.media.length})`}>
                 {property.media.length === 0 ? (
-                    <EmptyState
-                        icon={<ImageIcon className="h-10 w-10 text-primary" aria-hidden="true" />}
-                        title="No media uploaded"
-                        message={`No photos or media files have been uploaded for ${property.name} yet.`}
-                    />
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <div className="relative overflow-hidden rounded-xl border border-line bg-soft aspect-4/3">
+                            <img
+                                src={DEFAULT_PROPERTY_IMAGE}
+                                alt={`${property.name} default preview`}
+                                className="h-full w-full object-cover"
+                            />
+                            <span className="absolute left-2.5 top-2.5 rounded-full bg-slate-900/75 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-xs">
+                                Default preview
+                            </span>
+                        </div>
+                    </div>
                 ) : (
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
                         {property.media.map((item, index) => (
@@ -972,7 +983,7 @@ export default function PropertyDetailsView({
                                 className="overflow-hidden rounded-xl border border-line bg-soft aspect-4/3"
                             >
                                 <img
-                                    src={item.url || item.image_url}
+                                    src={resolvePropertyImage(item)}
                                     alt={item.caption || `${property.name} media ${index + 1}`}
                                     className="h-full w-full object-cover"
                                 />

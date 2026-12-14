@@ -1,9 +1,8 @@
 import Link from "next/link";
+import AdminPaymentsTable from "@/app/_components/AdminPaymentsTable";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
-import DataTable from "@/app/_components/DataTable";
 import EmptyState from "@/app/_components/EmptyState";
 import HeroBand from "@/app/_components/HeroBand";
-import StatusChips from "@/app/_components/StatusChips";
 import RecordPaymentModal from "@/app/_components/RecordPaymentModal";
 import {
     getAccountSubscriptions,
@@ -27,26 +26,6 @@ function formatCurrency(amount, currency = "NGN") {
     } catch {
         return `${currency || "NGN"} ${num.toLocaleString()}`;
     }
-}
-
-function formatDate(value) {
-    if (!value) return "—";
-    const d = new Date(value);
-    return Number.isNaN(d.getTime())
-        ? "—"
-        : d.toLocaleDateString("en-NG", {
-              day: "numeric",
-              month: "short",
-              year: "numeric",
-          });
-}
-
-function titleCase(value) {
-    if (!value) return "—";
-    return String(value)
-        .replace(/[_-]+/g, " ")
-        .toLowerCase()
-        .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 function normalizeStatus(raw) {
@@ -221,85 +200,37 @@ export default async function Page() {
         year: "numeric",
     });
 
-    const columns = [
+    const statusItems = [
         {
-            heading: "Plan",
-            render: (row) => (
-                <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                        <span className="font-semibold text-ink">{row._planName}</span>
-                        {row._planSlug ? (
-                            <span className="rounded-md bg-soft px-1.5 py-0.5 font-mono text-[10.5px] text-mute">
-                                {row._planSlug}
-                            </span>
-                        ) : null}
-                    </div>
-                    <p className="mt-0.5 text-xs text-mute">
-                        {titleCase(row._planType)}
-                        {row._durationDays ? ` · ${row._durationDays} days` : ""}
-                    </p>
-                </div>
-            ),
+            label: "Successful",
+            hint: "Completed and active payments",
+            value: successful.length.toLocaleString(),
+            icon: CheckCircle2,
+            badgeClass:
+                "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
         },
         {
-            heading: "Interval",
-            render: (row) => (
-                <span className="inline-flex items-center rounded-full border border-line bg-soft px-2.5 py-0.5 text-[11px] font-semibold text-ink">
-                    {titleCase(row._interval)}
-                </span>
-            ),
+            label: "Pending",
+            hint: "Awaiting confirmation or settlement",
+            value: pending.length.toLocaleString(),
+            icon: Clock,
+            badgeClass:
+                "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300",
         },
         {
-            heading: "Monthly",
-            render: (row) => (
-                <span className="whitespace-nowrap font-mono text-xs font-semibold text-ink">
-                    {formatCurrency(row._monthlyPrice, row._currency)}
-                </span>
-            ),
+            label: "Failed",
+            hint: "Declined, expired, or reversed payments",
+            value: failed.length.toLocaleString(),
+            icon: XCircle,
+            badgeClass:
+                "bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300",
         },
         {
-            heading: "Quarterly",
-            render: (row) => (
-                <span className="whitespace-nowrap font-mono text-xs font-semibold text-ink">
-                    {formatCurrency(row._quarterlyPrice, row._currency)}
-                </span>
-            ),
-        },
-        {
-            heading: "Yearly",
-            render: (row) => (
-                <span className="whitespace-nowrap font-mono text-xs font-semibold text-ink">
-                    {formatCurrency(row._yearlyPrice, row._currency)}
-                </span>
-            ),
-        },
-        {
-            heading: "Limits",
-            render: (row) => (
-                <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 whitespace-nowrap font-mono text-[11.5px] text-mute">
-                    <span>{row._maxOrganizations ?? 0} orgs</span>
-                    <span>{row._maxProperties ?? 0} props</span>
-                    <span>{row._maxBuildings ?? 0} bldgs</span>
-                    <span>{row._maxUnits ?? 0} units</span>
-                </div>
-            ),
-        },
-        {
-            heading: "Date",
-            render: (row) => (
-                <span className="whitespace-nowrap font-mono text-xs text-mute">
-                    {formatDate(row._paidAt)}
-                </span>
-            ),
-        },
-        {
-            heading: "Status",
-            center: true,
-            render: (row) => (
-                <div className="flex justify-center">
-                    <StatusChips status={String(row._rawStatus || "active").toLowerCase()} />
-                </div>
-            ),
+            label: "Revenue",
+            hint: "Active subscription plan revenue",
+            value: formatCurrency(activeIntervalPrice, planCurrency),
+            icon: Banknote,
+            badgeClass: "bg-primary/10 text-primary dark:bg-primary/20",
         },
     ];
 
@@ -329,25 +260,50 @@ export default async function Page() {
                 }
             />
 
-            {/* ---------- Status chips ---------- */}
-            <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-[12px] font-semibold text-emerald-700 ring-1 ring-emerald-100">
-                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    {successful.length} successful
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-[12px] font-semibold text-amber-700 ring-1 ring-amber-100">
-                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                    {pending.length} pending
-                </span>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 text-[12px] font-semibold text-red-700 ring-1 ring-red-100">
-                    <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                    {failed.length} failed
-                </span>
-                <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-primary-50 px-3 py-1 text-[12px] font-semibold text-primary ring-1 ring-primary-100">
-                    <Banknote className="h-3.5 w-3.5" aria-hidden="true" />
-                    {formatCurrency(activeIntervalPrice, planCurrency)} revenue
-                </span>
-            </div>
+            {/* ---------- Payment status list ---------- */}
+            <section className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-card p-4 sm:p-6">
+                <div className="flex items-center justify-between gap-3">
+                    <h2 className="min-w-0 truncate text-lg font-semibold text-ink">
+                        Payment Status
+                    </h2>
+                    <span className="shrink-0 font-mono text-xs font-medium text-mute">
+                        {statusItems.length} metrics
+                    </span>
+                </div>
+
+                <div className="flex flex-col divide-y divide-line">
+                    {statusItems.map((item) => {
+                        const Icon = item.icon;
+                        return (
+                            <div
+                                key={item.label}
+                                className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0"
+                            >
+                                <div className="flex min-w-0 items-center gap-3">
+                                    <div
+                                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${item.badgeClass}`}
+                                        aria-hidden="true"
+                                    >
+                                        <Icon className="h-5 w-5" />
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="truncate text-sm font-semibold text-ink">
+                                            {item.label}
+                                        </p>
+                                        <p className="truncate text-xs text-mute">
+                                            {item.hint}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <span className="shrink-0 font-mono text-xl font-bold tabular-nums text-ink">
+                                    {item.value}
+                                </span>
+                            </div>
+                        );
+                    })}
+                </div>
+            </section>
 
             {/* ---------- Payments table ---------- */}
             <DashboardGridItem title={`Payment history (${normalized.length})`}>
@@ -358,14 +314,7 @@ export default async function Page() {
                         message="Subscription payments and active plan billing records will appear here."
                     />
                 ) : (
-                    <DataTable
-                        data={normalized}
-                        columns={columns}
-                        rowKey={(row) => row._rowKey}
-                        showPagination={normalized.length > 10}
-                        pageSize={10}
-                        className="p-0! border-none shadow-none"
-                    />
+                    <AdminPaymentsTable payments={normalized} />
                 )}
             </DashboardGridItem>
         </div>

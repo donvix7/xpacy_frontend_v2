@@ -3,8 +3,20 @@
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import {
+  ArrowUpRight,
+  Building2,
+  CreditCard,
+  Eye,
+  Layers,
+  Pencil,
+  Sparkles,
+} from "lucide-react";
 import EmptyState from "@/app/_components/EmptyState";
 import DataTable from "@/app/_components/DataTable";
+import Modal from "@/app/_components/Modal";
+import StatusChips from "@/app/_components/StatusChips";
+import TableItemOptionsMenu from "@/app/_components/TableItemOptionsMenu";
 import {
   saveSubscriptionPlan,
   assignUserSubscription,
@@ -79,6 +91,37 @@ function getUserDisplayLabel(user) {
   return fullName || email || String(user?.id || user?._id || "User");
 }
 
+function extractFeatureEntries(features) {
+  if (!features) return [];
+  if (Array.isArray(features)) {
+    return features
+      .map((item, index) => ({
+        label: `Feature ${index + 1}`,
+        value:
+          typeof item === "string"
+            ? item
+            : item?.name || JSON.stringify(item),
+      }))
+      .filter((entry) => entry.value);
+  }
+  if (typeof features === "object") {
+    return Object.entries(features).map(([key, value]) => ({
+      label: titleCase(key.replace(/([A-Z])/g, " $1")),
+      value:
+        typeof value === "boolean"
+          ? value
+            ? "Included"
+            : "Not included"
+          : Array.isArray(value)
+            ? value.join(", ") || "—"
+            : typeof value === "string"
+              ? value
+              : JSON.stringify(value),
+    }));
+  }
+  return [];
+}
+
 export default function AdminSubscriptionPlans({
   plans = [],
   users = [],
@@ -86,6 +129,7 @@ export default function AdminSubscriptionPlans({
 }) {
   const router = useRouter();
   const [editingPlan, setEditingPlan] = useState(null);
+  const [previewPlan, setPreviewPlan] = useState(null);
   const [isCreating, setIsCreating] = useState(Boolean(defaultCreateOpen));
   const [isAssigning, setIsAssigning] = useState(false);
   const [planName, setPlanName] = useState("");
@@ -200,6 +244,87 @@ export default function AdminSubscriptionPlans({
 
   const activePlan = editingPlan || {};
   const formOpen = isCreating || Boolean(editingPlan);
+
+  const columns = [
+    {
+      heading: "Plan",
+      render: (plan) => (
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-semibold text-ink">
+              {plan.name || plan.title || "Untitled plan"}
+            </p>
+            {plan.slug ? (
+              <span className="rounded-md bg-soft px-1.5 py-0.5 font-mono text-[10.5px] text-mute">
+                {plan.slug}
+              </span>
+            ) : null}
+          </div>
+          <p className="mt-1 max-w-md truncate text-xs text-mute">
+            {plan.description || plan.tagline || "—"}
+          </p>
+        </div>
+      ),
+    },
+    {
+      heading: "Type",
+      render: (plan) => (
+        <span className="inline-flex items-center rounded-full border border-line bg-soft px-2.5 py-0.5 text-[11px] font-semibold text-ink">
+          {titleCase(plan.planType || "STANDARD")}
+        </span>
+      ),
+    },
+    {
+      heading: "",
+      align: "right",
+      render: (plan, index) => {
+        const planId = getPlanId(plan);
+        const actions = [
+          {
+            label: "Preview",
+            icon: <Eye className="h-4 w-4" aria-hidden="true" />,
+            onClick: () => setPreviewPlan(plan),
+          },
+          ...(planId
+            ? [
+                {
+                  label: "View plan",
+                  icon: <ArrowUpRight className="h-4 w-4" aria-hidden="true" />,
+                  href: `/dashboard/admin/subscriptions/${encodeURIComponent(planId)}`,
+                },
+              ]
+            : []),
+          {
+            label: "Edit plan",
+            icon: <Pencil className="h-4 w-4" aria-hidden="true" />,
+            onClick: () => openEdit(plan),
+          },
+        ];
+
+        return (
+          <div className="flex justify-end">
+            <TableItemOptionsMenu
+              menuId={`admin-subscription-plan-menu-${planId || index}`}
+              actions={actions}
+            />
+          </div>
+        );
+      },
+    },
+  ];
+
+  const previewPlanId = previewPlan ? getPlanId(previewPlan) : "";
+  const previewCurrency = previewPlan?.currency || "NGN";
+  const previewMonthly =
+    previewPlan?.monthlyPrice ?? previewPlan?.price ?? previewPlan?.priceMonthly;
+  const previewIsActive = previewPlan
+    ? previewPlan.isActive !== false &&
+      previewPlan.active !== false &&
+      String(previewPlan.status || "ACTIVE").toLowerCase() !== "inactive"
+    : true;
+  const previewFeatures = previewPlan
+    ? extractFeatureEntries(previewPlan.features)
+    : [];
 
   return (
     <div className="space-y-6">
@@ -600,192 +725,204 @@ export default function AdminSubscriptionPlans({
         </div>
       ) : (
         <DataTable
-          headers={[
-            { heading: "Plan" },
-            { heading: "Type / Interval" },
-            { heading: "Monthly" },
-            { heading: "Quarterly" },
-            { heading: "Yearly" },
-            { heading: "Limits" },
-            { heading: "Order", center: true },
-            { heading: "Action", center: true },
-          ]}
+          columns={columns}
           data={plans}
+          rowKey={(plan, index) =>
+            getPlanId(plan) || `${plan.name || plan.title}-${index}`
+          }
           showPagination={false}
-          renderRow={(plan, index) => {
-            const currency = plan.currency || "NGN";
-            const planId = getPlanId(plan);
-            const monthly = plan.monthlyPrice ?? plan.price ?? plan.priceMonthly;
-            const quarterly = plan.quarterlyPrice;
-            const yearly = plan.yearlyPrice;
-            const planType = plan.planType || "STANDARD";
-            const interval = plan.interval || "MONTHLY";
-            const maxOrgs = plan.maxOrganizations ?? 0;
-            const maxProps = plan.maxProperties ?? 0;
-            const maxBldgs = plan.maxBuildings ?? 0;
-            const maxUnits = plan.maxUnits ?? 0;
-            const sortOrder = plan.sortOrder ?? 0;
-
-            return (
-              <tr
-                key={planId || `${plan.name || plan.title}-${index}`}
-                className="border-b border-line hover:bg-soft transition-colors text-sm last:border-0"
-              >
-                <td className="p-4">
-                  <div className="flex items-center gap-2">
-                    <p className="font-semibold text-ink">
-                      {plan.name || plan.title || "Untitled plan"}
-                    </p>
-                    {plan.slug && (
-                      <span className="rounded-md bg-soft px-1.5 py-0.5 font-mono text-[10.5px] text-mute">
-                        {plan.slug}
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-1 max-w-xs truncate text-xs text-mute">
-                    {plan.description || plan.tagline || "—"}
-                  </p>
-                </td>
-                <td className="p-4 whitespace-nowrap">
-                  <span className="inline-flex items-center rounded-full border border-line bg-soft px-2.5 py-0.5 text-[11px] font-semibold text-ink">
-                    {titleCase(planType)}
-                  </span>
-                  <p className="mt-1 text-xs text-mute">
-                    {titleCase(interval)} · {currency}
-                  </p>
-                </td>
-                <td className="p-4 whitespace-nowrap font-mono text-xs font-semibold text-ink">
-                  {formatMoney(monthly, currency)}
-                </td>
-                <td className="p-4 whitespace-nowrap font-mono text-xs font-semibold text-ink">
-                  {formatMoney(quarterly, currency)}
-                </td>
-                <td className="p-4 whitespace-nowrap font-mono text-xs font-semibold text-ink">
-                  {formatMoney(yearly, currency)}
-                </td>
-                <td className="p-4 text-xs text-mute">
-                  <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 font-mono text-[11.5px] whitespace-nowrap">
-                    <span>{maxOrgs} orgs</span>
-                    <span>{maxProps} props</span>
-                    <span>{maxBldgs} bldgs</span>
-                    <span>{maxUnits} units</span>
-                  </div>
-                </td>
-                <td className="p-4 text-center font-mono text-xs text-mute">
-                  {sortOrder}
-                </td>
-                <td className="p-4 text-right whitespace-nowrap">
-                  <div className="flex justify-end gap-2">
-                    <Link
-                      href={`/dashboard/admin/subscriptions/${planId}`}
-                      className="xp-btn px-3 py-1.5 text-xs font-mono"
-                    >
-                      View
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => openEdit(plan)}
-                      className="xp-btn xp-btn-fill px-3 py-1.5 text-xs font-mono cursor-pointer"
-                    >
-                      Edit
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            );
-          }}
-          renderMobileCard={(plan, index) => {
-            const currency = plan.currency || "NGN";
-            const planId = getPlanId(plan);
-            const monthly = plan.monthlyPrice ?? plan.price ?? plan.priceMonthly;
-            const quarterly = plan.quarterlyPrice;
-            const yearly = plan.yearlyPrice;
-            const planType = plan.planType || "STANDARD";
-            const interval = plan.interval || "MONTHLY";
-
-            return (
-              <article
-                key={planId || `${plan.name || plan.title}-${index}`}
-                className="rounded-xl border border-line bg-card p-4 shadow-sm space-y-3"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="font-semibold text-ink">
-                        {plan.name || plan.title || "Untitled plan"}
-                      </p>
-                      {plan.slug && (
-                        <span className="rounded-md bg-soft px-1.5 py-0.5 font-mono text-[10.5px] text-mute">
-                          {plan.slug}
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-0.5 text-xs text-mute">
-                      {plan.description || plan.tagline || "—"}
-                    </p>
-                  </div>
-                  <span className="inline-flex shrink-0 items-center rounded-full border border-line bg-soft px-2.5 py-0.5 text-[11px] font-semibold text-ink">
-                    {titleCase(planType)}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2 rounded-lg bg-soft/60 p-2.5 text-center">
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wider text-mute">Monthly</p>
-                    <p className="mt-0.5 font-mono text-xs font-bold text-ink">
-                      {formatMoney(monthly, currency)}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wider text-mute">Quarterly</p>
-                    <p className="mt-0.5 font-mono text-xs font-bold text-ink">
-                      {formatMoney(quarterly, currency)}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wider text-mute">Yearly</p>
-                    <p className="mt-0.5 font-mono text-xs font-bold text-ink">
-                      {formatMoney(yearly, currency)}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11.5px] text-mute">
-                  <span>{plan.maxOrganizations ?? 0} orgs</span>
-                  <span>·</span>
-                  <span>{plan.maxProperties ?? 0} props</span>
-                  <span>·</span>
-                  <span>{plan.maxBuildings ?? 0} bldgs</span>
-                  <span>·</span>
-                  <span>{plan.maxUnits ?? 0} units</span>
-                </div>
-
-                <div className="flex items-center justify-between border-t border-line pt-3 text-xs">
-                  <span className="font-mono text-mute">
-                    {titleCase(interval)} · Order #{plan.sortOrder ?? 0}
-                  </span>
-                  <div className="flex gap-2">
-                    <Link
-                      href={`/dashboard/admin/subscriptions/${planId}`}
-                      className="xp-btn px-2.5 py-1 text-xs"
-                    >
-                      View
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => openEdit(plan)}
-                      className="xp-btn xp-btn-fill px-2.5 py-1 text-xs cursor-pointer"
-                    >
-                      Edit
-                    </button>
-                  </div>
-                </div>
-              </article>
-            );
-          }}
-          className="p-0 border-none shadow-none"
+          className="p-0! border-none shadow-none"
         />
       )}
+
+      <Modal.Window
+        open={Boolean(previewPlan)}
+        onClose={() => setPreviewPlan(null)}
+        className="max-w-lg"
+        ariaLabel="Subscription plan details preview"
+      >
+        {previewPlan && (
+          <div className="flex max-h-[85vh] flex-col">
+            {/* Header */}
+            <div className="flex items-start gap-3.5 border-b border-line bg-soft/40 px-5 py-4 pr-12 sm:px-6">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <CreditCard className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="truncate text-base font-semibold text-ink">
+                    {previewPlan.name || previewPlan.title || "Untitled plan"}
+                  </h3>
+                  <StatusChips status={previewIsActive ? "active" : "inactive"} />
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-mute">
+                  {previewPlan.slug ? (
+                    <span className="rounded-md bg-soft px-1.5 py-0.5 font-mono text-[10.5px] text-mute">
+                      {previewPlan.slug}
+                    </span>
+                  ) : null}
+                  <span className="inline-flex items-center rounded-full border border-line bg-soft px-2 py-0.5 text-[10.5px] font-semibold text-ink">
+                    {titleCase(previewPlan.planType || "STANDARD")}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Scrollable Body */}
+            <div className="flex-1 space-y-4 overflow-y-auto p-5 text-xs sm:p-6">
+              {(previewPlan.description || previewPlan.tagline) ? (
+                <p className="rounded-xl border border-line bg-soft/40 p-4 leading-relaxed text-mute">
+                  {previewPlan.description || previewPlan.tagline}
+                </p>
+              ) : null}
+
+              {/* Billing & Pricing */}
+              <div className="space-y-3 rounded-xl border border-line bg-soft/40 p-4">
+                <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-mute">
+                  <Layers className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  <span>Billing &amp; Pricing</span>
+                </div>
+                <dl className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-4">
+                    <dt className="text-mute">Default Interval</dt>
+                    <dd className="font-medium text-ink">
+                      {titleCase(previewPlan.interval || "MONTHLY")}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-4">
+                    <dt className="text-mute">Currency</dt>
+                    <dd className="font-mono font-medium text-ink">
+                      {previewCurrency}
+                    </dd>
+                  </div>
+                  {previewPlan.durationDays ? (
+                    <div className="flex items-center justify-between gap-4">
+                      <dt className="text-mute">Duration</dt>
+                      <dd className="font-mono font-medium text-ink">
+                        {previewPlan.durationDays} days
+                      </dd>
+                    </div>
+                  ) : null}
+                  <div className="flex items-center justify-between gap-4 border-t border-line pt-2.5">
+                    <dt className="text-mute">Monthly</dt>
+                    <dd className="font-mono font-semibold text-ink">
+                      {formatMoney(previewMonthly, previewCurrency)}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-4">
+                    <dt className="text-mute">Quarterly</dt>
+                    <dd className="font-mono font-semibold text-ink">
+                      {formatMoney(previewPlan.quarterlyPrice, previewCurrency)}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-4">
+                    <dt className="text-mute">Yearly</dt>
+                    <dd className="font-mono font-semibold text-ink">
+                      {formatMoney(previewPlan.yearlyPrice, previewCurrency)}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-4 border-t border-line pt-2.5">
+                    <dt className="text-mute">Sort Order</dt>
+                    <dd className="font-mono font-medium text-ink">
+                      #{previewPlan.sortOrder ?? 0}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+
+              {/* Plan Limits */}
+              <div className="space-y-3 rounded-xl border border-line bg-soft/40 p-4">
+                <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-mute">
+                  <Building2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  <span>Plan Limits</span>
+                </div>
+                <dl className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-4">
+                    <dt className="text-mute">Organizations</dt>
+                    <dd className="font-mono font-semibold text-ink">
+                      {previewPlan.maxOrganizations ?? "Unlimited"}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-4">
+                    <dt className="text-mute">Properties</dt>
+                    <dd className="font-mono font-semibold text-ink">
+                      {previewPlan.maxProperties ?? "Unlimited"}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-4">
+                    <dt className="text-mute">Buildings</dt>
+                    <dd className="font-mono font-semibold text-ink">
+                      {previewPlan.maxBuildings ?? "Unlimited"}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-4">
+                    <dt className="text-mute">Units</dt>
+                    <dd className="font-mono font-semibold text-ink">
+                      {previewPlan.maxUnits ?? "Unlimited"}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+
+              {/* Features */}
+              {previewFeatures.length > 0 && (
+                <div className="space-y-3 rounded-xl border border-line bg-soft/40 p-4">
+                  <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-mute">
+                    <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    <span>Features</span>
+                  </div>
+                  <dl className="space-y-2.5">
+                    {previewFeatures.map((entry, idx) => (
+                      <div
+                        key={`${entry.label}-${idx}`}
+                        className="flex items-start justify-between gap-4"
+                      >
+                        <dt className="text-mute">{entry.label}</dt>
+                        <dd className="text-right font-medium text-ink">
+                          {entry.value}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              )}
+            </div>
+
+            {/* Footer */}
+            <div className="flex items-center justify-end gap-2.5 border-t border-line bg-soft/30 px-5 py-3.5 sm:px-6">
+              <button
+                type="button"
+                onClick={() => setPreviewPlan(null)}
+                className="cursor-pointer rounded-lg border border-line bg-surface px-4 py-2 text-xs font-semibold text-ink transition-colors hover:bg-soft"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = previewPlan;
+                  setPreviewPlan(null);
+                  openEdit(target);
+                }}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-4 py-2 text-xs font-semibold text-ink transition-colors hover:bg-soft"
+              >
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Edit</span>
+              </button>
+              {previewPlanId ? (
+                <Link
+                  href={`/dashboard/admin/subscriptions/${encodeURIComponent(previewPlanId)}`}
+                  onClick={() => setPreviewPlan(null)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary/90"
+                >
+                  <span>View plan</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              ) : null}
+            </div>
+          </div>
+        )}
+      </Modal.Window>
     </div>
   );
 }

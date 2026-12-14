@@ -5,6 +5,7 @@ import EmptyState from "@/app/_components/EmptyState";
 import MediaPreviewModalButton from "@/app/_components/MediaPreviewModalButton";
 import DeleteMediaButton from "@/app/_components/DeleteMediaButton";
 import {
+  DEFAULT_UNIT_IMAGE,
   formatMediaDate,
   formatMediaFileSize,
   resolveMediaUrl,
@@ -100,13 +101,44 @@ export default function UnitMediaSection({
       viewAllLink={baseHref ? `${baseHref}/media` : undefined}
     >
       {items.length === 0 ? (
-        <EmptyState
-          message="No media uploaded yet"
-          description={`Upload or attach photos, walkthrough videos, or floor plans for ${unitLabel}.`}
-          cta={canManage && propertyId ? "Add media" : undefined}
-          link={canManage && propertyId ? addHref : undefined}
-          compact
-        />
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-medium text-mute">
+              Showing default preview image · No custom media uploaded yet
+            </p>
+            {canManage && propertyId && (
+              <Link
+                href={addHref}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary/90"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Add media
+              </Link>
+            )}
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="overflow-hidden rounded-xl border border-line bg-surface">
+              <div className="relative aspect-16/10 w-full overflow-hidden bg-soft">
+                <img
+                  src={DEFAULT_UNIT_IMAGE}
+                  alt={`${unitLabel} default preview`}
+                  className="h-full w-full object-cover"
+                />
+                <span className="absolute left-2.5 top-2.5 rounded-full bg-slate-900/75 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-xs">
+                  Default preview
+                </span>
+              </div>
+              <div className="p-3">
+                <p className="truncate text-xs font-semibold text-ink">
+                  Default unit image
+                </p>
+                <p className="mt-0.5 text-[11px] text-mute">
+                  Upload custom photos, walkthrough videos, or floor plans for {unitLabel}.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
       ) : (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">

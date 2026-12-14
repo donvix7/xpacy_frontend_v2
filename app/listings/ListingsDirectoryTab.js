@@ -5,34 +5,25 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowUpRight,
-  Building2,
   LayoutGrid,
   MapPin,
   Maximize2,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   SlidersHorizontal,
 } from "lucide-react";
 import { formatCurrency } from "@/app/_lib/utils";
-import { resolveMediaUrl } from "@/app/_lib/media-url";
+import {
+  DEFAULT_PROPERTY_IMAGE,
+  getEntityImageUrl,
+} from "@/app/_lib/media-url";
 
-function listingImage(property) {
-  const firstMedia = Array.isArray(property?.media) ? property.media[0] : null;
-  const mediaUrl =
-    typeof firstMedia === "string"
-      ? firstMedia
-      : firstMedia?.url || firstMedia?.image_url || null;
-  const rawImage =
-    mediaUrl ||
-    property?.coverImage ||
-    (Array.isArray(property?.images) ? property.images[0] : null);
-  const image =
-    typeof rawImage === "string"
-      ? rawImage
-      : rawImage?.url || rawImage?.image_url || null;
-  if (!image) return null;
-  if (/^https?:\/\//i.test(image)) return image;
-  if (image.startsWith("/")) return resolveMediaUrl(image);
-  return `https://app.xpacy.com/src/upload/properties/${image}`;
+function listingImage(property, listing) {
+  return (
+    getEntityImageUrl(listing, "") ||
+    getEntityImageUrl(property, DEFAULT_PROPERTY_IMAGE)
+  );
 }
 
 function extractAmenityList(amenities) {
@@ -64,7 +55,16 @@ export default function ListingsDirectoryTab({ listings = [], organizationId }) 
   const [status, setStatus] = useState("all");
   const [unitType, setUnitType] = useState("all");
   const [availability, setAvailability] = useState("all");
-  const [view, setView] = useState("grid");
+  const [view, setView] = useState("full");
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+
+  const activeFilterCount = [
+    Boolean(search.trim()),
+    category !== "all",
+    status !== "all",
+    unitType !== "all",
+    availability !== "all",
+  ].filter(Boolean).length;
 
   const cards = useMemo(
     () =>
@@ -140,7 +140,7 @@ export default function ListingsDirectoryTab({ listings = [], organizationId }) 
             address,
             categoryName,
             href,
-            image: listingImage(property),
+            image: listingImage(property, listing),
             price: listing.price ?? property.property_price ?? property.price,
             unitName:
               listing.unit?.unitNumber ||
@@ -202,12 +202,31 @@ export default function ListingsDirectoryTab({ listings = [], organizationId }) 
   });
 
   return (
-    <div className="flex flex-col gap-6 md:flex-row">
-      <aside className="h-fit w-full shrink-0 rounded-xl border border-primary-100 bg-white p-5 md:sticky md:top-28 md:w-[290px]">
-        <div className="mb-5 flex items-center gap-2 border-b border-gray-100 pb-4">
-          <SlidersHorizontal className="h-4 w-4 text-primary" />
-          <h2 className="font-bold text-gray-900">Filter listings</h2>
-        </div>
+    <div
+      className={`flex flex-col gap-6 md:flex-row ${
+        !isSidebarOpen ? "md:justify-center" : ""
+      }`}
+    >
+      {isSidebarOpen && (
+        <aside
+          id="listings-filter-sidebar"
+          className="h-fit w-full shrink-0 rounded-xl border border-primary-100 bg-white p-5 md:sticky md:top-28 md:w-[290px]"
+        >
+          <div className="mb-5 flex items-center justify-between gap-2 border-b border-gray-100 pb-4">
+            <div className="flex items-center gap-2">
+              <SlidersHorizontal className="h-4 w-4 text-primary" />
+              <h2 className="font-bold text-gray-900">Filter listings</h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsSidebarOpen(false)}
+              aria-label="Minimize filters sidebar"
+              title="Minimize filters"
+              className="cursor-pointer rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900"
+            >
+              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         <div className="space-y-4">
           <label className="block text-xs font-semibold text-gray-600">
             Search listings
@@ -271,32 +290,52 @@ export default function ListingsDirectoryTab({ listings = [], organizationId }) 
           </button>
         </div>
       </aside>
+      )}
 
-      <section className="min-w-0 flex-1 space-y-4">
+      <section
+        className={
+          !isSidebarOpen
+            ? view === "full"
+              ? "min-w-0 w-full max-w-4xl mx-auto space-y-4"
+              : "min-w-0 w-full max-w-6xl mx-auto space-y-4"
+            : "min-w-0 flex-1 space-y-4"
+        }
+      >
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary-100 bg-white px-4 py-3">
-          <p className="text-sm text-gray-500">
-            <span className="font-bold text-gray-900">{visible.length}</span>{" "}
-            {visible.length === 1 ? "listing" : "listings"}
-          </p>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIsSidebarOpen((prev) => !prev)}
+              aria-expanded={isSidebarOpen}
+              aria-controls="listings-filter-sidebar"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-100"
+            >
+              {isSidebarOpen ? (
+                <>
+                  <PanelLeftClose className="h-4 w-4 text-primary" aria-hidden="true" />
+                  <span>Hide filters</span>
+                </>
+              ) : (
+                <>
+                  <PanelLeftOpen className="h-4 w-4 text-primary" aria-hidden="true" />
+                  <span>Show filters</span>
+                  {activeFilterCount > 0 && (
+                    <span className="ml-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-white">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                </>
+              )}
+            </button>
+            <p className="text-sm text-gray-500">
+              <span className="font-bold text-gray-900">{visible.length}</span>{" "}
+              {visible.length === 1 ? "listing" : "listings"}
+            </p>
+          </div>
           <div
             className="flex items-center gap-1 rounded-lg border border-gray-200 p-1"
             aria-label="Listing view"
           >
-            <button
-              type="button"
-              onClick={() => setView("grid")}
-              aria-label="Grid view"
-              aria-pressed={view === "grid"}
-              title="Grid view"
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
-                view === "grid"
-                  ? "bg-primary text-white"
-                  : "text-gray-500 hover:bg-gray-100"
-              }`}
-            >
-              <LayoutGrid className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Grid</span>
-            </button>
             <button
               type="button"
               onClick={() => setView("full")}
@@ -312,6 +351,21 @@ export default function ListingsDirectoryTab({ listings = [], organizationId }) 
               <Maximize2 className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">Full page</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setView("grid")}
+              aria-label="Grid view"
+              aria-pressed={view === "grid"}
+              title="Grid view"
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                view === "grid"
+                  ? "bg-primary text-white"
+                  : "text-gray-500 hover:bg-gray-100"
+              }`}
+            >
+              <LayoutGrid className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Grid</span>
+            </button>
           </div>
         </div>
 
@@ -324,19 +378,13 @@ export default function ListingsDirectoryTab({ listings = [], organizationId }) 
                   className="overflow-hidden rounded-xl border border-primary-100 bg-white shadow-sm transition hover:shadow-md"
                 >
                   <Link href={listing.href} className="relative block h-52 bg-gray-100">
-                    {listing.image ? (
-                      <Image
-                        src={listing.image}
-                        alt={listing.name}
-                        fill
-                        unoptimized
-                        className="object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-full items-center justify-center text-gray-400">
-                        <Building2 className="h-10 w-10" />
-                      </div>
-                    )}
+                    <Image
+                      src={listing.image || DEFAULT_PROPERTY_IMAGE}
+                      alt={listing.name}
+                      fill
+                      unoptimized
+                      className="object-cover"
+                    />
                     <span className="absolute left-3 top-3 rounded-full bg-primary px-3 py-1.5 text-xs font-bold text-white">
                       {listing.categoryName}
                     </span>
@@ -399,19 +447,13 @@ export default function ListingsDirectoryTab({ listings = [], organizationId }) 
                       href={listing.href}
                       className="relative block h-72 w-full bg-soft sm:h-96"
                     >
-                      {listing.image ? (
-                        <Image
-                          src={listing.image}
-                          alt={headline}
-                          fill
-                          unoptimized
-                          className="object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-full items-center justify-center text-mute">
-                          <Building2 className="h-14 w-14" aria-hidden="true" />
-                        </div>
-                      )}
+                      <Image
+                        src={listing.image || DEFAULT_PROPERTY_IMAGE}
+                        alt={headline}
+                        fill
+                        unoptimized
+                        className="object-cover"
+                      />
                       <span className="absolute left-4 top-4 rounded-full bg-primary px-3.5 py-1.5 text-xs font-bold text-white shadow-sm">
                         {listing.categoryName}
                       </span>

@@ -159,7 +159,7 @@ export default async function Page() {
           <UpdatePasswordForm />
         </DashboardGridItem>
 
-        <DashboardGridItem title="Danger Zone">
+        <DashboardGridItem title="Caution">
           <DeleteProfileButton />
         </DashboardGridItem>
       </div>

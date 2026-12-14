@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { getPublicNavigationLinks } from "@/app/_lib/public-navigation";
+import {
+  DEFAULT_PROPERTY_IMAGE,
+  getEntityImageUrl,
+} from "@/app/_lib/media-url";
 
 function propertyImage(property) {
-  const image = property?.images?.[0] || property?.image || property?.coverImage;
-  if (!image) return null;
-  return /^https?:\/\//i.test(image)
-    ? image
-    : `https://app.xpacy.com/src/upload/properties/${image}`;
+  return getEntityImageUrl(property, DEFAULT_PROPERTY_IMAGE);
 }
 
 function propertyHref(property, organizationId) {
@@ -39,13 +39,13 @@ export default function OrganizationLandingPage({ organization, organizationId, 
       </header>
 
       <section className="relative isolate overflow-hidden bg-slate-950">
-        {properties[0] && propertyImage(properties[0]) && (
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 -z-10 bg-cover bg-center opacity-35"
-            style={{ backgroundImage: `url("${propertyImage(properties[0])}")` }}
-          />
-        )}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 -z-10 bg-cover bg-center opacity-35"
+          style={{
+            backgroundImage: `url("${properties[0] ? propertyImage(properties[0]) : DEFAULT_PROPERTY_IMAGE}")`,
+          }}
+        />
         <div className="absolute inset-0 -z-10 bg-gradient-to-r from-slate-950 via-slate-900/90 to-primary/60" />
         <div className="mx-auto grid min-h-[440px] max-w-7xl items-center gap-10 px-5 py-16 lg:grid-cols-[1.3fr_0.7fr] lg:px-8 lg:py-24">
           <div className="max-w-3xl text-white">

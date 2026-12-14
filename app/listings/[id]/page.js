@@ -31,6 +31,10 @@ import {
   getPublicListingsForProperty,
 } from "@/app/_lib/data-services";
 import { formatCurrency } from "@/app/_lib/utils";
+import {
+  DEFAULT_PROPERTY_IMAGE,
+  resolvePropertyImage,
+} from "@/app/_lib/media-url";
 
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                    */
@@ -104,16 +108,17 @@ function extractImages(listing, property) {
   ];
   const urls = sources
     .map((item) => {
-      if (typeof item === "string") {
-        return /^https?:\/\//i.test(item)
-          ? item
-          : `https://app.xpacy.com/src/upload/properties/${item}`;
+      if (!item) return null;
+      if (typeof item === "object") {
+        const kind = String(item.kind || item.mediaType || "").toUpperCase();
+        const mime = String(item.mimeType || item.mime_type || "").toLowerCase();
+        if (kind === "VIDEO" || mime.startsWith("video/")) return null;
       }
-      const u = item?.url || item?.image_url;
-      if (!u) return null;
-      return /^https?:\/\//i.test(u)
-        ? u
-        : `https://app.xpacy.com/src/upload/properties/${u}`;
+      const resolved = resolvePropertyImage(item, "");
+      if (!resolved || /\.(mp4|mov|webm|m4v|avi|mkv)(\?|#|$)/i.test(resolved)) {
+        return null;
+      }
+      return resolved;
     })
     .filter(Boolean);
   return [...new Set(urls)];
@@ -324,20 +329,13 @@ export default async function PublicListingDetailsPage({ params, searchParams })
         {/* Photo Gallery matching PropertyPhotoSection */}
         <div className="grid min-w-0 auto-rows-[130px] grid-cols-2 gap-2 sm:gap-3 md:auto-rows-auto md:grid-cols-4 md:grid-rows-3 md:gap-6">
           <div className="relative col-span-2 row-span-2 h-[260px] md:col-span-3 md:row-span-3 md:h-[520px] overflow-hidden rounded-xl bg-gray-100">
-            {images[0] ? (
-              <Image
-                fill
-                src={images[0]}
-                unoptimized
-                alt={title}
-                className="object-cover"
-              />
-            ) : (
-              <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-gray-400">
-                <Building2 className="h-14 w-14 opacity-50" />
-                <span className="text-xs font-medium">No photos uploaded yet</span>
-              </div>
-            )}
+            <Image
+              fill
+              src={images[0] || DEFAULT_PROPERTY_IMAGE}
+              unoptimized
+              alt={title}
+              className="object-cover"
+            />
           </div>
           {images.slice(1, 4).map((img, i) => (
             <div key={img || i} className="relative min-h-0 overflow-hidden rounded-xl bg-gray-100">

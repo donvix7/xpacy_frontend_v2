@@ -10,6 +10,7 @@ import DashboardFilter from "./DashboardFilter";
 import DataTable from "./DataTable";
 import { Suspense } from "react";
 import { ArrowUpRight, Building2 } from "lucide-react";
+import { getEntityImageUrl } from "@/app/_lib/media-url";
 
 const legacyTableHeadings = [
     { heading: "Property" },
@@ -134,17 +135,13 @@ export default function PropertiesTableList({ properties, bookings = [], paginat
                 <td className="p-4">
                     <div className="flex items-center gap-3">
                         <div className="relative w-16 h-12 rounded-lg overflow-hidden bg-soft shrink-0 border border-line">
-                            {property.images?.[0] ? (
-                                <Image 
-                                    src={`https://app.xpacy.com/src/upload/properties/${property.images[0]}`} 
-                                    alt={name} 
-                                    className="object-cover" 
-                                    fill 
-                                    unoptimized
-                                />
-                            ) : (
-                                <div className="w-full h-full flex items-center justify-center text-mute text-xs">No Img</div>
-                            )}
+                            <Image
+                                src={getEntityImageUrl(property)}
+                                alt={name}
+                                className="object-cover"
+                                fill
+                                unoptimized
+                            />
                         </div>
                         <div className="flex flex-col max-w-[200px]">
                             <span className="font-semibold text-ink truncate" title={name}>{name}</span>
@@ -200,19 +197,13 @@ export default function PropertiesTableList({ properties, bookings = [], paginat
                     <div className="flex flex-col items-center gap-3 relative w-full">
                         <div className="flex items-start justify-between w-full gap-3">
                             <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg bg-soft border border-line">
-                                {property.images?.[0] ? (
-                                    <Image
-                                        src={`https://app.xpacy.com/src/upload/properties/${property.images[0]}`}
-                                        alt={name}
-                                        className="object-cover"
-                                        fill
-                                        unoptimized
-                                    />
-                                ) : (
-                                    <div className="w-full h-full flex items-center justify-center text-mute text-xs">
-                                        No Img
-                                    </div>
-                                )}
+                                <Image
+                                    src={getEntityImageUrl(property)}
+                                    alt={name}
+                                    className="object-cover"
+                                    fill
+                                    unoptimized
+                                />
                             </div>
                             <div className="min-w-0 self-end">
                                 <PropertyOptionsMenu id={property.id || property._id} />

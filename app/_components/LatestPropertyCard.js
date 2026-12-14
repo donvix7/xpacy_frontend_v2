@@ -1,6 +1,7 @@
 import { MapPinIcon } from "@heroicons/react/24/solid"
 import Image from "next/image"
 import { formatCurrency } from "../_lib/utils"
+import { getEntityImageUrl } from "../_lib/media-url"
 
 export default function LatestPropertyCard({property}){
     return (
@@ -8,9 +9,7 @@ export default function LatestPropertyCard({property}){
             <div className="h-full w-1/2  relative">
                 <Image 
                     fill
-                    src={`https://app.xpacy.com/src/upload/properties/${property?.images?.at(
-                        0
-                    )}`}
+                    src={getEntityImageUrl(property)}
                     alt="Property image"
                     className="object-cover rounded-l-lg"
                     unoptimized
