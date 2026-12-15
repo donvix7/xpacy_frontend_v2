@@ -435,7 +435,6 @@ export default async function ViewBuildingDetailsPage({ params }) {
                         emptyMessage="No units found."
                     />
                 )}
-                )}
             </DashboardGridItem>
         </div>
     );
