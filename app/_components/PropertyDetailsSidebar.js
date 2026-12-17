@@ -21,7 +21,12 @@ export default function PropertyDetailsSidebar({property, isAuthenticated}){
                         </BookShortletButton>
                     </Modal.Open>
                     <Modal.Window property_id={property?.id} name="booking">
-                        <BookDayPicker property_status={property?.property_status} />
+                        <BookDayPicker
+                            property_id={property?.id}
+                            property_status={property?.property_status}
+                            price={property?.property_price}
+                            currency={property?.currency || "NGN"}
+                        />
                     </Modal.Window>
                     <Modal.Window name="login" className="max-w-[520px]">
                         <div className="max-h-[95vh] overflow-y-auto px-1 py-4 w-full md:w-[520px]">

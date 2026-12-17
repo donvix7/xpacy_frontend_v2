@@ -23,19 +23,19 @@ export default function NombaWebhooksPage() {
             hint: "Nombank / Kudi Core",
         },
         {
-            label: "Endpoint Status",
-            value: "Listening",
-            hint: "200 OK Handlers",
+            label: "Webhook URL",
+            value: "Configured in Nomba",
+            hint: "Verify URL and events in provider settings",
         },
         {
-            label: "Workflows",
-            value: "3 Active",
-            hint: "Wallet, Subscriptions, Dunning",
+            label: "Payment flows",
+            value: "Checkout + webhook",
+            hint: "Wallet funding and subscriptions",
         },
         {
-            label: "Signature",
-            value: "HMAC SHA512",
-            hint: "x-nomba-signature",
+            label: "Confirmation",
+            value: "Provider webhook",
+            hint: "Payment updates after server confirmation",
         },
     ];
 
@@ -54,7 +54,7 @@ export default function NombaWebhooksPage() {
             <HeroBand
                 tagline={`Admin console · ${today}`}
                 title="Nomba Webhooks & Automation"
-                description="Live workflow engine processing Nomba inbound webhooks for dedicated virtual accounts, customer wallet funding, and recurring organization subscriptions."
+                description="Review the Nomba webhook endpoint and test event handling. Real payment updates must come from Nomba’s configured, signed webhook after checkout or a virtual account transfer."
                 stats={heroStats}
                 actions={
                     <div className="flex items-center gap-2">

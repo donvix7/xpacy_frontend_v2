@@ -32,18 +32,12 @@ const HeaderCta = async () => {
     }
 
     return (
-        <div className="hidden lg:flex items-center gap-2.5">
+        <div className="hidden lg:flex items-center gap-2">
             <Link
                 href="/auth/log-in"
-                className="xp-btn px-4 py-2 font-mono text-[13px] font-medium transition-colors hover:bg-soft"
+                className="inline-flex items-center rounded-full bg-[#0F223A] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#193354] dark:bg-white dark:text-[#0F223A] dark:hover:bg-white/90"
             >
-                Log in
-            </Link>
-            <Link
-                href="/auth/sign-up"
-                className="xp-btn xp-btn-fill px-4 py-2 font-mono text-[13px] font-medium transition-opacity hover:opacity-90"
-            >
-                Sign up
+                Sign in
             </Link>
         </div>
     );

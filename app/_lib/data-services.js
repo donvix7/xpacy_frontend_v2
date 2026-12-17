@@ -205,8 +205,77 @@ export async function getCities() {
  * Blogs
  * ---------------------------------------------------------------- */
 
+function unwrapBlogArray(payload) {
+  if (!payload) return [];
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.data?.blogs)) return payload.data.blogs;
+  if (Array.isArray(payload?.data?.items)) return payload.data.items;
+  if (Array.isArray(payload?.data?.records)) return payload.data.records;
+  if (Array.isArray(payload?.blogs)) return payload.blogs;
+  if (Array.isArray(payload?.items)) return payload.items;
+  if (Array.isArray(payload?.records)) return payload.records;
+  return [];
+}
+
 export async function getBlogs() {
-  return []
+  const token = await getRawToken();
+  const headers = {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    Accept: "application/json",
+  };
+
+  try {
+    const publicRes = await safeFetch(
+      `${SERVICE_URL}/blogs?page=1&limit=50&sortBy=createdAt&sortOrder=desc`,
+      {
+        method: "GET",
+        headers,
+        cache: "no-store",
+      }
+    );
+
+    if (publicRes.ok) {
+      const publicJson = await publicRes.json().catch(() => null);
+      const publicList = unwrapBlogArray(publicJson);
+      if (publicList.length > 0) return publicList;
+    }
+
+    if (token) {
+      const adminRes = await safeFetch(
+        `${SERVICE_URL}/admin/blogs?page=1&limit=50&sortBy=createdAt&sortOrder=desc`,
+        {
+          method: "GET",
+          headers,
+          cache: "no-store",
+        }
+      );
+
+      if (adminRes.ok) {
+        const adminJson = await adminRes.json().catch(() => null);
+        const adminList = unwrapBlogArray(adminJson);
+        if (adminList.length > 0) {
+          const published = adminList.filter((item) => {
+            const status = String(item?.status || "").trim().toUpperCase();
+            return (
+              status === "PUBLISHED" ||
+              item?.isPublished === true ||
+              item?.is_published === true
+            );
+          });
+          if (published.length > 0) return published;
+          return adminList.filter(
+            (item) => String(item?.status || "").trim().toUpperCase() !== "ARCHIVED"
+          );
+        }
+      }
+    }
+
+    return [];
+  } catch (error) {
+    console.warn("Error fetching blogs:", error);
+    return [];
+  }
 }
 export async function getAdminBlogs() {
   const token = await getRawToken();
@@ -1153,7 +1222,6 @@ function normalizeMediaRecord(item, fallbackProp = null) {
 export async function getAllMedia(propertyId = "", unitId = "") {
 
   const token = await getRawToken();
-  if (!token) return [];
   const isObj = propertyId && typeof propertyId === "object";
   const resolvedPropertyId = String(
     isObj ? propertyId?.propertyId || propertyId?.id || "" : propertyId || ""
@@ -1172,12 +1240,13 @@ export async function getAllMedia(propertyId = "", unitId = "") {
     const response = await safeFetch(endpoint, {
       method: "GET",
       headers: {
-        Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       cache: "no-store",
     });
 
+    if (!token && !response.ok) return [];
     await ensureApiSuccess(response, "getAllMedia");
     const payload = await response.json();
     ("payload",payload)
@@ -1566,6 +1635,8 @@ export async function getAllOrganization({ throwOnError = false } = {}) {
       await logApiFailure(response, "getAllOrganization");
     }
     const { data } = await response.json();
+    console.log(data)
+
     return data || [];
   } catch (err) {
     if (throwOnError) throw toDataServiceError(err, "getAllOrganization");
@@ -1631,10 +1702,11 @@ export function filterPropertiesByOrganization(properties, organizationId) {
 }
 
 export async function getOrganizationMembers(id) {
+  if (!id) return [];
   const token = await getRawToken();
   try {
     const response = await safeFetch(
-      `${SERVICE_URL}/organizations/${id}/members?page=1&limit=100&sortBy=createdAt&sortOrder=desc`,
+      `${SERVICE_URL}/organizations/${encodeURIComponent(id)}/members?page=1&limit=100&sortBy=createdAt&sortOrder=desc`,
       {
         method: "GET",
         headers: {
@@ -1646,7 +1718,19 @@ export async function getOrganizationMembers(id) {
     );
     await ensureApiSuccess(response, "getOrganizationMembers");
     const payload = await response.json();
-    return payload?.data?.members || payload?.data || payload?.members || payload || [];
+    return (
+      [
+        payload?.data?.members,
+        payload?.data?.items,
+        payload?.data?.memberships,
+        payload?.data?.data,
+        payload?.data,
+        payload?.members,
+        payload?.items,
+        payload?.memberships,
+        payload,
+      ].find(Array.isArray) || []
+    );
   } catch (err) {
     throw toDataServiceError(err, "getOrganizationMembers");
   }
@@ -3175,7 +3259,7 @@ export async function getSubscriptionPayments(params = {}) {
 export async function getSubscriptionPaymentById(id) {
    const token = await getRawToken();
   try {
-    const response = await safeFetch(`${SERVICE_URL}/admin/subscription-payments/${encodeURIComponent(id)}`,
+    const response = await safeFetch(`https://services.xpacy.com/api/v1/admin/subscription-payments/${id}`,
     {
       method: "GET",
       headers: {
@@ -3184,6 +3268,7 @@ export async function getSubscriptionPaymentById(id) {
       },
       cache: "no-store",
     });
+    console.log(response)
     await ensureApiSuccess(response, "getSubscriptionPaymentById");
     const data = await safeJson(response);
     return data || [];

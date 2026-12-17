@@ -7,9 +7,13 @@ import { Autocomplete, TextField } from "@mui/material";
 import { Building2 } from "lucide-react";
 import toast from "react-hot-toast";
 import FormInput from "@/app/_components/FormInput";
-import MediaAttachmentField from "@/app/_components/MediaAttachmentField";
 import SpinnerMini from "@/app/_components/SpinnerMini";
-import { addProperty, createMedia, updateProperty } from "@/app/_lib/action";
+import { addProperty, updateProperty } from "@/app/_lib/action";
+import {
+  NIGERIA_STATES,
+  getCitiesForState,
+  resolveCanonicalState,
+} from "@/app/_lib/nigeria-locations";
 
 const propertyStatuses = [
   { value: "ACTIVE", label: "Active" },
@@ -83,9 +87,11 @@ export default function CreateNewPropertyForm({
   const backHref =
     returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//")
       ? returnTo
-      : normalizedRole === "propertymanager" || normalizedRole === "manager"
-        ? "/dashboard/property-manager/properties"
-        : "/dashboard/property-owner/properties";
+      : normalizedRole === "facilitymanager"
+        ? "/dashboard/facility-manager/properties"
+        : normalizedRole === "propertymanager" || normalizedRole === "manager"
+          ? "/dashboard/property-manager/properties"
+          : "/dashboard/property-owner/properties";
 
   const [form, setForm] = useState(() => ({
     ...initialForm,
@@ -94,7 +100,7 @@ export default function CreateNewPropertyForm({
     propertyType: initialData?.propertyType || "RESIDENTIAL",
     address: initialData?.address || "",
     city: initialData?.city || "",
-    state: initialData?.state || "",
+    state: resolveCanonicalState(initialData?.state || ""),
     country: initialData?.country || "Nigeria",
     postalCode: initialData?.postalCode || "",
     latitude:
@@ -121,8 +127,6 @@ export default function CreateNewPropertyForm({
     return defaultOwnerId ? [defaultOwnerId] : [];
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [mediaItems, setMediaItems] = useState([]);
-  const [isUploadingMedia, setIsUploadingMedia] = useState(false);
 
   // Auto-select current owner if set or updated
   useEffect(() => {
@@ -171,9 +175,36 @@ export default function CreateNewPropertyForm({
     .map((id) => ownerById.get(id))
     .filter(Boolean);
 
+  const stateOptions = useMemo(() => {
+    const current = String(form.state || "").trim();
+    if (current && !NIGERIA_STATES.includes(current)) {
+      return [...NIGERIA_STATES, current];
+    }
+    return NIGERIA_STATES;
+  }, [form.state]);
+
+  const cityOptions = useMemo(() => {
+    const base = getCitiesForState(form.state);
+    const current = String(form.city || "").trim();
+    if (current && !base.includes(current)) {
+      return [...base, current];
+    }
+    return base;
+  }, [form.state, form.city]);
+
   const updateField = (event) => {
     const { name, value } = event.target;
     setForm((current) => ({ ...current, [name]: value }));
+  };
+
+  const handleStateChange = (event) => {
+    const nextState = event.target.value;
+    const nextCities = getCitiesForState(nextState);
+    setForm((current) => ({
+      ...current,
+      state: nextState,
+      city: nextCities.includes(current.city) ? current.city : "",
+    }));
   };
 
   function validateForm() {
@@ -183,8 +214,8 @@ export default function CreateNewPropertyForm({
     if (!form.name.trim()) return "Property name is required.";
     if (!form.propertyType) return "Property type is required.";
     if (!form.address.trim()) return "Address is required.";
-    if (!form.city.trim()) return "City is required.";
     if (!form.state.trim()) return "State / Province is required.";
+    if (!form.city.trim()) return "City is required.";
     if (!form.country.trim()) return "Country is required.";
 
     if (form.latitude !== "") {
@@ -204,7 +235,7 @@ export default function CreateNewPropertyForm({
 
   async function handleSubmit(event) {
     event?.preventDefault?.();
-    if (isSubmitting || isUploadingMedia) return;
+    if (isSubmitting) return;
 
     const error = validateForm();
     if (error) {
@@ -269,25 +300,14 @@ export default function CreateNewPropertyForm({
       const targetPropertyId = String(
         isEditMode
           ? propertyId
-          : result?.data?.id || result?.data?._id || ""
+          : result?.data?.id ||
+            result?.data?._id ||
+            result?.data?.property?.id ||
+            result?.data?.property?._id ||
+            result?.id ||
+            result?._id ||
+            ""
       ).trim();
-
-      let failedMediaCount = 0;
-      if (targetPropertyId && mediaItems.length > 0) {
-        const mediaRes = await createMedia({
-          propertyId: targetPropertyId,
-          items: mediaItems.map((item, idx) => ({
-            mediaId: item.mediaId,
-            ...(item.caption?.trim() ? { caption: item.caption.trim() } : {}),
-            sortOrder: idx,
-          })),
-        });
-        failedMediaCount = Array.isArray(mediaRes?.failed)
-          ? mediaRes.failed.length
-          : mediaRes?.success
-            ? 0
-            : mediaItems.length;
-      }
 
       toast.success(
         result?.message ||
@@ -296,20 +316,15 @@ export default function CreateNewPropertyForm({
             : "Property created successfully!")
       );
 
-      if (failedMediaCount > 0) {
-        toast.error(
-          `${failedMediaCount} media attachment${failedMediaCount === 1 ? "" : "s"} could not be linked to this property.`
-        );
-      }
-
       if (isEditMode) {
-        setMediaItems([]);
         router.refresh();
         const redirectPath =
           returnTo ||
-          (normalizedRole === "propertymanager" || normalizedRole === "manager"
-            ? `/dashboard/property-manager/properties/${propertyId}`
-            : `/dashboard/property-owner/properties/${propertyId}`);
+          (normalizedRole === "facilitymanager"
+            ? `/dashboard/facility-manager/properties/${propertyId}`
+            : normalizedRole === "propertymanager" || normalizedRole === "manager"
+              ? `/dashboard/property-manager/properties/${propertyId}`
+              : `/dashboard/property-owner/properties/${propertyId}`);
         setTimeout(() => {
           router.push(redirectPath);
         }, 600);
@@ -318,11 +333,21 @@ export default function CreateNewPropertyForm({
 
       setForm({ ...initialForm, organizationId });
       setSelectedOwners(defaultOwnerId ? [defaultOwnerId] : []);
-      setMediaItems([]);
       router.refresh();
 
+      const nextParams = new URLSearchParams();
+      if (targetPropertyId) nextParams.set("propertyId", targetPropertyId);
+      const effectiveReturnTo =
+        returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//")
+          ? returnTo
+          : backHref;
+      if (effectiveReturnTo) nextParams.set("returnTo", effectiveReturnTo);
+      const nextHref = nextParams.toString()
+        ? `/admin/add-new-building?${nextParams.toString()}`
+        : "/admin/add-new-building";
+
       setTimeout(() => {
-        router.push(backHref);
+        router.push(nextHref);
       }, 600);
     } catch (err) {
       toast.error(
@@ -492,30 +517,43 @@ export default function CreateNewPropertyForm({
         </FormInput>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-          <FormInput label="City *" id="city">
-            <input
-              id="city"
-              name="city"
-              type="text"
-              value={form.city}
-              onChange={updateField}
-              className={inputClass}
-              placeholder="e.g. Lagos"
-              required
-            />
-          </FormInput>
-
           <FormInput label="State / Province *" id="state">
-            <input
+            <select
               id="state"
               name="state"
-              type="text"
               value={form.state}
-              onChange={updateField}
+              onChange={handleStateChange}
               className={inputClass}
-              placeholder="e.g. Lagos"
               required
-            />
+            >
+              <option value="">Select a state</option>
+              {stateOptions.map((stateName) => (
+                <option key={stateName} value={stateName}>
+                  {stateName}
+                </option>
+              ))}
+            </select>
+          </FormInput>
+
+          <FormInput label="City *" id="city">
+            <select
+              id="city"
+              name="city"
+              value={form.city}
+              onChange={updateField}
+              disabled={!form.state}
+              className={`${inputClass} disabled:cursor-not-allowed disabled:opacity-60`}
+              required
+            >
+              <option value="">
+                {form.state ? "Select a city" : "Select a state first"}
+              </option>
+              {cityOptions.map((cityName) => (
+                <option key={cityName} value={cityName}>
+                  {cityName}
+                </option>
+              ))}
+            </select>
           </FormInput>
         </div>
 
@@ -626,17 +664,6 @@ export default function CreateNewPropertyForm({
         </FormInput>
       </div>
 
-      {/* Media */}
-      <MediaAttachmentField
-        items={mediaItems}
-        onChange={setMediaItems}
-        onUploadingChange={setIsUploadingMedia}
-        disabled={isSubmitting}
-        organizationId={form.organizationId || organizationId}
-        heading="Property Media (Optional)"
-        description="Upload photos or walkthrough videos, or select from your Media Library to attach to this property."
-      />
-
       {/* Actions */}
       <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-3 border-t border-line pt-6">
         <Link
@@ -647,7 +674,7 @@ export default function CreateNewPropertyForm({
         </Link>
         <button
           type="submit"
-          disabled={isSubmitting || isUploadingMedia}
+          disabled={isSubmitting}
           className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-8 py-3 font-mono text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-60 transition-colors cursor-pointer"
         >
           {isSubmitting ? (

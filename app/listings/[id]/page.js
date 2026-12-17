@@ -26,10 +26,13 @@ import PropertyDetailsHeader from "@/app/_components/PropertyDetailsHeader";
 import PropertySavedIcon from "@/app/_components/ProperySavedIcon";
 import ListingPropertyUnitsSection from "@/app/_components/ListingPropertyUnitsSection";
 import ListingCommentsSection from "@/app/_components/ListingCommentsSection";
+import ListingBookingModal from "@/app/_components/ListingBookingModal";
+import UnitMediaSection from "@/app/_components/UnitMediaSection";
 import {
   getSingleListing,
   getPropertyById,
   getAllUnits,
+  getAllMedia,
   getPublicListingsForProperty,
 } from "@/app/_lib/data-services";
 import { formatCurrency } from "@/app/_lib/utils";
@@ -101,19 +104,30 @@ function normalizeAmenities(amenities) {
   return [];
 }
 
-function extractImages(listing, property) {
+function extractImages(listing, property, unitMedia = [], propertyMedia = []) {
   const sources = [
+    ...(Array.isArray(unitMedia) ? unitMedia : []),
     ...(Array.isArray(listing?.media) ? listing.media : []),
+    ...(Array.isArray(listing?.unit?.media) ? listing.unit.media : []),
     ...(Array.isArray(listing?.images) ? listing.images : []),
     ...(Array.isArray(property?.media) ? property.media : []),
+    ...(Array.isArray(propertyMedia) ? propertyMedia : []),
     ...(Array.isArray(property?.images) ? property.images : []),
   ];
   const urls = sources
     .map((item) => {
       if (!item) return null;
       if (typeof item === "object") {
-        const kind = String(item.kind || item.mediaType || "").toUpperCase();
-        const mime = String(item.mimeType || item.mime_type || "").toLowerCase();
+        const kind = String(
+          item.kind || item.mediaType || item?.media?.kind || item?.media?.mediaType || ""
+        ).toUpperCase();
+        const mime = String(
+          item.mimeType ||
+            item.mime_type ||
+            item?.media?.mimeType ||
+            item?.media?.mime_type ||
+            ""
+        ).toLowerCase();
         if (kind === "VIDEO" || mime.startsWith("video/")) return null;
       }
       const resolved = resolvePropertyImage(item, "");
@@ -243,7 +257,6 @@ export default async function PublicListingDetailsPage({ params, searchParams })
       ? formatCurrency(listing.deposit, currency)
       : null;
 
-  const images = extractImages(listing, property);
   const amenities = normalizeAmenities(listing.amenities);
   const availability = formatAvailability(listing.availability);
   const backHref = organizationId
@@ -255,13 +268,15 @@ export default async function PublicListingDetailsPage({ params, searchParams })
   const resolvedPropertyId =
     listing.propertyId || property?.id || property?._id || unit?.propertyId || "";
 
-  // Fetch all units and listings belonging to this property
+  // Fetch all units, listings, and media belonging to this property
   let propertyUnits = Array.isArray(property?.units) ? property.units : [];
   let propertyListings = [];
+  let fetchedPropertyMedia = [];
   if (resolvedPropertyId) {
-    const [unitsResult, listingsResult] = await Promise.allSettled([
+    const [unitsResult, listingsResult, mediaResult] = await Promise.allSettled([
       getAllUnits(resolvedPropertyId),
       getPublicListingsForProperty(resolvedPropertyId),
+      getAllMedia(resolvedPropertyId).catch(() => []),
     ]);
 
     if (unitsResult.status === "fulfilled") {
@@ -290,18 +305,39 @@ export default async function PublicListingDetailsPage({ params, searchParams })
     } else if (listing?.id || listing?._id) {
       propertyListings = [listing];
     }
+
+    if (mediaResult.status === "fulfilled" && Array.isArray(mediaResult.value)) {
+      fetchedPropertyMedia = mediaResult.value;
+    }
   } else if (listing?.id || listing?._id) {
     propertyListings = [listing];
   }
-  const currentListingPath = organizationId
-    ? `/listings/${encodeURIComponent(resolvedListingId)}?organizationId=${encodeURIComponent(organizationId)}`
-    : `/listings/${encodeURIComponent(resolvedListingId)}`;
-  const bookingParams = new URLSearchParams();
-  if (resolvedListingId) bookingParams.set("listingId", String(resolvedListingId));
-  if (resolvedUnitId) bookingParams.set("unitId", String(resolvedUnitId));
-  if (resolvedPropertyId) bookingParams.set("propertyId", String(resolvedPropertyId));
-  bookingParams.set("returnTo", currentListingPath);
-  const bookingHref = `/admin/add-new-booking?${bookingParams.toString()}`;
+
+  const unitSpecificMedia = resolvedUnitId
+    ? fetchedPropertyMedia.filter(
+        (m) => String(m?.unitId || m?.unit?.id || "").trim() === String(resolvedUnitId)
+      )
+    : [];
+  const otherPropertyMedia = resolvedUnitId
+    ? fetchedPropertyMedia.filter(
+        (m) => String(m?.unitId || m?.unit?.id || "").trim() !== String(resolvedUnitId)
+      )
+    : fetchedPropertyMedia;
+  const images = extractImages(
+    listing,
+    property,
+    unitSpecificMedia,
+    otherPropertyMedia
+  );
+  const allListingMedia = [
+    ...(Array.isArray(unitSpecificMedia) ? unitSpecificMedia : []),
+    ...(Array.isArray(listing?.media) ? listing.media : []),
+    ...(Array.isArray(unit?.media) ? unit.media : []),
+    ...(Array.isArray(listing?.images) ? listing.images : []),
+    ...(Array.isArray(otherPropertyMedia) ? otherPropertyMedia : []),
+    ...(Array.isArray(property?.media) ? property.media : []),
+    ...(Array.isArray(property?.images) ? property.images : []),
+  ].filter(Boolean);
 
   const bedrooms = unit?.bedrooms ?? property?.total_bedrooms ?? null;
   const bathrooms = unit?.bathrooms ?? property?.total_bathrooms ?? null;
@@ -461,33 +497,32 @@ export default async function PublicListingDetailsPage({ params, searchParams })
           {/* Right 1 Column: Sticky Pricing & Action Sidebar */}
           <aside className="md:col-span-2">
             <div className="sticky top-28 space-y-6">
-              <div className="space-y-5 rounded-2xl border border-primary-100 bg-white p-6 shadow-lg">
+              <div className="space-y-5 rounded-2xl border border-line bg-card p-6 shadow-lg">
                 <div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-50 px-3 py-1 text-xs font-bold text-primary">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
                     <Tag className="h-3.5 w-3.5" />
                     {categoryLabel}
                   </span>
                   <p className="mt-3 font-mono text-2xl font-extrabold text-primary sm:text-3xl">
                     {priceText}
                   </p>
-                  <p className="mt-1 text-xs text-gray-500">
-                    {kind === "RENT"
-                      ? "Rental price"
-                      : kind.includes("SHORT")
-                        ? "Shortlet rate"
-                        : "Asking price"}{" "}
-                    · {currency}
+                  <p className="mt-1 text-xs text-mute">
+                    {kind.includes("SHORT")
+                      ? `Shortlet rate · ${currency} / night`
+                      : kind === "SALE" || kind === "BUY"
+                        ? `Asking price · ${currency} · Sales team handles inspection`
+                        : `Rental price · ${currency} · Agent calls back after booking`}
                   </p>
                 </div>
 
-                <div className="space-y-2.5 border-y border-gray-100 py-4 text-sm">
+                <div className="space-y-2.5 border-y border-line py-4 text-sm">
                   {depositText && (
                     <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-1.5 text-gray-500">
-                        <Shield className="h-4 w-4 text-gray-400" />
+                      <span className="flex items-center gap-1.5 text-mute">
+                        <Shield className="h-4 w-4 text-mute" />
                         Deposit
                       </span>
-                      <span className="font-mono font-semibold text-gray-900">
+                      <span className="font-mono font-semibold text-ink">
                         {depositText}
                       </span>
                     </div>
@@ -495,11 +530,11 @@ export default async function PublicListingDetailsPage({ params, searchParams })
 
                   {listing.publishedAt && (
                     <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-1.5 text-gray-500">
-                        <Calendar className="h-4 w-4 text-gray-400" />
+                      <span className="flex items-center gap-1.5 text-mute">
+                        <Calendar className="h-4 w-4 text-mute" />
                         Published
                       </span>
-                      <span className="font-medium text-gray-900">
+                      <span className="font-medium text-ink">
                         {formatDate(listing.publishedAt)}
                       </span>
                     </div>
@@ -511,8 +546,8 @@ export default async function PublicListingDetailsPage({ params, searchParams })
                         key={item.label}
                         className="flex items-center justify-between gap-2"
                       >
-                        <span className="text-gray-500">{item.label}</span>
-                        <span className="font-medium text-gray-900">
+                        <span className="text-mute">{item.label}</span>
+                        <span className="font-medium text-ink">
                           {item.value}
                         </span>
                       </div>
@@ -520,8 +555,8 @@ export default async function PublicListingDetailsPage({ params, searchParams })
 
                   {typeof availability === "string" && (
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-gray-500">Availability</span>
-                      <span className="font-medium text-gray-900">
+                      <span className="text-mute">Availability</span>
+                      <span className="font-medium text-ink">
                         {availability}
                       </span>
                     </div>
@@ -529,23 +564,23 @@ export default async function PublicListingDetailsPage({ params, searchParams })
                 </div>
 
                 <div className="flex flex-col gap-2.5">
-                  <Link
-                    href={
-                      isAuthenticated
-                        ? bookingHref
-                        : `/auth/log-in?redirectUrl=${encodeURIComponent(bookingHref)}`
-                    }
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-primary/90"
-                  >
-                    <span>
-                      {isAuthenticated ? "Book / Inquire" : "Sign in to Book"}
-                    </span>
-                    <ArrowUpRight className="h-4 w-4" />
-                  </Link>
+                  <ListingBookingModal
+                    listingId={String(resolvedListingId || "")}
+                    unitId={String(resolvedUnitId || "")}
+                    propertyId={String(resolvedPropertyId || "")}
+                    listingType={kind}
+                    price={listing.price ?? null}
+                    currency={currency}
+                    isAuthenticated={isAuthenticated}
+                    initialBookings={[
+                      ...(Array.isArray(listing?.bookings) ? listing.bookings : []),
+                      ...(Array.isArray(unit?.bookings) ? unit.bookings : []),
+                    ]}
+                  />
 
                   <Link
                     href={backHref}
-                    className="inline-flex w-full items-center justify-center rounded-xl border border-gray-200 px-4 py-2.5 text-xs font-semibold text-gray-700 transition hover:bg-gray-50"
+                    className="inline-flex w-full items-center justify-center rounded-xl border border-line px-4 py-2.5 text-xs font-semibold text-ink transition hover:bg-soft"
                   >
                     Browse more listings
                   </Link>
@@ -634,6 +669,18 @@ export default async function PublicListingDetailsPage({ params, searchParams })
               />
             </div>
           </aside>
+        </div>
+
+        {/* Media */}
+        <div className="pt-2">
+          <UnitMediaSection
+            media={allListingMedia}
+            propertyId={String(resolvedPropertyId || "")}
+            unitId={String(resolvedUnitId || "")}
+            unitLabel={title}
+            baseHref=""
+            canManage={false}
+          />
         </div>
       </main>
       <Footer />

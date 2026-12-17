@@ -169,7 +169,15 @@ export default async function Page() {
               </p>
             </div>
 
-            
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <Link
+                href="/admin/add-new-property?returnTo=%2Fdashboard%2Fproperty-manager%2Fproperties"
+                className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Add property
+              </Link>
+            </div>
           </div>
 
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -192,16 +200,6 @@ export default async function Page() {
               </div>
             ))}
           </dl>
-
-                <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-4">
-              <Link
-                href="/dashboard/property-owner/properties/new"
-                className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                Add property
-              </Link>
-            </div>
         </div>
       </section>
 

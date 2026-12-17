@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import {
     ChevronLeft,
     CreditCard,
@@ -61,7 +62,10 @@ function daysLeft(endDate) {
 /* Page                                                                       */
 /* -------------------------------------------------------------------------- */
 export default async function SubscriptionPage() {
-    const results = await Promise.allSettled([getAccountSubscriptions()]);
+    const [results, cookieStore] = await Promise.all([
+        Promise.allSettled([getAccountSubscriptions()]),
+        cookies(),
+    ]);
     const dataErrorMessages = getSettledErrorMessages(results);
 
     const raw = results[0].status === "fulfilled" ? results[0].value : null;
@@ -70,6 +74,14 @@ export default async function SubscriptionPage() {
     const subscription =
         raw?.subscription ?? raw?.data?.subscription ?? raw?.data ?? null;
     const plan = subscription?.plan ?? null;
+    const organizationId = String(
+        subscription?.organizationId ||
+            cookieStore.get("organizationId")?.value ||
+            cookieStore.get("organization_id")?.value ||
+            ""
+    ).trim();
+    const userId = String(cookieStore.get("userId")?.value || "").trim();
+    const userEmail = String(cookieStore.get("userEmail")?.value || "").trim();
     const limits = raw?.limits ?? {};
     const ownedOrganizationCount = raw?.ownedOrganizationCount ?? 0;
     const canCreateOrganization = raw?.canCreateOrganization ?? false;
@@ -334,6 +346,13 @@ export default async function SubscriptionPage() {
                             <SubscriptionActions
                                 action="renew"
                                 planId={plan.id}
+                                planName={plan?.name || ""}
+                                amount={Number(priceForInterval ?? 0)}
+                                currency={currency}
+                                subscriptionId={subscription?.id || subscription?._id || ""}
+                                organizationId={organizationId}
+                                userId={userId}
+                                userEmail={userEmail}
                                 billingInterval={interval}
                                 paymentMethod="GATEWAY"
                             >
@@ -384,6 +403,11 @@ export default async function SubscriptionPage() {
                             <SubscriptionActions
                                 action="switch"
                                 planId={plan.id}
+                                planName={plan?.name || ""}
+                                amount={Number(priceForInterval ?? 0)}
+                                currency={currency}
+                                subscriptionId={subscription?.id || subscription?._id || ""}
+                                organizationId={organizationId}
                                 billingInterval={interval}
                                 paymentMethod="GATEWAY"
                             >
@@ -437,6 +461,11 @@ export default async function SubscriptionPage() {
                             <SubscriptionActions
                                 action="subscribe"
                                 planId={plan.id}
+                                planName={plan?.name || ""}
+                                amount={Number(priceForInterval ?? 0)}
+                                currency={currency}
+                                subscriptionId={subscription?.id || subscription?._id || ""}
+                                organizationId={organizationId}
                                 billingInterval={interval}
                                 paymentMethod="GATEWAY"
                             >

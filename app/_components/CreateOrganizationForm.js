@@ -23,6 +23,12 @@ const fields = [
 ];
 
 const PLAN_NAMES = { core: "Core", growth: "Growth", enterprise: "Enterprise" };
+const isValidPlanSlug = (value) => /^[a-z0-9][a-z0-9_-]{0,79}$/i.test(String(value || ""));
+const getPlanLabel = (value) => PLAN_NAMES[value] || String(value || "")
+    .split(/[-_]/g)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
 
 export default function CreateOrganizationForm({ selectedPlan = "" }) {
     const router = useRouter();
@@ -30,6 +36,7 @@ export default function CreateOrganizationForm({ selectedPlan = "" }) {
     const [values, setValues] = useState(emptyDraft);
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [error, setError] = useState("");
+    const hasSelectedPlan = isValidPlanSlug(selectedPlan);
 
     useEffect(() => {
         try {
@@ -64,7 +71,7 @@ export default function CreateOrganizationForm({ selectedPlan = "" }) {
             slug: values.slug || buildAutoSlug(values.name, slugSuffix),
         };
         sessionStorage.setItem(DRAFT_KEY, JSON.stringify(nextValues));
-        if (!PLAN_NAMES[selectedPlan]) {
+        if (!hasSelectedPlan) {
             router.push("/dashboard/user/subscriptions?returnTo=%2Fdashboard%2Fuser%2Fcreate-organization");
             return;
         }
@@ -83,12 +90,12 @@ export default function CreateOrganizationForm({ selectedPlan = "" }) {
 
     return (
         <form onSubmit={submit} className="w-full max-w-3xl space-y-6 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-8">
-            <div className={`flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${PLAN_NAMES[selectedPlan] ? "border-secondary-100 bg-secondary-100" : "border-primary-100 bg-primary-50"}`}>
+            <div className={`flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${hasSelectedPlan ? "border-secondary-100 bg-secondary-100" : "border-primary-100 bg-primary-50"}`}>
                 <div>
-                    <p className="text-sm font-bold text-primary">{PLAN_NAMES[selectedPlan] ? `Selected plan: ${PLAN_NAMES[selectedPlan]}` : "Choose a plan to continue"}</p>
-                    <p className="mt-1 text-xs text-gray-600">{PLAN_NAMES[selectedPlan] ? "Your plan selection is saved for this setup." : "You can fill in your details now, then select a plan before finishing."}</p>
+                    <p className="text-sm font-bold text-primary">{hasSelectedPlan ? `Selected plan: ${getPlanLabel(selectedPlan)}` : "Choose a plan to continue"}</p>
+                    <p className="mt-1 text-xs text-gray-600">{hasSelectedPlan ? "Your plan selection is saved. Payment or trial activation must be confirmed before you can finish." : "You can fill in your details now, then select a plan before finishing."}</p>
                 </div>
-                <Link href="/dashboard/user/subscriptions?returnTo=%2Fdashboard%2Fuser%2Fcreate-organization" className="text-sm font-bold text-primary underline underline-offset-4">{PLAN_NAMES[selectedPlan] ? "Change plan" : "Choose plan"}</Link>
+                <Link href="/dashboard/user/subscriptions?returnTo=%2Fdashboard%2Fuser%2Fcreate-organization" className="text-sm font-bold text-primary underline underline-offset-4">{hasSelectedPlan ? "Change plan" : "Choose plan"}</Link>
             </div>
             <div className="grid gap-5 sm:grid-cols-2">
                 {fields.map(([name, label, type, required]) => {
@@ -117,7 +124,7 @@ export default function CreateOrganizationForm({ selectedPlan = "" }) {
             {error && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
             <div className="flex justify-end border-t border-gray-100 pt-5">
                 <button type="submit" disabled={isSubmitting} className="rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60">
-                    {isSubmitting ? "Creating organization…" : PLAN_NAMES[selectedPlan] ? "Finish organization setup" : "Continue to choose a plan"}
+                    {isSubmitting ? "Creating organization…" : hasSelectedPlan ? "Finish organization setup" : "Continue to choose a plan"}
                 </button>
             </div>
         </form>

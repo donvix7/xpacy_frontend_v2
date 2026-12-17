@@ -105,6 +105,7 @@ export default function ListingGradientCard({
     image ||
     listing?.image ||
     getEntityImageUrl(listing, "") ||
+    getEntityImageUrl(listing?.unit, "") ||
     getEntityImageUrl(listing?.property, DEFAULT_PROPERTY_IMAGE);
 
   const resolvedPrice =

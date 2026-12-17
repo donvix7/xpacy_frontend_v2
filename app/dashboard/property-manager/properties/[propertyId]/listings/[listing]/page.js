@@ -30,7 +30,9 @@ import HeroBand from "@/app/_components/HeroBand";
 import DeleteListingButton from "@/app/_components/DeleteListingButton";
 import ListingStatusControls from "@/app/_components/ListingStatusControls";
 import StatusChips from "@/app/_components/StatusChips";
-import { getSingleListing, getListingById } from "@/app/_lib/data-services";
+import UnitMediaSection from "@/app/_components/UnitMediaSection";
+import { getAllMedia, getSingleListing, getListingById } from "@/app/_lib/data-services";
+import { DEFAULT_PROPERTY_IMAGE, getEntityImageUrl } from "@/app/_lib/media-url";
 import { formatCurrency } from "@/app/_lib/utils";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { toDataServiceError } from "@/app/_lib/api-error";
@@ -200,15 +202,23 @@ export default async function ViewListingDetailsPage({ params }) {
     const resolved = await params;
     const id = resolved?.propertyId || resolved?.id;
     const listingId = resolved?.listing;
-    const baseHref = `/dashboard/property-owner/properties/${id}`;
+    const baseHref = `/dashboard/property-manager/properties/${id}`;
 
     const dataErrorMessages = [];
     let listing = null;
+    let fetchedPropertyMedia = [];
 
-    try {
-        listing = await fetchListingData(listingId, id);
-    } catch (err) {
-        dataErrorMessages.push(toDataServiceError(err, "getSingleListing").message);
+    const [listingRes, mediaRes] = await Promise.allSettled([
+        fetchListingData(listingId, id),
+        id ? getAllMedia(id).catch(() => []) : Promise.resolve([]),
+    ]);
+    if (listingRes.status === "fulfilled") {
+        listing = listingRes.value;
+    } else {
+        dataErrorMessages.push(toDataServiceError(listingRes.reason, "getSingleListing").message);
+    }
+    if (mediaRes.status === "fulfilled" && Array.isArray(mediaRes.value)) {
+        fetchedPropertyMedia = mediaRes.value;
     }
 
     if (!listing) {
@@ -351,6 +361,29 @@ export default async function ViewListingDetailsPage({ params }) {
           )
         : [];
 
+    const resolvedUnitId = String(listing.unitId || unit?.id || unit?._id || "").trim();
+    const unitSpecificMedia = resolvedUnitId
+        ? fetchedPropertyMedia.filter(
+              (m) => String(m?.unitId || m?.unit?.id || "").trim() === resolvedUnitId
+          )
+        : [];
+    const otherPropertyMedia = resolvedUnitId
+        ? fetchedPropertyMedia.filter(
+              (m) => String(m?.unitId || m?.unit?.id || "").trim() !== resolvedUnitId
+          )
+        : fetchedPropertyMedia;
+    const listingMedia = [
+        ...unitSpecificMedia,
+        ...(Array.isArray(listing?.media) ? listing.media : []),
+        ...(Array.isArray(unit?.media) ? unit.media : []),
+        ...otherPropertyMedia,
+        ...(Array.isArray(property?.media) ? property.media : []),
+    ];
+    const heroImage = getEntityImageUrl(
+        { ...listing, media: listingMedia },
+        DEFAULT_PROPERTY_IMAGE
+    );
+
     const editHref = `/admin/add-new-listing?listingId=${encodeURIComponent(
         listing.id || listingId
     )}&propertyId=${encodeURIComponent(id)}&returnTo=${encodeURIComponent(
@@ -377,6 +410,7 @@ export default async function ViewListingDetailsPage({ params }) {
                 description={[`${listingType} listing`, unitNumber !== "—" ? unitNumber : null, propertyName]
                     .filter(Boolean)
                     .join(" · ")}
+                backgroundImage={heroImage}
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
                         <StatusChips status={status} />
@@ -455,6 +489,16 @@ export default async function ViewListingDetailsPage({ params }) {
                     </ul>
                 </DashboardGridItem>
             )}
+
+            {/* Media */}
+            <UnitMediaSection
+                media={listingMedia}
+                propertyId={id}
+                unitId={resolvedUnitId}
+                unitLabel={listingTitle}
+                baseHref={baseHref}
+                canManage={false}
+            />
         </div>
     );
 }

@@ -70,10 +70,35 @@ export default function BuildingForm({
                             "Failed to save building."
                     );
                 }
-                if (!isEditMode) reset();
+                let nextHref = backHref;
+                if (!isEditMode) {
+                    reset();
+                    const createdBuildingId = String(
+                        res?.data?.id ||
+                            res?.data?._id ||
+                            res?.data?.building?.id ||
+                            res?.data?.building?._id ||
+                            res?.id ||
+                            res?._id ||
+                            ""
+                    ).trim();
+                    const targetPropId = String(
+                        propertyId ||
+                            res?.data?.propertyId ||
+                            res?.data?.building?.propertyId ||
+                            ""
+                    ).trim();
+                    const params = new URLSearchParams();
+                    if (targetPropId) params.set("propertyId", targetPropId);
+                    if (createdBuildingId) params.set("buildingId", createdBuildingId);
+                    if (returnTo) params.set("returnTo", returnTo);
+                    nextHref = params.toString()
+                        ? `/admin/add-new-unit?${params.toString()}`
+                        : "/admin/add-new-unit";
+                }
                 router.refresh();
                 setTimeout(() => {
-                    router.push(backHref);
+                    router.push(nextHref);
                 }, 600);
                 return (
                     res?.message ||

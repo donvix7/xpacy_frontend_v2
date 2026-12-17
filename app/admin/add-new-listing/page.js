@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { cookies } from "next/headers";
 import ListingForm from "@/app/_components/ListingForm";
 import {
     getAllUnits,
@@ -20,6 +21,8 @@ export async function generateMetadata({ searchParams }) {
 
 export default async function AddNewListingPage({ searchParams }) {
     const resolved = await searchParams;
+    const cookieStore = await cookies();
+    const userRole = cookieStore.get("userRole")?.value || "";
     const rawListingId = resolved?.listingId || resolved?.id || resolved?.edit;
     const listingId = Array.isArray(rawListingId) ? rawListingId[0] : rawListingId;
 
@@ -102,6 +105,9 @@ export default async function AddNewListingPage({ searchParams }) {
                 units={units}
                 defaultUnitId={resolvedUnitId}
                 defaultLocation={defaultLocation}
+                propertyName={property?.name || ""}
+                propertyCity={property?.city || property?.state || ""}
+                userRole={userRole}
             />
         </Suspense>
     );

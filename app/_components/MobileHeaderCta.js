@@ -35,15 +35,15 @@ const MobileHeaderCta = async () => {
                     <div className="flex flex-col gap-2">
                         <Link
                             href="/auth/log-in"
-                            className="xp-btn w-full py-2.5 text-center font-mono text-sm font-medium"
+                            className="inline-flex w-full items-center justify-center rounded-full bg-[#0F223A] py-2.5 text-center text-sm font-semibold text-white transition hover:bg-[#193354] dark:bg-white dark:text-[#0F223A]"
                         >
-                            Log In
+                            Sign in
                         </Link>
                         <Link
                             href="/auth/sign-up"
-                            className="xp-btn xp-btn-fill w-full py-2.5 text-center font-mono text-sm font-medium"
+                            className="inline-flex w-full items-center justify-center rounded-full border border-line bg-soft py-2.5 text-center text-sm font-semibold text-ink transition hover:bg-card"
                         >
-                            Sign Up
+                            Create account
                         </Link>
                     </div>
                 </li>

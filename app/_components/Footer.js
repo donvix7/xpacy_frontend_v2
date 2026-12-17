@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { FaFacebook, FaInstagram, FaTiktok, FaXTwitter } from "react-icons/fa6";
 import {
+  Armchair,
+  BookOpen,
+  BriefcaseBusiness,
   Building2,
   FileText,
   Home,
@@ -41,21 +44,33 @@ export default function Footer() {
             aria-label="Company links"
             className="flex flex-col !bg-transparent font-mono text-sm font-medium "
           >
-            <Link href="/" className="inline-flex min-h-9 items-center gap-2.5 text-white/90 transition-colors hover:text-white">
+            <Link href="/listings?type=shortlet" className="inline-flex min-h-9 items-center gap-2.5 text-white/90 transition-colors hover:text-white">
               <Home className="h-4 w-4 shrink-0 text-side-mute" aria-hidden="true" />
-              Home
+              Stays
             </Link>
-            <Link href="/buy" className="inline-flex min-h-9 items-center gap-2.5 text-white/90 transition-colors hover:text-white">
+            <Link href="/listings?type=buy" className="inline-flex min-h-9 items-center gap-2.5 text-white/90 transition-colors hover:text-white">
               <ShoppingBag className="h-4 w-4 shrink-0 text-side-mute" aria-hidden="true" />
               Buy
             </Link>
-            <Link href="/rent" className="inline-flex min-h-9 items-center gap-2.5 text-white/90 transition-colors hover:text-white">
+            <Link href="/listings?type=rent" className="inline-flex min-h-9 items-center gap-2.5 text-white/90 transition-colors hover:text-white">
               <KeyRound className="h-4 w-4 shrink-0 text-side-mute" aria-hidden="true" />
-              Rent
+              Long stays
+            </Link>
+            <Link href="/interior-design" className="inline-flex min-h-9 items-center gap-2.5 text-white/90 transition-colors hover:text-white">
+              <Armchair className="h-4 w-4 shrink-0 text-side-mute" aria-hidden="true" />
+              Interior Design
             </Link>
             <Link href="/management" className="inline-flex min-h-9 items-center gap-2.5 text-white/90 transition-colors hover:text-white">
               <Building2 className="h-4 w-4 shrink-0 text-side-mute" aria-hidden="true" />
-              Management
+              Facility Management
+            </Link>
+            <Link href="/business" className="inline-flex min-h-9 items-center gap-2.5 text-white/90 transition-colors hover:text-white">
+              <BriefcaseBusiness className="h-4 w-4 shrink-0 text-side-mute" aria-hidden="true" />
+              Xpacy For Business
+            </Link>
+            <Link href="/blogs" className="inline-flex min-h-9 items-center gap-2.5 text-white/90 transition-colors hover:text-white">
+              <BookOpen className="h-4 w-4 shrink-0 text-side-mute" aria-hidden="true" />
+              Journal
             </Link>
             <Link href="/contact" className="inline-flex min-h-9 items-center gap-2.5 text-white/90 transition-colors hover:text-white">
               <MessageSquare className="h-4 w-4 shrink-0 text-side-mute" aria-hidden="true" />
@@ -142,11 +157,11 @@ export default function Footer() {
               <LifeBuoy className="h-4 w-4 shrink-0 text-side-mute" aria-hidden="true" />
               Company Support
             </Link>
-            <Link href="#" className="inline-flex min-h-9 items-center gap-2.5 text-white/90 transition-colors hover:text-white">
+            <Link href="/terms" className="inline-flex min-h-9 items-center gap-2.5 text-white/90 transition-colors hover:text-white">
               <FileText className="h-4 w-4 shrink-0 text-side-mute" aria-hidden="true" />
               Terms &amp; Conditions
             </Link>
-            <Link href="#" className="inline-flex min-h-9 items-center gap-2.5 text-white/90 transition-colors hover:text-white">
+            <Link href="/privacy" className="inline-flex min-h-9 items-center gap-2.5 text-white/90 transition-colors hover:text-white">
               <ShieldCheck className="h-4 w-4 shrink-0 text-side-mute" aria-hidden="true" />
               Privacy Policy
             </Link>

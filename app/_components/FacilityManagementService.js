@@ -50,7 +50,9 @@ const facilityServcies = [
 ]
 
 const FacilityManagementService = ({ organizationId }) => {
-  const contactHref = `/contact?organizationId=${encodeURIComponent(organizationId || "")}`;
+  const contactHref = organizationId
+    ? `/contact?organizationId=${encodeURIComponent(organizationId)}`
+    : "/contact";
   return (
     <section className="flex flex-col pt-12 lg:pt-0 lg:py-[120px] gap-16 ">
       <div className="flex flex-col gap-4">

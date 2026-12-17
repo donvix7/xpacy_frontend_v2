@@ -19,11 +19,27 @@ function isVideoMediaItem(item) {
   if (typeof item === "string") {
     return /\.(mp4|mov|webm|m4v|avi|mkv)(\?|#|$)/i.test(item);
   }
-  const kind = String(item.kind || item.mediaType || "").toUpperCase();
+  const kind = String(
+    item.kind || item.mediaType || item?.media?.kind || item?.media?.mediaType || ""
+  ).toUpperCase();
   if (kind === "VIDEO") return true;
-  const mime = String(item.mimeType || item.mime_type || "").toLowerCase();
+  const mime = String(
+    item.mimeType ||
+      item.mime_type ||
+      item?.media?.mimeType ||
+      item?.media?.mime_type ||
+      ""
+  ).toLowerCase();
   if (mime.startsWith("video/")) return true;
-  const url = String(item.url || item.image_url || item.fileName || "");
+  const url = String(
+    item.url ||
+      item.image_url ||
+      item.fileName ||
+      item?.media?.url ||
+      item?.media?.image_url ||
+      item?.media?.fileName ||
+      ""
+  );
   return /\.(mp4|mov|webm|m4v|avi|mkv)(\?|#|$)/i.test(url);
 }
 
@@ -35,7 +51,13 @@ export function resolvePropertyImage(rawImage, fallback = DEFAULT_PROPERTY_IMAGE
   const candidate =
     typeof rawImage === "string"
       ? rawImage
-      : rawImage?.url || rawImage?.image_url || rawImage?.src || "";
+      : rawImage?.url ||
+        rawImage?.image_url ||
+        rawImage?.src ||
+        rawImage?.media?.url ||
+        rawImage?.media?.image_url ||
+        rawImage?.media?.src ||
+        "";
   const value = String(candidate || "").trim();
   if (isInvalidImageString(value)) return fallback;
   if (/^(https?:\/\/|blob:|data:)/i.test(value) || value.startsWith("//")) {
@@ -62,6 +84,13 @@ export function getEntityImageUrl(entity, fallback = DEFAULT_PROPERTY_IMAGE) {
 
   const mediaList = Array.isArray(entity.media) ? entity.media : [];
   for (const item of mediaList) {
+    if (isVideoMediaItem(item)) continue;
+    const resolved = resolvePropertyImage(item, "");
+    if (resolved) return resolved;
+  }
+
+  const unitMediaList = Array.isArray(entity?.unit?.media) ? entity.unit.media : [];
+  for (const item of unitMediaList) {
     if (isVideoMediaItem(item)) continue;
     const resolved = resolvePropertyImage(item, "");
     if (resolved) return resolved;

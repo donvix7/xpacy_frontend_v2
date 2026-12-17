@@ -1,7 +1,7 @@
 "use client";
 
 import FormInput from "@/app/_components/FormInput";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import toast from "react-hot-toast";
 import SpinnerMini from "@/app/_components/SpinnerMini";
@@ -18,8 +18,8 @@ const LISTING_TYPES = [
 ];
 
 const CURRENCIES = [
-    { value: "USD", label: "USD ($)" },
     { value: "NGN", label: "NGN (₦)" },
+    { value: "USD", label: "USD ($)" },
     { value: "GBP", label: "GBP (£)" },
     { value: "EUR", label: "EUR (€)" },
 ];
@@ -70,6 +70,88 @@ function toDateInputValue(value) {
     return d.toISOString().slice(0, 10);
 }
 
+const LISTING_TYPE_SUFFIX = {
+    RENT: "for Rent",
+    SHORTLET: "for Shortlet",
+    SALE: "for Sale",
+};
+
+const UNIT_TYPE_LABELS = {
+    APARTMENT: "Apartment",
+    STUDIO: "Studio Apartment",
+    DUPLEX: "Duplex",
+    PENTHOUSE: "Penthouse",
+    TERRACE: "Terrace",
+    BUNGALOW: "Bungalow",
+    DETACHED: "Detached House",
+    SEMI_DETACHED: "Semi-Detached House",
+    VILLA: "Villa",
+    OFFICE: "Office Space",
+    SHOP: "Shop",
+    RETAIL: "Retail Space",
+    WAREHOUSE: "Warehouse",
+    ROOM: "Room",
+    OTHER: "Unit",
+};
+
+function formatUnitTypeLabel(unitType) {
+    const raw = String(unitType || "").trim();
+    if (!raw) return "Unit";
+    const key = raw.toUpperCase().replace(/[\s-]+/g, "_");
+    if (UNIT_TYPE_LABELS[key]) return UNIT_TYPE_LABELS[key];
+    return raw
+        .replace(/[_-]+/g, " ")
+        .toLowerCase()
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function buildListingTitleFromUnit(
+    unit,
+    listingType = "RENT",
+    propertyName = "",
+    propertyCity = ""
+) {
+    if (!unit) return "";
+
+    const furnishedPrefix = unit.furnished ? "Furnished" : "";
+    const beds = Number(unit.bedrooms);
+    const sqm = Number(unit.squareMeters ?? unit.sizeSqm ?? unit.area);
+    let sizePart = "";
+    if (Number.isFinite(beds) && beds > 0) {
+        sizePart = `${beds} Bedroom`;
+    } else if (Number.isFinite(sqm) && sqm > 0) {
+        sizePart = `${sqm} sqm`;
+    }
+
+    const typeLabel = formatUnitTypeLabel(unit.unitType);
+    const rawUnitNum = String(unit.unitNumber || unit.name || "").trim();
+    const unitLabel = rawUnitNum
+        ? /^unit\b/i.test(rawUnitNum)
+            ? rawUnitNum
+            : `Unit ${rawUnitNum}`
+        : "";
+
+    let base = "";
+    if (typeLabel.toLowerCase() === "unit" && unitLabel) {
+        base = [furnishedPrefix, sizePart, unitLabel].filter(Boolean).join(" ");
+    } else {
+        const head = [furnishedPrefix, sizePart, typeLabel].filter(Boolean).join(" ");
+        base = unitLabel ? `${head} - ${unitLabel}` : head;
+    }
+
+    const purpose =
+        LISTING_TYPE_SUFFIX[String(listingType || "RENT").toUpperCase()] || "";
+    const cleanCity = String(propertyCity || "").trim();
+    const cleanPropName = String(propertyName || "").trim();
+    const locationSuffix = cleanCity
+        ? `in ${cleanCity}`
+        : cleanPropName
+          ? `at ${cleanPropName}`
+          : "";
+
+    return [base, purpose, locationSuffix].filter(Boolean).join(" ").trim();
+}
+
 export default function ListingForm({
     listingId: listingIdProp = null,
     initialData = null,
@@ -78,6 +160,9 @@ export default function ListingForm({
     units = [],
     defaultUnitId = "",
     defaultLocation = "",
+    propertyName = "",
+    propertyCity = "",
+    userRole = "",
 }) {
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -93,6 +178,7 @@ export default function ListingForm({
     const propertyId =
         searchParams?.get("propertyId") || effectiveData?.propertyId || null;
     const returnTo = searchParams?.get("returnTo") || null;
+    const normalizedRole = String(userRole || "").toLowerCase().replace(/[_-\s]+/g, "");
 
     const backHref =
         returnTo ||
@@ -101,6 +187,41 @@ export default function ListingForm({
             : propertyId
               ? `/dashboard/property-owner/properties/${propertyId}/listings`
               : "/dashboard/property-owner/properties");
+
+    const resolveListingDetailsHref = (createdListingId, targetPropertyId) => {
+        if (!createdListingId) return backHref;
+        const encListingId = encodeURIComponent(createdListingId);
+        const encPropId = targetPropertyId ? encodeURIComponent(targetPropertyId) : "";
+
+        if (encPropId) {
+            if (typeof returnTo === "string") {
+                const dashMatch = returnTo.match(
+                    /^\/dashboard\/(facility-manager|property-manager|property-owner)(?:\/|$)/
+                );
+                if (dashMatch) {
+                    return `/dashboard/${dashMatch[1]}/properties/${encPropId}/listings/${encListingId}`;
+                }
+                if (/^\/dashboard\/user(?:\/|$)/.test(returnTo)) {
+                    return `/dashboard/user/my-properties/${encPropId}/listings/${encListingId}`;
+                }
+            }
+
+            if (normalizedRole === "facilitymanager") {
+                return `/dashboard/facility-manager/properties/${encPropId}/listings/${encListingId}`;
+            }
+            if (normalizedRole === "propertymanager" || normalizedRole === "manager") {
+                return `/dashboard/property-manager/properties/${encPropId}/listings/${encListingId}`;
+            }
+            if (normalizedRole === "propertyowner" || normalizedRole === "owner") {
+                return `/dashboard/property-owner/properties/${encPropId}/listings/${encListingId}`;
+            }
+            if (normalizedRole === "user" || normalizedRole === "tenant") {
+                return `/dashboard/user/my-properties/${encPropId}/listings/${encListingId}`;
+            }
+        }
+
+        return `/listings/${encListingId}`;
+    };
 
     const [isPending, setIsPending] = useState(false);
     const [customAmenityInput, setCustomAmenityInput] = useState("");
@@ -168,22 +289,45 @@ export default function ListingForm({
         .filter(([k, v]) => Boolean(v) && !PRESET_AMENITY_KEYS.has(k))
         .map(([k]) => k);
 
+    const initialUnitId =
+        effectiveData?.unitId ||
+        effectiveData?.unit?.id ||
+        defaultUnitId ||
+        "";
+    const initialUnit =
+        unitsList.find((u) => String(u.id || u._id) === String(initialUnitId)) ||
+        null;
+    const initialAutoTitle =
+        !isEditMode && !effectiveData?.title && initialUnit
+            ? buildListingTitleFromUnit(
+                  initialUnit,
+                  effectiveData?.listingType || "RENT",
+                  propertyName,
+                  propertyCity
+              )
+            : "";
+
+    const isTitleManuallyEditedRef = useRef(
+        Boolean(isEditMode || effectiveData?.title)
+    );
+    const [isTitleAutoGenerated, setIsTitleAutoGenerated] = useState(
+        Boolean(initialAutoTitle)
+    );
+
     const {
         register,
         handleSubmit,
+        watch,
+        setValue,
         formState: { errors },
         reset,
     } = useForm({
         defaultValues: {
-            title: effectiveData?.title || "",
+            title: effectiveData?.title || initialAutoTitle || "",
             listingType: effectiveData?.listingType || "RENT",
-            unitId:
-                effectiveData?.unitId ||
-                effectiveData?.unit?.id ||
-                defaultUnitId ||
-                "",
+            unitId: initialUnitId,
             location: effectiveData?.location || defaultLocation || "",
-            currency: effectiveData?.currency || "USD",
+            currency: effectiveData?.currency || "NGN",
             price: effectiveData?.price ?? "",
             deposit: effectiveData?.deposit ?? "",
             availableFrom: toDateInputValue(
@@ -194,6 +338,36 @@ export default function ListingForm({
             description: effectiveData?.description || "",
         },
     });
+
+    const watchedUnitId = watch("unitId");
+    const watchedListingType = watch("listingType");
+    const selectedUnit =
+        unitsList.find((u) => String(u.id || u._id) === String(watchedUnitId)) ||
+        null;
+
+    useEffect(() => {
+        if (isEditMode || isTitleManuallyEditedRef.current || !selectedUnit) return;
+        const generated = buildListingTitleFromUnit(
+            selectedUnit,
+            watchedListingType,
+            propertyName,
+            propertyCity
+        );
+        if (generated) {
+            setValue("title", generated, {
+                shouldValidate: false,
+                shouldDirty: false,
+            });
+            setIsTitleAutoGenerated(true);
+        }
+    }, [
+        selectedUnit,
+        watchedListingType,
+        isEditMode,
+        propertyName,
+        propertyCity,
+        setValue,
+    ]);
 
     const onSubmit = (data) => {
         const availability = {};
@@ -246,7 +420,7 @@ export default function ListingForm({
                 : {}),
             listingType: data.listingType || "RENT",
             price: data.price === "" ? 0 : Number(data.price),
-            currency: data.currency || "USD",
+            currency: data.currency || "NGN",
             ...(hasDeposit ? { deposit: Number(data.deposit) } : {}),
             availability,
             amenities,
@@ -271,14 +445,34 @@ export default function ListingForm({
                             "Failed to save listing."
                     );
                 }
+                let nextHref = backHref;
                 if (!isEditMode) {
                     reset();
                     setSelectedAmenities({});
                     setCustomAmenityInput("");
+                    const createdListingId = String(
+                        res?.data?.id ||
+                            res?.data?._id ||
+                            res?.data?.listing?.id ||
+                            res?.data?.listing?._id ||
+                            res?.id ||
+                            res?._id ||
+                            ""
+                    ).trim();
+                    const targetPropertyId = String(
+                        propertyId ||
+                            res?.data?.propertyId ||
+                            res?.data?.listing?.propertyId ||
+                            ""
+                    ).trim();
+                    nextHref = resolveListingDetailsHref(
+                        createdListingId,
+                        targetPropertyId
+                    );
                 }
                 router.refresh();
                 setTimeout(() => {
-                    router.push(backHref);
+                    router.push(nextHref);
                 }, 600);
                 return (
                     res?.message ||
@@ -328,6 +522,10 @@ export default function ListingForm({
                                 disabled={isReadOnly}
                                 {...register("title", {
                                     required: "Listing title is required",
+                                    onChange: () => {
+                                        isTitleManuallyEditedRef.current = true;
+                                        setIsTitleAutoGenerated(false);
+                                    },
                                 })}
                                 type="text"
                                 id="title"
@@ -338,6 +536,36 @@ export default function ListingForm({
                                 <span className="-mt-2 text-xs text-error">
                                     {errors.title.message}
                                 </span>
+                            )}
+                            {!isEditMode && !isReadOnly && selectedUnit && (
+                                isTitleAutoGenerated ? (
+                                    <span className="-mt-1 text-xs text-mute">
+                                        Auto-generated from unit details — you can edit it anytime.
+                                    </span>
+                                ) : (
+                                    <div className="-mt-1 flex items-center justify-end">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const generated = buildListingTitleFromUnit(
+                                                    selectedUnit,
+                                                    watchedListingType,
+                                                    propertyName,
+                                                    propertyCity
+                                                );
+                                                if (!generated) return;
+                                                setValue("title", generated, {
+                                                    shouldValidate: true,
+                                                });
+                                                isTitleManuallyEditedRef.current = false;
+                                                setIsTitleAutoGenerated(true);
+                                            }}
+                                            className="text-xs font-medium text-primary hover:underline cursor-pointer"
+                                        >
+                                            Auto-generate from unit details
+                                        </button>
+                                    </div>
+                                )
                             )}
                         </FormInput>
 

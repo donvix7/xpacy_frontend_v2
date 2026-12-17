@@ -4,6 +4,7 @@ import {
   getOrganizationById,
   getOrganizationProperties,
   getListingById,
+  getAllMedia,
   getPublicOrganizationById,
   getMyProperties,
   getManagedProperties,
@@ -162,23 +163,57 @@ export default async function AdminListingsPage({ searchParams }) {
           ).trim();
 
           try {
-            const fetchedListings = await getListingById(propertyId, token);
+            const [fetchedListings, fetchedMedia] = await Promise.all([
+              getListingById(propertyId, token),
+              getAllMedia(propertyId).catch(() => []),
+            ]);
+            const propertyMedia = Array.isArray(fetchedMedia) ? fetchedMedia : [];
             const publishedListings = toListingArray(fetchedListings).filter(
               isPublishedListing
             );
 
-            return publishedListings.map((listing) => ({
-              ...listing,
-              property: {
-                ...property,
-                ...(listing.property &&
-                typeof listing.property === "object" &&
-                !Array.isArray(listing.property)
-                  ? listing.property
-                  : {}),
-              },
-              propertyId: listing.propertyId || propertyId,
-            }));
+            return publishedListings.map((listing) => {
+              const listingUnitId = String(
+                listing.unitId || listing.unit?.id || listing.unit?._id || ""
+              ).trim();
+              const unitSpecificMedia = listingUnitId
+                ? propertyMedia.filter(
+                    (m) => String(m?.unitId || m?.unit?.id || "").trim() === listingUnitId
+                  )
+                : [];
+              const otherPropertyMedia = listingUnitId
+                ? propertyMedia.filter(
+                    (m) => String(m?.unitId || m?.unit?.id || "").trim() !== listingUnitId
+                  )
+                : propertyMedia;
+              const combinedMedia = [
+                ...unitSpecificMedia,
+                ...(Array.isArray(listing.media) ? listing.media : []),
+                ...(Array.isArray(listing.unit?.media) ? listing.unit.media : []),
+                ...otherPropertyMedia,
+              ];
+
+              return {
+                ...listing,
+                media: combinedMedia,
+                property: {
+                  ...property,
+                  ...(listing.property &&
+                  typeof listing.property === "object" &&
+                  !Array.isArray(listing.property)
+                    ? listing.property
+                    : {}),
+                  media: [
+                    ...(Array.isArray(listing.property?.media)
+                      ? listing.property.media
+                      : []),
+                    ...(Array.isArray(property.media) ? property.media : []),
+                    ...propertyMedia,
+                  ],
+                },
+                propertyId: listing.propertyId || propertyId,
+              };
+            });
           } catch {
             return [];
           }
@@ -201,18 +236,18 @@ export default async function AdminListingsPage({ searchParams }) {
   }
 
   return (
-    <div>
+    <div className="min-h-screen bg-canvas text-ink">
       <AppHeader />
-      <div className="p-3 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
-        {dataErrorMessages.length > 0 ? (
+      {dataErrorMessages.length > 0 ? (
+        <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-6 lg:px-8">
           <DataErrorNotice messages={dataErrorMessages} />
-        ) : null}
-        <AdminListingsClient
-          listings={listings}
-          organization={organization}
-          organizationId={organizationId}
-        />
-      </div>
+        </div>
+      ) : null}
+      <AdminListingsClient
+        listings={listings}
+        organization={organization}
+        organizationId={organizationId}
+      />
       <Footer />
     </div>
   );

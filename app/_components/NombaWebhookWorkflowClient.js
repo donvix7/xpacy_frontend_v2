@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import CopyButton from "@/app/_components/CopyButton";
 import toast from "react-hot-toast";
+import { triggerNombaWebhook } from "@/app/_lib/action";
 
 const WEBHOOK_URL = "https://services.xpacy.com/api/v1/webhooks/nomba";
 
@@ -170,26 +171,12 @@ export default function NombaWebhookWorkflowClient() {
 
                 toast.loading("Dispatching test event to Nomba webhook endpoint…", { id: "test-webhook" });
 
-                const res = await fetch(WEBHOOK_URL, {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "x-nomba-signature": "simulated_test_hmac_signature",
-                        "x-simulated-event": "true",
-                    },
-                    body: JSON.stringify(parsed),
-                });
+                const res = await triggerNombaWebhook(parsed, { isSimulated: true });
+                const status = res?.status ?? (res?.success ? 200 : 500);
+                const data = res?.data ?? res?.message ?? null;
 
-                const status = res.status;
-                let data = null;
-                try {
-                    data = await res.json();
-                } catch {
-                    data = await res.text();
-                }
-
-                if (res.ok) {
-                    toast.success("Webhook acknowledged with 200 OK!", { id: "test-webhook" });
+                if (res?.success) {
+                    toast.success(`Webhook acknowledged with ${status} OK!`, { id: "test-webhook" });
                     setSimulationLog({
                         success: true,
                         status,
@@ -197,7 +184,7 @@ export default function NombaWebhookWorkflowClient() {
                         response: data,
                     });
                 } else {
-                    toast.error(`Endpoint returned ${status}`, { id: "test-webhook" });
+                    toast.error(res?.message || `Endpoint returned ${status}`, { id: "test-webhook" });
                     setSimulationLog({
                         success: false,
                         status,
@@ -226,10 +213,10 @@ export default function NombaWebhookWorkflowClient() {
                         <div className="flex items-center gap-2">
                             <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
                             <h3 className="text-[14px] font-semibold text-ink">
-                                Active Nomba Webhook URL
+                                Nomba webhook endpoint
                             </h3>
                             <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10.5px] font-bold text-emerald-600 dark:text-emerald-400">
-                                HTTPS Verified
+                                Register this URL in Nomba
                             </span>
                         </div>
                         <div className="flex items-center gap-2 pt-1">
@@ -248,7 +235,7 @@ export default function NombaWebhookWorkflowClient() {
                         <span>•</span>
                         <div className="flex items-center gap-1.5">
                             <ShieldCheck className="h-4 w-4 text-emerald-500" />
-                            <span>HMAC SHA-512 Security</span>
+                            <span>Signature checked by payment service</span>
                         </div>
                     </div>
                 </div>
@@ -420,7 +407,7 @@ export default function NombaWebhookWorkflowClient() {
                         />
                         <div className="flex justify-between items-center">
                             <p className="text-[11.5px] text-mute">
-                                Includes required Nomba header: <code>x-nomba-signature</code>
+                                This sends a marked test event. It does not represent a real payment or create a provider signature.
                             </p>
                             <button
                                 type="button"

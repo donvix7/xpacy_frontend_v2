@@ -2,12 +2,10 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import CreateOrganizationForm from "@/app/_components/CreateOrganizationForm";
 
-const planNames = { core: "Core", growth: "Growth", enterprise: "Enterprise" };
-
 export default async function CreateOrganizationPage() {
   const cookieStore = await cookies();
   const planId = cookieStore.get("organizationSubscriptionPlan")?.value || "";
-  const selectedPlan = planNames[planId] ? planId : "";
+  const selectedPlan = /^[a-z0-9][a-z0-9_-]{0,79}$/i.test(planId) ? planId : "";
 
   return (
     <div className="mx-auto flex min-h-full max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">

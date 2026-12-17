@@ -22,9 +22,11 @@ import {
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DataTable from "@/app/_components/DataTable";
 import EmptyState from "@/app/_components/EmptyState";
+import HeroBand from "@/app/_components/HeroBand";
 import StatusChips from "@/app/_components/StatusChips";
 import UnitMediaSection from "@/app/_components/UnitMediaSection";
 import { getAllMedia, getUnitById, getPropertyById } from "@/app/_lib/data-services";
+import { DEFAULT_UNIT_IMAGE, getEntityImageUrl } from "@/app/_lib/media-url";
 import { formatCurrency } from "@/app/_lib/utils";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages, toDataServiceError } from "@/app/_lib/api-error";
@@ -231,6 +233,9 @@ export default async function ViewUnitDetailsPage({ params }) {
         ...fetchedUnitMedia,
         ...(Array.isArray(unit?.media) ? unit.media : []),
     ];
+    const heroImage =
+        getEntityImageUrl({ ...unit, media: unitMedia }, "") ||
+        getEntityImageUrl(property, DEFAULT_UNIT_IMAGE);
 
     const leaseHeaders = [
         { heading: "Lease" },
@@ -293,53 +298,34 @@ export default async function ViewUnitDetailsPage({ params }) {
     return (
         <div className="space-y-6 p-2 sm:p-4">
             {dataErrorMessages.length > 0 ? <DataErrorNotice messages={dataErrorMessages} /> : null}
-            {/* Header */}
-            <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
-                    <Link
-                        href={`/dashboard/user/my-properties/${id}/buildings/${buildingId2}/units`}
-                        className="mb-2 inline-flex items-center gap-2 text-sm text-gray-500 hover:text-primary"
-                    >
-                        <ChevronLeft className="h-4 w-4" />
-                        Back to units
-                    </Link>
-                    <p className="text-[28px] font-bold text-primary lg:text-4xl">
-                        {unitLabel}
-                    </p>
-                    <p className="mt-1 text-sm text-gray-500">
-                        {unitType} • {buildingName} • {propertyName}
-                    </p>
-                </div>
-                <div className="mt-2">
-                    <StatusChips status={unitStatus} />
-                </div>
-            </div>
 
-            {/* Overview Stat Cards */}
-            <DashboardGridItem title="Overview">
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    <StatCard
-                        icon={BedDouble}
-                        label="Bedrooms"
-                        value={bedrooms}
-                    />
-                    <StatCard
-                        icon={Bath}
-                        label="Bathrooms"
-                        value={bathrooms}
-                    />
-                    <StatCard
-                        icon={Ruler}
-                        label="Size"
-                        value={squareMeters}
-                    />
-                    <StatCard
-                        icon={Layers}
-                        label="Floor"
-                        value={floor}
-                    />
-                </div>
-            </DashboardGridItem>
+            <Link
+                href={`/dashboard/user/my-properties/${id}/buildings/${buildingId2}/units`}
+                className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.2em] text-gray-500 transition-colors hover:text-primary"
+            >
+                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Back to units
+            </Link>
+
+            <HeroBand
+                tagline="Unit Profile"
+                title={unitLabel}
+                description={[unitType, buildingName, propertyName]
+                    .filter(Boolean)
+                    .join(" · ")}
+                badge={<StatusChips status={unitStatus} />}
+                backgroundImage={heroImage}
+                stats={[
+                    { label: "Bedrooms", value: bedrooms, hint: "Sleeping rooms" },
+                    { label: "Bathrooms", value: bathrooms, hint: "Bath facilities" },
+                    { label: "Size", value: squareMeters, hint: "Floor area" },
+                    {
+                        label: "Floor",
+                        value: floor,
+                        hint: monthlyRent !== "—" ? `Rent ${monthlyRent}` : "Unit level",
+                    },
+                ]}
+            />
 
             {/* Details Grid */}
             <div className="grid gap-6 lg:grid-cols-1">

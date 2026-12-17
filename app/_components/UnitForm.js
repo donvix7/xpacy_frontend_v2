@@ -164,13 +164,13 @@ export default function UnitForm({
                       : mediaItems.length;
             }
 
-            return { res, createdUnitId, failedMediaCount };
+            return { res, createdUnitId, targetPropId, failedMediaCount };
         };
 
         setIsPending(true);
         toast.promise(runSave(), {
             loading: isEditMode ? "Updating unit..." : "Creating unit...",
-            success: ({ res, createdUnitId, failedMediaCount }) => {
+            success: ({ res, createdUnitId, targetPropId, failedMediaCount }) => {
                 setIsPending(false);
                 if (!isEditMode) {
                     reset();
@@ -184,7 +184,7 @@ export default function UnitForm({
                 let nextHref = backHref;
                 if (!isEditMode) {
                     const params = new URLSearchParams();
-                    if (propertyId) params.set("propertyId", String(propertyId).trim());
+                    if (targetPropId) params.set("propertyId", targetPropId);
                     if (createdUnitId) params.set("unitId", createdUnitId);
                     if (returnTo) params.set("returnTo", returnTo);
                     nextHref = params.toString()

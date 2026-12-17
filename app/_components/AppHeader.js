@@ -15,7 +15,7 @@ export default async function AppHeader() {
   const isLoggedIn = Boolean(token);
 
   return (
-    <header className="sticky top-0 z-50 flex items-center justify-between border-b border-line bg-card/90 px-4 py-3 backdrop-blur-md transition-colors sm:px-6 md:px-[7%] md:py-3.5 shadow-xs">
+    <header className="sticky top-0 z-50 flex items-center justify-between border-b border-line bg-card/95 px-4 py-3 backdrop-blur-md transition-colors sm:px-6 md:px-[7%] md:py-3 shadow-xs">
       {/* Brand logo */}
       <div className="flex shrink-0 items-center">
         <Logo />
@@ -28,9 +28,15 @@ export default async function AppHeader() {
         </Suspense>
       </div>
 
-      {/* Actions: Theme toggle + Auth CTA / Profile + Mobile hamburger menu */}
-      <div className="flex items-center gap-2 sm:gap-3">
+      {/* Actions: Theme toggle + Xpacy For Business + Sign in / Profile + Mobile menu */}
+      <div className="flex items-center gap-2 sm:gap-2.5">
         <ThemeToggle />
+        <Link
+          href="/business"
+          className="hidden lg:inline-flex items-center rounded-full border border-[#C8A46B]/85 bg-[#C8A46B]/10 px-4 py-2 text-xs font-semibold text-[#8A6732] transition-colors hover:bg-[#C8A46B]/20 dark:border-[#C8A46B]/60 dark:text-[#E5C68E] dark:hover:bg-[#C8A46B]/25"
+        >
+          Xpacy For Business
+        </Link>
         <Suspense fallback={<SpinnerMini />}>
           <HeaderCta />
         </Suspense>

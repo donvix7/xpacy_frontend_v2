@@ -14,7 +14,8 @@ import DataTable from "@/app/_components/DataTable";
 import EmptyState from "@/app/_components/EmptyState";
 import StatusChips from "@/app/_components/StatusChips";
 import ListingGradientCard from "@/app/_components/ListingGradientCard";
-import { getListingById } from "@/app/_lib/data-services";
+import { getAllMedia, getListingById, getPropertyById } from "@/app/_lib/data-services";
+import { DEFAULT_PROPERTY_IMAGE, getEntityImageUrl } from "@/app/_lib/media-url";
 import { formatCurrency } from "@/app/_lib/utils";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
@@ -90,15 +91,65 @@ export default async function UserListingsPage({ params }) {
     const cookieStore = await cookies();
     const token = cookieStore.get("token")?.value;
 
-    const results = await Promise.allSettled([getListingById(id, token)]);
-    const dataErrorMessages = getSettledErrorMessages(results);
+    const results = await Promise.allSettled([
+        getListingById(id, token),
+        id ? getAllMedia(id).catch(() => []) : Promise.resolve([]),
+        id ? getPropertyById(id).catch(() => null) : Promise.resolve(null),
+    ]);
+    const dataErrorMessages = getSettledErrorMessages(results.slice(0, 1));
     const listings =
         results[0].status === "fulfilled" ? results[0].value : [];
-    const list = Array.isArray(listings)
+    const propertyMedia =
+        results[1].status === "fulfilled" && Array.isArray(results[1].value)
+            ? results[1].value
+            : [];
+    const rawProp = results[2].status === "fulfilled" ? results[2].value : null;
+    const property = rawProp?.data ?? rawProp?.property ?? rawProp ?? null;
+    const rawList = Array.isArray(listings)
         ? listings
         : listings && typeof listings === "object"
             ? [listings]
             : [];
+    const list = rawList.map((listing) => {
+        const listingUnitId = String(
+            listing?.unitId || listing?.unit?.id || listing?.unit?._id || ""
+        ).trim();
+        const unitSpecificMedia = listingUnitId
+            ? propertyMedia.filter(
+                  (m) => String(m?.unitId || m?.unit?.id || "").trim() === listingUnitId
+              )
+            : [];
+        const otherPropertyMedia = listingUnitId
+            ? propertyMedia.filter(
+                  (m) => String(m?.unitId || m?.unit?.id || "").trim() !== listingUnitId
+              )
+            : propertyMedia;
+        return {
+            ...listing,
+            media: [
+                ...unitSpecificMedia,
+                ...(Array.isArray(listing?.media) ? listing.media : []),
+                ...(Array.isArray(listing?.unit?.media) ? listing.unit.media : []),
+                ...otherPropertyMedia,
+            ],
+            property: {
+                ...(property && typeof property === "object" ? property : {}),
+                ...(listing?.property &&
+                typeof listing.property === "object" &&
+                !Array.isArray(listing.property)
+                    ? listing.property
+                    : {}),
+                media: [
+                    ...(Array.isArray(listing?.property?.media) ? listing.property.media : []),
+                    ...(Array.isArray(property?.media) ? property.media : []),
+                    ...propertyMedia,
+                ],
+            },
+        };
+    });
+    const heroImage =
+        getEntityImageUrl({ ...(property || {}), media: propertyMedia }, "") ||
+        getEntityImageUrl(list[0], DEFAULT_PROPERTY_IMAGE);
 
     const normalizedStatus = (listing) => statusOf(listing).toLowerCase();
 
@@ -160,6 +211,7 @@ export default async function UserListingsPage({ params }) {
     const renderRow = (listing, index) => {
         const listingId = listing.id || listing._id;
         const detailsHref = `/dashboard/property-owner/properties/${id}/listings/${listingId}`;
+        const thumbUrl = getEntityImageUrl(listing, DEFAULT_PROPERTY_IMAGE);
 
         return (
             <tr
@@ -167,9 +219,17 @@ export default async function UserListingsPage({ params }) {
                 className="border-b border-gray-100 text-sm last:border-0 transition-colors hover:bg-gray-50/60"
             >
                 <td className="p-4 font-semibold text-primary">
-                    <Link href={detailsHref} className="hover:underline">
-                        {listingTitle(listing, index)}
-                    </Link>
+                    <div className="flex items-center gap-3">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                            src={thumbUrl}
+                            alt=""
+                            className="h-11 w-14 shrink-0 rounded-lg border border-line object-cover"
+                        />
+                        <Link href={detailsHref} className="hover:underline">
+                            {listingTitle(listing, index)}
+                        </Link>
+                    </div>
                 </td>
                 <td className="p-4 text-gray-700">
                     <div className="flex flex-col">
@@ -221,6 +281,7 @@ export default async function UserListingsPage({ params }) {
                 price={priceAmount(listing)}
                 unitDisplay={unitDisplay(listing)}
                 billingCycle={valueFrom(listing, ["billingCycle", "billing_cycle"], "")}
+                image={getEntityImageUrl(listing, DEFAULT_PROPERTY_IMAGE)}
             />
         );
     };
@@ -242,6 +303,21 @@ export default async function UserListingsPage({ params }) {
 
             {/* ---------- Hero summary ---------- */}
             <section className="relative overflow-hidden rounded-2xl border border-line bg-side text-side-ink">
+                {heroImage && (
+                    <>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                            src={heroImage}
+                            alt=""
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-center"
+                        />
+                        <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 bg-gradient-to-r from-side from-15% via-side/80 via-50% to-side/15"
+                        />
+                    </>
+                )}
                 <div className="relative z-10 flex flex-col gap-6 p-5 sm:p-7">
                     <div className="flex flex-wrap items-start justify-between gap-5">
                         <div className="min-w-0">
@@ -264,7 +340,7 @@ export default async function UserListingsPage({ params }) {
                         {heroStats.map((stat) => (
                             <div
                                 key={stat.label}
-                                className="rounded-xl border border-white/15 bg-white/10 p-3.5 backdrop-blur-sm sm:p-4"
+                                className="rounded-xl border border-white/15 bg-side/50 p-3.5 backdrop-blur-md sm:p-4"
                             >
                                 <dt className="text-[11px] font-medium uppercase tracking-[0.12em] text-side-mute">
                                     {stat.label}
@@ -283,7 +359,7 @@ export default async function UserListingsPage({ params }) {
 
                       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-4">
                             <Link
-                                href={`/admin/add-new-listing?propertyId=${encodeURIComponent(id)}&returnTo=${encodeURIComponent(`/dashboard/property-owner/properties/${id}/listings`)}`}
+                                href={`/admin/add-new-listing?propertyId=${encodeURIComponent(id)}&returnTo=${encodeURIComponent(`/dashboard/facility-manager/properties/${id}/listings`)}`}
                                 className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
                             >
                                 <Plus className="h-4 w-4" aria-hidden="true" />

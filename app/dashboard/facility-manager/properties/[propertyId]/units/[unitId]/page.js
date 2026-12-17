@@ -27,6 +27,7 @@ import DeleteUnitButton from "@/app/_components/DeleteUnitButton";
 import StatusChips from "@/app/_components/StatusChips";
 import UnitMediaSection from "@/app/_components/UnitMediaSection";
 import { getAllMedia, getUnitById, getPropertyById } from "@/app/_lib/data-services";
+import { DEFAULT_UNIT_IMAGE, getEntityImageUrl } from "@/app/_lib/media-url";
 import { formatCurrency } from "@/app/_lib/utils";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { toDataServiceError } from "@/app/_lib/api-error";
@@ -213,6 +214,9 @@ export default async function ViewUnitDetailsPage({ params }) {
         ...fetchedUnitMedia,
         ...(Array.isArray(unit.media) ? unit.media : []),
     ];
+    const heroImage =
+        getEntityImageUrl({ ...unit, media: unitMedia }, "") ||
+        getEntityImageUrl(property, DEFAULT_UNIT_IMAGE);
 
     const unitDetailsRows = [
         { label: "Unit Number", value: unit.unitNumber, icon: DoorOpen },
@@ -312,6 +316,7 @@ export default async function ViewUnitDetailsPage({ params }) {
                     .filter(Boolean)
                     .join(" · ")}
                 badge={<StatusChips status={unitStatus} />}
+                backgroundImage={heroImage}
                 actions={
                     <>
                         <Link

@@ -14,6 +14,7 @@ import AdminHeader from "@/app/_components/AdminHeader";
 import CopyButton from "@/app/_components/CopyButton";
 import FormInput from "@/app/_components/FormInput";
 import SpinnerMini from "@/app/_components/SpinnerMini";
+import { fundWalletViaNombaWebhook } from "@/app/_lib/action";
 
 const PRESET_AMOUNTS = [5000, 10000, 25000, 50000, 100000];
 
@@ -23,13 +24,17 @@ const inputClass =
 export default function FundWalletForm({
     currency = "NGN",
     balance = 0,
+    walletId = "",
     vaNumber = null,
     vaName = "",
     vaBank = "",
     backHref = "/dashboard/property-owner/wallet",
     settingsHref = "/dashboard/property-owner/wallet/settings",
+    kycStatus = "UNVERIFIED",
+    kycHref = "/dashboard/user/kyc",
 }) {
     const [amount, setAmount] = useState("");
+    const [paymentMethod, setPaymentMethod] = useState("NOMBA");
     const [isPending, startTransition] = useTransition();
 
     const currencySymbol = currency === "NGN" ? "₦" : `${currency} `;
@@ -39,19 +44,35 @@ export default function FundWalletForm({
     const handleSubmit = (e) => {
         e.preventDefault();
         if (!isValid || isPending) return;
-
         startTransition(async () => {
             try {
-                toast.loading("Initializing secure Nomba checkout…", {
+                toast.loading("Starting secure checkout…", {
                     id: "nomba-checkout",
                 });
 
-                await new Promise((resolve) => setTimeout(resolve, 1200));
+                const res = await fundWalletViaNombaWebhook({
+                    amount: numAmount,
+                    currency,
+                    walletId,
+                    vaNumber: vaNumber || "",
+                    vaName,
+                    vaBank,
+                    paymentMethod,
+                });
 
-                toast.success(
-                    `Nomba checkout session initialized for ${currencySymbol}${numAmount.toLocaleString()}!`,
-                    { id: "nomba-checkout" }
-                );
+                if (!res?.success) {
+                    toast.error(
+                        res?.message || "Could not start the payment checkout.",
+                        { id: "nomba-checkout" }
+                    );
+                    return;
+                }
+
+                if (res?.checkoutUrl) {
+                    window.location.href = res.checkoutUrl;
+                    return;
+                }
+                toast.error("Payment provider did not return a checkout link.", { id: "nomba-checkout" });
             } catch (err) {
                 toast.error(err?.message || "Failed to initialize payment", {
                     id: "nomba-checkout",
@@ -70,7 +91,7 @@ export default function FundWalletForm({
                         Fund Wallet
                     </h1>
                     <p className="font-mono text-sm text-mute">
-                        Deposit funds via instant Nomba checkout or direct transfer to your dedicated virtual account.
+                        Start a secure checkout with your selected payment provider. Dedicated account transfers are credited after the bank webhook is confirmed.
                     </p>
                 </header>
 
@@ -107,10 +128,18 @@ export default function FundWalletForm({
                                     className="h-4 w-4 text-emerald-500"
                                     aria-hidden="true"
                                 />
-                                <span>Instant settlement via Nomba</span>
+                                <span>Funding posts after provider confirmation</span>
                             </div>
                         </div>
                     </div>
+
+                    <label className="flex flex-col gap-2 text-sm font-semibold text-ink">
+                        Payment provider
+                        <select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)} className="w-full rounded-lg border border-line bg-card px-3 py-3 text-sm">
+                            <option value="NOMBA">Nomba</option>
+                            <option value="PAYSTACK">Paystack</option>
+                        </select>
+                    </label>
 
                     {/* Direct Bank Transfer */}
                     <div className="flex flex-col gap-4">
@@ -249,13 +278,12 @@ export default function FundWalletForm({
                             ) : (
                                 <CreditCard className="h-4 w-4" aria-hidden="true" />
                             )}
-                            <span>
-                                {isPending ? "Connecting to Nomba..." : "Pay with Nomba"}
-                            </span>
+                            <span>{isPending ? "Starting checkout..." : `Continue to ${paymentMethod === "PAYSTACK" ? "Paystack" : "Nomba"}`}</span>
                         </button>
                     </div>
                 </form>
             </main>
+
         </div>
     );
 }

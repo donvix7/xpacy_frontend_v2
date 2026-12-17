@@ -25,7 +25,8 @@ import {
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import EmptyState from "@/app/_components/EmptyState";
 import StatusChips from "@/app/_components/StatusChips";
-import { getSingleListing, getListingById } from "@/app/_lib/data-services";
+import UnitMediaSection from "@/app/_components/UnitMediaSection";
+import { getAllMedia, getSingleListing, getListingById } from "@/app/_lib/data-services";
 import { formatCurrency } from "@/app/_lib/utils";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages, toDataServiceError } from "@/app/_lib/api-error";
@@ -163,10 +164,18 @@ export default async function ViewListingDetailsPage({ params }) {
     const dataErrorMessages = [];
 
     let listing = null;
-    try {
-        listing = await fetchListingData(listingId, id);
-    } catch (error) {
-        dataErrorMessages.push(toDataServiceError(error, "getListing").message);
+    let fetchedPropertyMedia = [];
+    const [listingRes, mediaRes] = await Promise.allSettled([
+        fetchListingData(listingId, id),
+        id ? getAllMedia(id).catch(() => []) : Promise.resolve([]),
+    ]);
+    if (listingRes.status === "fulfilled") {
+        listing = listingRes.value;
+    } else {
+        dataErrorMessages.push(toDataServiceError(listingRes.reason, "getListing").message);
+    }
+    if (mediaRes.status === "fulfilled" && Array.isArray(mediaRes.value)) {
+        fetchedPropertyMedia = mediaRes.value;
     }
 
     if (!listing || typeof listing !== "object") {
@@ -231,6 +240,25 @@ export default async function ViewListingDetailsPage({ params }) {
     const expiresDate = listing.expiresAt ? formatDate(listing.expiresAt) : "No expiry set";
     const createdDate = formatDate(listing.createdAt);
     const updatedDate = formatDate(listing.updatedAt);
+
+    const resolvedUnitId = String(listing.unitId || unit?.id || unit?._id || "").trim();
+    const unitSpecificMedia = resolvedUnitId
+        ? fetchedPropertyMedia.filter(
+              (m) => String(m?.unitId || m?.unit?.id || "").trim() === resolvedUnitId
+          )
+        : [];
+    const otherPropertyMedia = resolvedUnitId
+        ? fetchedPropertyMedia.filter(
+              (m) => String(m?.unitId || m?.unit?.id || "").trim() !== resolvedUnitId
+          )
+        : fetchedPropertyMedia;
+    const listingMedia = [
+        ...unitSpecificMedia,
+        ...(Array.isArray(listing?.media) ? listing.media : []),
+        ...(Array.isArray(unit?.media) ? unit.media : []),
+        ...otherPropertyMedia,
+        ...(Array.isArray(property?.media) ? property.media : []),
+    ];
 
     /* ---- render ---- */
 
@@ -361,6 +389,16 @@ export default async function ViewListingDetailsPage({ params }) {
                     </ul>
                 </DashboardGridItem>
             )}
+
+            {/* Media */}
+            <UnitMediaSection
+                media={listingMedia}
+                propertyId={id}
+                unitId={resolvedUnitId}
+                unitLabel={listingTitle}
+                baseHref={`/dashboard/user/my-properties/${id}`}
+                canManage={false}
+            />
         </div>
     );
 }

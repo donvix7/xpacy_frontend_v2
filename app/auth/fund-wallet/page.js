@@ -13,7 +13,7 @@ import {
 import CopyButton from "@/app/_components/CopyButton";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
-import { getWallet } from "@/app/_lib/data-services";
+import { getWallet, getUserProfile } from "@/app/_lib/data-services";
 import FundWalletForm from "./FundWalletForm";
 import AppHeader from "../../_components/AppHeader";
 
@@ -23,11 +23,18 @@ export const metadata = {
 };
 
 export default async function FundWalletPage() {
-    const results = await Promise.allSettled([getWallet()]);
-    const dataErrorMessages = getSettledErrorMessages(results);
+    const results = await Promise.allSettled([
+        getWallet(),
+        getUserProfile().catch(() => null),
+    ]);
+    const dataErrorMessages = getSettledErrorMessages(results.slice(0, 1));
 
     const walletRaw =
         results[0].status === "fulfilled" ? results[0].value : null;
+    const profileRaw =
+        results[1].status === "fulfilled" ? results[1].value : null;
+    const profile =
+        profileRaw?.user ?? profileRaw?.data?.user ?? profileRaw?.data ?? profileRaw ?? {};
 
     const wallet =
         walletRaw?.wallet ??
@@ -53,6 +60,32 @@ export default async function FundWalletPage() {
         "Nombank MFB";
     const currency = wallet?.currency || virtualAccount?.currency || "NGN";
     const balance = Number(wallet?.balance ?? 0);
+    const walletId = String(wallet?.id || wallet?._id || "");
+
+    const rawKyc = String(
+        profile?.kycStatus ||
+            profile?.kyc_status ||
+            wallet?.kycStatus ||
+            wallet?.kyc_status ||
+            virtualAccount?.kycStatus ||
+            ""
+    )
+        .trim()
+        .toUpperCase();
+    const isKycFlag = Boolean(
+        profile?.isKycVerified ||
+            profile?.kycVerified ||
+            profile?.bvnVerified ||
+            wallet?.kycVerified
+    );
+    const kycStatus =
+        rawKyc === "VERIFIED" || rawKyc === "APPROVED" || rawKyc === "COMPLETED" || isKycFlag
+            ? "VERIFIED"
+            : rawKyc === "PENDING" || rawKyc === "IN_REVIEW" || rawKyc === "SUBMITTED"
+              ? "PENDING"
+              : vaNumber
+                ? "VERIFIED"
+                : "UNVERIFIED";
 
     return (
         <div className="">
@@ -190,7 +223,16 @@ export default async function FundWalletPage() {
                         </div>
 
                         {/* Interactive Funding Form */}
-                        <FundWalletForm currency={currency} />
+                        <FundWalletForm
+                            currency={currency}
+                            walletId={walletId}
+                            vaNumber={vaNumber || ""}
+                            vaName={vaName}
+                            vaBank={vaBank}
+                            kycStatus={kycStatus}
+                            kycHref="/dashboard/user/kyc"
+                            settingsHref="/dashboard/user/wallet/settings"
+                        />
                     </div>
 
                     <div className="mt-6 flex items-center justify-center gap-4 text-[11px] text-mute border-t border-line/60 pt-3">

@@ -2,11 +2,9 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import {
     getAllOrganization,
-    getAdminOrganizationMembers,
-    getOrganizationMembers,
     getOrganizationSubscription,
-    getUserProfile,
 } from "@/app/_lib/data-services";
+import { parseUserFlags } from "@/app/_lib/role-routing";
 import { toDataServiceError } from "@/app/_lib/api-error";
 import ProceedSelection from "./ProceedSelection";
 
@@ -33,7 +31,10 @@ export default async function ProceedPage({ searchParams }) {
     const params = await searchParams;
     const cookieStore = await cookies();
     const token = cookieStore.get("token")?.value;
-    const role = cookieStore.get("userRole")?.value;
+    const role =
+        cookieStore.get("userRole")?.value ||
+        (typeof params?.role === "string" ? params.role.trim() : "");
+    const userFlags = parseUserFlags(cookieStore.get("userFlags")?.value);
     const cookieUserId = cookieStore.get("userId")?.value;
     const cookieEmail = cookieStore.get("userEmail")?.value;
 
@@ -44,138 +45,33 @@ export default async function ProceedPage({ searchParams }) {
         redirect("/dashboard/admin");
     }
 
+    const requiresSubscriptionCheck =
+        ["owner", "organizationowner", "orgowner"].includes(normalizedRole) ||
+        Boolean(userFlags?.isOrgOwner);
+
     let organizations = [];
     let listedOrganizations = [];
     let loadError = "";
-    let currentUserId = String(cookieUserId || "").trim();
-    let currentUserEmail = String(cookieEmail || "").trim().toLowerCase();
+    const currentUserId = String(cookieUserId || "").trim();
+    const currentUserEmail = String(cookieEmail || "").trim().toLowerCase();
 
     try {
-        const [orgsResponse, profileResponse] = await Promise.allSettled([
-            getAllOrganization(),
-            getUserProfile(),
-        ]);
+        const orgsResponse = await getAllOrganization();
+        organizations = getOrganizations(orgsResponse);
 
-        if (profileResponse.status === "fulfilled") {
-            const rawProfile = profileResponse.value;
-            const profileData = rawProfile?.data || rawProfile?.user || rawProfile;
-            if (!currentUserId && profileData?.id) {
-                currentUserId = String(profileData.id).trim();
-            }
-            if (!currentUserEmail && profileData?.email) {
-                currentUserEmail = String(profileData.email).trim().toLowerCase();
-            }
-        }
+        listedOrganizations = await Promise.all(
+            organizations.map(async (item) => {
+                const orgId = String(
+                    item?.id ||
+                        item?._id ||
+                        item?.organizationId ||
+                        item?.organization_id ||
+                        ""
+                ).trim();
 
-        if (orgsResponse.status === "fulfilled") {
-            organizations = getOrganizations(orgsResponse.value);
-            listedOrganizations = await Promise.all(
-                organizations.map(async (item) => {
-                    let members = [];
-                    let membersError = "";
-                    try {
-                        // Use getAdminOrganizationMembers first, as in admin/organizations/[id] page
-                        members = await getAdminOrganizationMembers(item.id, 100);
-                    } catch {
-                        try {
-                            members = await getOrganizationMembers(item.id);
-                        } catch (err) {
-                            members = [];
-                            membersError = err?.message || "Failed to load members";
-                        }
-                    }
-
-                    const rawMembers = Array.isArray(members)
-                        ? members
-                        : Array.isArray(members?.data)
-                          ? members.data
-                          : Array.isArray(members?.members)
-                            ? members.members
-                            : [];
-
-                    // Check what role the current user has in this organization
-                    const matchedMember = rawMembers.find((entry) => {
-                        const u = entry?.user || entry?.profile || {};
-                        const ids = [
-                            entry?.userId,
-                            entry?.user_id,
-                            entry?.id,
-                            entry?.member?.userId,
-                            entry?.member?.user_id,
-                            u?.id,
-                            u?._id,
-                            u?.userId,
-                        ]
-                            .filter(Boolean)
-                            .map(String);
-
-                        const emails = [
-                            entry?.email,
-                            entry?.member?.email,
-                            u?.email,
-                        ]
-                            .filter(Boolean)
-                            .map((e) => String(e).trim().toLowerCase());
-
-                        return (
-                            (currentUserId && ids.includes(currentUserId)) ||
-                            (currentUserEmail && emails.includes(currentUserEmail))
-                        );
-                    });
-
-                    const organizationRole =
-                        matchedMember?.role?.name ||
-                        matchedMember?.role?.value ||
-                        matchedMember?.role ||
-                        matchedMember?.organizationRole?.name ||
-                        matchedMember?.organizationRole ||
-                        matchedMember?.memberRole ||
-                        matchedMember?.roleName ||
-                        "";
-
-                    const formattedMembers = rawMembers.map((m) => {
-                        const u = m?.user || m?.profile || {};
-                        const name =
-                            [u?.firstName || u?.firstname, u?.lastName || u?.lastname]
-                                .filter(Boolean)
-                                .join(" ") ||
-                            u?.name ||
-                            u?.username ||
-                            m?.name ||
-                            m?.email ||
-                            "Member";
-
-                        const memberRole =
-                            m?.role?.name ||
-                            m?.role?.value ||
-                            m?.role ||
-                            m?.organizationRole ||
-                            m?.memberRole ||
-                            m?.roleName ||
-                            "Member";
-
-                        return {
-                            id: m?.id || m?.userId || u?.id,
-                            name,
-                            email: u?.email || m?.email || "",
-                            role: memberRole,
-                            status: m?.status || (m?.isActive === false ? "inactive" : "active"),
-                        };
-                    });
-
-                    const resolvedOrgRole = organizationRole || item.organizationRole || "";
-                    const normalizedOrgRole = String(resolvedOrgRole)
-                        .trim()
-                        .toLowerCase()
-                        .replace(/[\s_-]/g, "");
-                    const requiresSubscriptionCheck = [
-                        "owner",
-                        "organizationowner",
-                        "orgowner",
-                    ].includes(normalizedOrgRole);
-
-                    const orgSubscription = requiresSubscriptionCheck
-                        ? await getOrganizationSubscription(item.id, item).catch(() => ({
+                const orgSubscription =
+                    requiresSubscriptionCheck && orgId
+                        ? await getOrganizationSubscription(orgId, item).catch(() => ({
                               data: null,
                               plan: null,
                               status: "NONE",
@@ -185,27 +81,25 @@ export default async function ProceedPage({ searchParams }) {
                           }))
                         : null;
 
-                    return {
-                        ...item,
-                        id: item.id,
-                        name: item.name,
-                        organizationRole: resolvedOrgRole,
-                        requiresSubscriptionCheck,
-                        subscription: orgSubscription,
-                        members: formattedMembers,
-                        membersError,
-                    };
-                })
-            );
-        } else {
-            loadError = toDataServiceError(orgsResponse.reason, "Unable to load organizations").message;
-        }
+                return {
+                    ...item,
+                    id: orgId || item.id,
+                    name: item.name,
+                    organizationRole: role,
+                    requiresSubscriptionCheck,
+                    subscription: orgSubscription,
+                };
+            })
+        );
+
     } catch (error) {
         organizations = [];
         listedOrganizations = [];
         loadError = toDataServiceError(error, "Unable to load organizations").message;
     }
-
+    for(const o of listedOrganizations){
+        console.log(listedOrganizations[o])
+    }
     return (
         <ProceedSelection
             organizations={listedOrganizations}

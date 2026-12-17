@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Check, CreditCard, ShieldCheck, ArrowRight } from "lucide-react";
-import { getSubscriptionList, getTrialPlans } from "../_lib/data-services"; // Import getTrial
+import { getSubscriptionList, getTrialPlans, getWallet } from "../_lib/data-services"; // Import getTrial & getWallet
 import PricingCards from "./PricingCards";
 
 function normalizePlans(payload) {
@@ -16,15 +16,61 @@ export default async function OrganizationSubscriptionPlans({
   selectedPlan,
   showBackToDashboard = false,
   hasError = false,
+  organizationId = "",
+  userId = "",
+  userEmail = "",
 }) {
-  // Fetch both plans and trial status concurrently
-  const [rawPlans, trialData] = await Promise.all([
-    getSubscriptionList(),
-    getTrialPlans(), 
+  // Fetch plans, trial status, and current user's wallet concurrently
+  const [rawPlans, trialData, walletRaw] = await Promise.all([
+    getSubscriptionList().catch(() => null),
+    getTrialPlans().catch(() => null),
+    getWallet().catch(() => null),
   ]);
 
+  const wallet =
+    walletRaw?.wallet ??
+    walletRaw?.data?.wallet ??
+    walletRaw?.data ??
+    walletRaw ??
+    {};
+
+  const virtualAccount = wallet?.virtualAccount || null;
+  const vaNumber = String(
+    virtualAccount?.bankAccountNumber ||
+      virtualAccount?.accountNumber ||
+      virtualAccount?.account_number ||
+      virtualAccount?.number ||
+      ""
+  ).trim();
+  const vaName = String(
+    virtualAccount?.bankAccountName ||
+      virtualAccount?.accountName ||
+      virtualAccount?.account_name ||
+      virtualAccount?.name ||
+      ""
+  ).trim();
+  const vaBank = String(
+    virtualAccount?.bankName ||
+      virtualAccount?.bank_name ||
+      virtualAccount?.bank ||
+      ""
+  ).trim();
+  const virtualAccountDetails = {
+    accountNumber: vaNumber,
+    accountName: vaName,
+    bankName: vaBank,
+    currency: wallet?.currency || virtualAccount?.currency || "NGN",
+    walletBalance: Number(wallet?.balance ?? 0),
+    walletId: String(wallet?.id || wallet?._id || ""),
+    hasVirtualAccount: Boolean(vaNumber),
+  };
+
   const plans = normalizePlans(rawPlans).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-  const selectedPlanName = plans.find((p) => p.id === selectedPlan)?.name;
+  const selectedPlanName = plans.find((p) =>
+    [p?.id, p?._id, p?.slug, p?.code, p?.name?.toLowerCase()]
+      .filter(Boolean)
+      .some((value) => String(value).toLowerCase() === String(selectedPlan).toLowerCase())
+  )?.name;
   
   // Safely extract the trial flag (fallback to false if the API fails or returns null)
   const canClaimTrial = trialData?.canClaimTrial ?? false;
@@ -51,6 +97,22 @@ export default async function OrganizationSubscriptionPlans({
         </p>
       </div>
 
+      {selectedPlan && (
+        <div className="mb-8 flex flex-col gap-3 rounded-2xl border border-primary/20 bg-primary/5 p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-sm font-bold text-primary">
+              {selectedPlanName ? `${selectedPlanName} selected` : "Plan selected"}
+            </p>
+            <p className="mt-1 text-sm text-gray-600">
+              Finish checkout or trial activation, then wait for the subscription to show as active before completing setup.
+            </p>
+          </div>
+          <Link href={returnTo} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary/90">
+            Continue setup <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        </div>
+      )}
+
       {/* ... (keep error and selected banners) ... */}
 
       {/* Render the Client Component with Data */}
@@ -59,6 +121,10 @@ export default async function OrganizationSubscriptionPlans({
         selectedPlan={selectedPlan} 
         returnTo={returnTo} 
         canClaimTrial={canClaimTrial} // Pass the flag down
+        organizationId={organizationId}
+        userId={userId}
+        userEmail={userEmail}
+        virtualAccount={virtualAccountDetails}
       />
 
       {/* Footer - Plan Selection Note */}
@@ -69,7 +135,7 @@ export default async function OrganizationSubscriptionPlans({
         <p className="mt-2 text-sm leading-6 text-gray-600">
           {canClaimTrial 
             ? "You are eligible for a 7-day free trial. Selecting a plan will start your trial, and you will not be charged until it ends."
-            : "Selecting a plan saves your choice and returns you to organization setup. Online payment checkout is not connected yet, so this step records your plan choice and does not charge you."}
+            : "Choose a plan and continue to Nomba or Paystack checkout. Your subscription updates after the payment provider confirms payment."}
         </p>
       </div>
 

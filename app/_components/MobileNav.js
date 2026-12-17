@@ -3,18 +3,26 @@ import { FaBarsStaggered } from "react-icons/fa6";
 import { IoCloseSharp } from "react-icons/io5";
 import NavMenu from "./NavMenu";
 import Link from "next/link";
-import ReferralSidebarNav from "./ReferralSidebarNav";
 import SidebarLogo from "./SidebarLogo";
 import SidebarNav from "./SidebarNav";
-import { useCloseModal } from "../_hooks/useCloseModal";
 import { usePathname, useSearchParams } from "next/navigation";
-import { getPublicNavigationLinks, isPublicNavigationLinkActive } from "@/app/_lib/public-navigation";
+import { Armchair, BriefcaseBusiness, Home } from "lucide-react";
+import {
+    getBusinessHref,
+    getPublicNavigationLinks,
+    getServiceNavigationItems,
+    isPublicNavigationLinkActive,
+} from "@/app/_lib/public-navigation";
 
 
 export default function MobileNav({ children, isSidebar = false, role = "user", isOrganizationAdmin = false, isLoggedIn = false }) {
     const pathname = usePathname();
     const searchParams = useSearchParams();
-    const links = getPublicNavigationLinks(searchParams.get("organizationId"), isLoggedIn);
+    const orgId = searchParams.get("organizationId");
+    const currentType = searchParams.get("type") || "";
+    const links = getPublicNavigationLinks(orgId, isLoggedIn);
+    const serviceItems = getServiceNavigationItems(orgId);
+    const businessHref = getBusinessHref(orgId);
 
     return (
         <NavMenu>
@@ -28,7 +36,13 @@ export default function MobileNav({ children, isSidebar = false, role = "user", 
                             <MobileSideBarWindow role={role} isOrganizationAdmin={isOrganizationAdmin} />
                         ) :
                         (
-                            <MainAppWindow pathname={pathname} links={links}>
+                            <MainAppWindow
+                                pathname={pathname}
+                                currentType={currentType}
+                                links={links}
+                                serviceItems={serviceItems}
+                                businessHref={businessHref}
+                            >
                                 {children}
                             </MainAppWindow>
                         )
@@ -67,11 +81,19 @@ const MobileNavBtns = ({ isOpen, open }) => {
     );
 };
 
-const MainAppWindow = ({ children, pathname, links, close }) => {
+const MainAppWindow = ({
+    children,
+    pathname,
+    currentType = "",
+    links,
+    serviceItems = [],
+    businessHref = "/business",
+    close,
+}) => {
     return (
-        <ul className="divide-y divide-line rounded-xl border border-line bg-card font-mono text-ink shadow-sm overflow-hidden lg:hidden">
+        <ul className="divide-y divide-line rounded-xl border border-line bg-card text-ink shadow-sm overflow-hidden lg:hidden">
             {links.map(({ label, href }) => {
-                const active = isPublicNavigationLinkActive(pathname, href);
+                const active = isPublicNavigationLinkActive(pathname, href, currentType);
                 return (
                     <li key={href} className={active ? "bg-soft font-semibold text-ink" : "text-mute hover:bg-soft hover:text-ink transition-colors"}>
                         <Link href={href} onClick={close} aria-current={active ? "page" : undefined} className="flex min-h-11 items-center justify-center px-4 text-sm font-medium">
@@ -80,6 +102,50 @@ const MainAppWindow = ({ children, pathname, links, close }) => {
                     </li>
                 );
             })}
+            {serviceItems.length > 0 && (
+                <li className="bg-soft/40 px-4 py-3 text-left font-sans">
+                    <p className="mb-2 text-center text-[11px] font-semibold uppercase tracking-wider text-mute">
+                        Services
+                    </p>
+                    <div className="flex flex-col gap-1.5">
+                        {serviceItems.map((item) => {
+                            const active = isPublicNavigationLinkActive(pathname, item.href, currentType);
+                            const Icon = item.id === "interior-design" ? Armchair : Home;
+                            return (
+                                <Link
+                                    key={item.id}
+                                    href={item.href}
+                                    onClick={close}
+                                    aria-current={active ? "page" : undefined}
+                                    className={`flex items-start gap-2.5 rounded-lg p-2 transition-colors ${
+                                        active ? "bg-card font-semibold text-ink shadow-xs" : "text-ink hover:bg-card"
+                                    }`}
+                                >
+                                    <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+                                        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                                    </span>
+                                    <div className="min-w-0">
+                                        <p className="text-xs font-semibold text-ink">{item.label}</p>
+                                        <p className="mt-0.5 text-[11px] leading-snug text-mute">
+                                            {item.description}
+                                        </p>
+                                    </div>
+                                </Link>
+                            );
+                        })}
+                    </div>
+                </li>
+            )}
+            <li className="px-3 py-2.5">
+                <Link
+                    href={businessHref}
+                    onClick={close}
+                    className="flex min-h-10 w-full items-center justify-center gap-2 rounded-full border border-[#C8A46B]/85 bg-[#C8A46B]/10 px-4 text-xs font-semibold text-[#8A6732] transition-colors hover:bg-[#C8A46B]/20 dark:border-[#C8A46B]/60 dark:text-[#E5C68E]"
+                >
+                    <BriefcaseBusiness className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Xpacy For Business</span>
+                </Link>
+            </li>
             {children}
         </ul>
     );

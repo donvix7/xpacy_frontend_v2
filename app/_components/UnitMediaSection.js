@@ -9,10 +9,33 @@ import {
   formatMediaDate,
   formatMediaFileSize,
   resolveMediaUrl,
+  resolvePropertyImage,
 } from "@/app/_lib/media-url";
 
 function getItemUrl(item) {
-  return resolveMediaUrl(item?.url || item?.media?.url || item?.image_url || "");
+  if (typeof item === "string") {
+    const trimmed = item.trim();
+    if (!trimmed) return "";
+    return /\.(mp4|webm|mov|m4v|avi|mkv)(\?.*)?$/i.test(trimmed)
+      ? resolveMediaUrl(trimmed)
+      : resolvePropertyImage(trimmed, "") || resolveMediaUrl(trimmed);
+  }
+  const raw =
+    item?.url ||
+    item?.media?.url ||
+    item?.image_url ||
+    item?.src ||
+    "";
+  if (!raw) return "";
+  const mime = String(item?.mimeType || item?.media?.mimeType || "").toLowerCase();
+  const kind = String(item?.kind || item?.media?.kind || item?.type || "").toUpperCase();
+  const isVideo =
+    mime.startsWith("video/") ||
+    kind === "VIDEO" ||
+    /\.(mp4|webm|mov|m4v|avi|mkv)(\?.*)?$/i.test(String(raw));
+  return isVideo
+    ? resolveMediaUrl(raw)
+    : resolvePropertyImage(raw, "") || resolveMediaUrl(raw);
 }
 
 function getItemKind(item) {
@@ -67,8 +90,18 @@ export default function UnitMediaSection({
   const rawList = Array.isArray(media) ? media : [];
   const seen = new Set();
   const items = [];
-  for (const item of rawList) {
-    if (!item || typeof item !== "object") continue;
+  for (const rawItem of rawList) {
+    if (!rawItem) continue;
+    const item =
+      typeof rawItem === "string"
+        ? {
+            url: rawItem,
+            kind: /\.(mp4|webm|mov|m4v|avi|mkv)(\?.*)?$/i.test(rawItem)
+              ? "VIDEO"
+              : "IMAGE",
+          }
+        : rawItem;
+    if (typeof item !== "object") continue;
     const itemUrl = getItemUrl(item);
     const dedupeKey = String(
       item?.id || item?._id || item?.mediaId || itemUrl || ""

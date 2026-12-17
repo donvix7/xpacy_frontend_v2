@@ -2,13 +2,20 @@ const normalizeRole = (role) => String(role || "").trim().toLowerCase().replace(
 
 const dashboardRoleByUserRole = {
     user: "user",
+    tenant: "user",
     admin: "admin",
     administrator: "admin",
     superadmin: "admin",
     superadministrator: "admin",
     propertyowner: "property-owner",
+    organizationadmin: "property-owner",
+    organizationadministrator: "property-owner",
+    orgadmin: "property-owner",
     propertymanager: "property-manager",
     facilitymanager: "facility-manager",
+    owner: "facility-manager",
+    organizationowner: "facility-manager",
+    orgowner: "facility-manager",
 };
 
 const dashboardRoleByOrganizationRole = {

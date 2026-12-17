@@ -1,9 +1,9 @@
-import { eachDayOfInterval, isPast, parse, format, isSameDay } from "date-fns";
+import { eachDayOfInterval, isPast, parse, format, isSameDay, differenceInCalendarDays } from "date-fns";
 import toast from "react-hot-toast"
 import { useEffect, useState, useTransition, useMemo } from "react"
 import { DayPicker } from "react-day-picker";
 import "react-day-picker/style.css";
-import { createBooking } from "../_lib/action";
+import { createBooking, initializeGatewayPayment } from "../_lib/action";
 import { getPropertyForInspection } from "../_lib/form-data-actions";
 import { useRouter } from "next/navigation";
 import CustomCheckbox from "./CustomCheckbox";
@@ -18,14 +18,19 @@ const selectOptions = [
     { label: "Others" }
 ]
 
-function BookDayPicker({ onClose, property_id, property_status }) {
+function BookDayPicker({ onClose, property_id, property_status, price = 0, currency = "NGN" }) {
     const isInspection = property_status === "Rent";
     const [selected, setSelected] = useState(isInspection ? undefined : { from: undefined, to: undefined });
     const [isPending, startTransition] = useTransition();
     const [isLoadingDates, setIsLoadingDates] = useState(true);
     const [bookedDates, setBookedDates] = useState([]);
     const [bookingReason, setBookingReason] = useState("");
+    const [paymentMethod, setPaymentMethod] = useState("NOMBA");
     const router = useRouter();
+    const nights = !isInspection && selected?.from && selected?.to
+        ? Math.max(0, differenceInCalendarDays(selected.to, selected.from))
+        : 0;
+    const bookingTotal = Number(price) > 0 && nights > 0 ? Number(price) * nights : 0;
 
     useEffect(() => {
         async function fetchBookedDates() {
@@ -105,6 +110,39 @@ function BookDayPicker({ onClose, property_id, property_status }) {
                 const data = await createBooking(bookingData);
                 
                 if (data.success) {
+                    if (!isInspection && bookingTotal > 0) {
+                        const booking = data?.data?.booking || data?.data || data?.booking || data;
+                        const bookingId = booking?.id || booking?._id || booking?.bookingId || "";
+                        if (!bookingId) {
+                            toast.error("Booking was saved, but no booking reference was returned for payment. Contact the property team to complete payment.", { duration: 8000 });
+                            onClose?.();
+                            router.refresh();
+                            return;
+                        }
+                        const payment = await initializeGatewayPayment({
+                            invoiceId: booking?.invoiceId || booking?.invoice?.id || bookingId,
+                            amount: bookingTotal,
+                            currency,
+                            method: paymentMethod,
+                            purpose: "BOOKING",
+                            metadata: {
+                                type: "BOOKING",
+                                bookingId,
+                                propertyId: property_id,
+                                checkIn: selected.from.toISOString(),
+                                checkOut: selected.to.toISOString(),
+                            },
+                        });
+                        if (!payment?.success || !payment?.checkoutUrl) {
+                            toast.error(`Booking was saved but checkout could not start: ${payment?.message || "payment link unavailable"}. Contact the property team to complete payment.`, { duration: 8000 });
+                            onClose?.();
+                            router.refresh();
+                            return;
+                        }
+                        toast.success("Booking saved. Complete payment to confirm your stay.");
+                        window.location.assign(payment.checkoutUrl);
+                        return;
+                    }
                     toast.success(data.message || "Booking created successfully!");
                     router.push("/dashboard/user/my-properties");
                    // router.refresh();
@@ -166,6 +204,16 @@ function BookDayPicker({ onClose, property_id, property_status }) {
                         {selectOptions.map(option => <option value={option.label} key={option.label}>{option.label}</option>)}
                     </select>
                 </div>}
+                {!isInspection && bookingTotal > 0 && (
+                    <div className="flex flex-col gap-2">
+                        <label htmlFor="booking-payment-provider" className="text-xs text-gray-700">Payment provider</label>
+                        <select id="booking-payment-provider" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2.5 text-sm">
+                            <option value="NOMBA">Nomba</option>
+                            <option value="PAYSTACK">Paystack</option>
+                        </select>
+                        <p className="text-xs text-gray-500">Estimated total: {formatCurrency(bookingTotal, currency)}. Your stay is confirmed after provider payment verification.</p>
+                    </div>
+                )}
                 <div className="mb-2">
                     <CustomCheckbox labelSize="text-md" label={<p>I agree to the <Link href={"#"} className="text-primary font-bold"> Terms and Conditions</Link> </p>}/> 
                 </div>

@@ -1,39 +1,36 @@
-import AppHeader from '../_components/AppHeader';
-import BlogCard from '../_components/BlogCard';
-import Footer from '../_components/Footer';
-import { getBlogs } from '../_lib/data-services';
+import AppHeader from "../_components/AppHeader";
+import Footer from "../_components/Footer";
+import { getBlogs } from "../_lib/data-services";
+import JournalClient from "./JournalClient";
 
-const page = async () => {
-    const blogs = await getBlogs();
-    const blogList = Array.isArray(blogs) ? blogs : [];
+export const metadata = {
+  title: "Journal | Xpacy",
+  description:
+    "Guides and stories on living, renting, shortletting, and owning property in Lagos.",
+};
 
-  return (
-    <div className='min-h-screen bg-canvas text-slate-900 dark:text-white'>
-        <AppHeader />
-      <div className='max-w-7xl mx-auto mt-20 px-4'>
-          <p className='pb-3 text-2xl font-bold text-slate-900 dark:text-white border-b border-line'>Featured Blogs</p>
-        <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 p-10 max-w-7xl mx-auto '>
-            {blogList.filter((blog) => blog.is_featured === true).map((blog) => (
-                <BlogCard key={blog.id} blog={blog} />
-            ))}
-
-        </div>
-      </div>
-      <div className='max-w-7xl mx-auto px-4'>
-        <p className='pb-3 text-2xl font-bold text-slate-900 dark:text-white border-b border-line'>All Blogs</p>
-        <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 p-10 max-w-7xl mx-auto '>
-            {blogList.map((blog) => (
-                <BlogCard key={blog.id} blog={blog} />
-            ))}
-
-
-        </div>
-      </div>
-
-        <Footer />
-        
-    </div>
-  )
+function unwrapBlogsList(payload) {
+  if (!payload) return [];
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.data?.blogs)) return payload.data.blogs;
+  if (Array.isArray(payload?.data?.items)) return payload.data.items;
+  if (Array.isArray(payload?.data?.records)) return payload.data.records;
+  if (Array.isArray(payload?.blogs)) return payload.blogs;
+  if (Array.isArray(payload?.items)) return payload.items;
+  if (Array.isArray(payload?.records)) return payload.records;
+  return [];
 }
 
-export default page
+export default async function BlogsPage() {
+  const blogs = await getBlogs().catch(() => []);
+  const blogList = unwrapBlogsList(blogs);
+
+  return (
+    <div className="min-h-screen bg-canvas text-ink">
+      <AppHeader />
+      <JournalClient blogs={blogList} />
+      <Footer />
+    </div>
+  );
+}
