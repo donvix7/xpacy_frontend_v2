@@ -44,3 +44,75 @@ export function normalizeOrganizationMembers(members) {
     if (!Array.isArray(members)) return [];
     return members.map((member, index) => normalizeOrganizationMember(member, index));
 }
+
+export function findCurrentUserOrganizationRole(
+    members,
+    { userId = "", email = "", fullName = "" } = {}
+) {
+    const list = Array.isArray(members) ? members : [];
+    const targetId = String(userId || "").trim();
+    const targetEmail = String(email || "").trim().toLowerCase();
+    const targetName = String(fullName || "").trim().toLowerCase();
+
+    const extractEntryDetails = (entry) => {
+        const u =
+            entry?.user ||
+            entry?.profile ||
+            entry?.member?.user ||
+            entry?.member?.profile ||
+            {};
+        const ids = [
+            entry?.userId,
+            entry?.user_id,
+            entry?.id,
+            entry?._id,
+            entry?.member?.userId,
+            entry?.member?.id,
+            u?.id,
+            u?._id,
+            u?.userId,
+        ]
+            .filter(Boolean)
+            .map((v) => String(v).trim());
+        const emails = [entry?.email, entry?.member?.email, u?.email]
+            .filter(Boolean)
+            .map((v) => String(v).trim().toLowerCase());
+        const names = [
+            entry?.name,
+            entry?.member?.name,
+            [u?.firstName || u?.firstname, u?.lastName || u?.lastname]
+                .filter(Boolean)
+                .join(" "),
+            u?.name,
+            u?.username,
+        ]
+            .filter(Boolean)
+            .map((v) => String(v).trim().toLowerCase());
+        return { ids, emails, names };
+    };
+
+    if (targetId || targetEmail) {
+        const idOrEmailMatch = list.find((entry) => {
+            const { ids, emails } = extractEntryDetails(entry);
+            return (
+                (targetId && ids.includes(targetId)) ||
+                (targetEmail && emails.includes(targetEmail))
+            );
+        });
+        if (idOrEmailMatch) {
+            return getOrganizationMemberRole(idOrEmailMatch);
+        }
+    }
+
+    if (targetName) {
+        const nameMatch = list.find((entry) => {
+            const { names } = extractEntryDetails(entry);
+            return names.includes(targetName);
+        });
+        if (nameMatch) {
+            return getOrganizationMemberRole(nameMatch);
+        }
+    }
+
+    return "";
+}

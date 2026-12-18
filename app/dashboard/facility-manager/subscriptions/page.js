@@ -100,10 +100,18 @@ export default async function SubscriptionPage() {
 
     const priceForInterval = (() => {
         if (!plan) return null;
-        if (interval === "MONTHLY") return plan.monthlyPrice;
-        if (interval === "QUARTERLY") return plan.quarterlyPrice;
-        if (interval === "YEARLY") return plan.yearlyPrice;
-        return null;
+        const normalizedInterval = String(interval || plan.interval || "MONTHLY").toUpperCase();
+        const intervalPrice = normalizedInterval === "MONTHLY"
+            ? plan.monthlyPrice ?? plan.monthly_price
+            : normalizedInterval === "QUARTERLY"
+              ? plan.quarterlyPrice ?? plan.quarterly_price
+              : normalizedInterval === "YEARLY"
+                ? plan.yearlyPrice ?? plan.yearly_price
+                : null;
+        const basePrice = plan.price ?? plan.amount;
+        return Number(intervalPrice) > 0 || !(Number(basePrice) > 0)
+            ? intervalPrice ?? basePrice ?? null
+            : basePrice;
     })();
 
     const currency = plan?.currency ?? limits?.currency ?? "NGN";

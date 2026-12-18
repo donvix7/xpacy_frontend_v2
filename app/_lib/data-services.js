@@ -2846,8 +2846,9 @@ export async function getSubscriptionList(){
     {
       method: "GET",
       headers: {
-        Authorization: `Bearer ${token}`,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         "Content-Type": "application/json",
+        Accept: "application/json",
       },
       cache: "no-store",
     });

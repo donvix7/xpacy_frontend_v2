@@ -93,7 +93,7 @@ const FALLBACK_PLANS = [
     id: "starter",
     name: "Starter",
     subtitle: "Solo managers · up to 10 units",
-    priceMonthly: 25000,
+    monthlyPrice: 25000,
     currency: "NGN",
     description: "Listings, bookings calendar, basic statements",
     popular: false,
@@ -102,7 +102,7 @@ const FALLBACK_PLANS = [
     id: "growth",
     name: "Growth",
     subtitle: "Small companies · up to 50 units",
-    priceMonthly: 65000,
+    monthlyPrice: 65000,
     currency: "NGN",
     description: "Everything plus leases, maintenance, owner portal, reports",
     popular: true,
@@ -111,7 +111,7 @@ const FALLBACK_PLANS = [
     id: "pro",
     name: "Pro",
     subtitle: "Large portfolios · unlimited units",
-    priceMonthly: 150000,
+    monthlyPrice: 150000,
     currency: "NGN",
     description: "Growth plus team roles, custom reports, priority support, API",
     popular: false,
@@ -146,42 +146,81 @@ export default async function XpacyForBusinessPage() {
   const cookieStore = await cookies();
   const token = cookieStore.get("token")?.value;
 
-  const plansResponse = token ? await getSubscriptionList().catch(() => null) : null;
-  const livePlans = extractPlanList(plansResponse);
+  const plansResponse = await getSubscriptionList().catch(() => null);
+  const livePlans = extractPlanList(plansResponse).sort(
+    (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
+  );
 
-  const normalizedPlans =
+  const displayPlans =
     livePlans.length > 0
-      ? livePlans.slice(0, 3).map((plan, index) => ({
-          id: plan.id || plan._id || `plan-${index}`,
-          name: plan.name,
-          subtitle:
-            Number(plan.maxUnits) > 0
-              ? `Up to ${plan.maxUnits} units · ${Number(plan.maxProperties) > 0 ? `${plan.maxProperties} properties` : "multi-property"}`
-              : "Portfolio management plan",
-          priceMonthly: Number(plan.priceMonthly ?? plan.price ?? 0),
-          currency: plan.currency || "NGN",
-          description:
-            plan.description ||
-            [
-              Number(plan.maxOrganizations) > 0 ? `${plan.maxOrganizations} organization(s)` : null,
-              Number(plan.maxBuildings) > 0 ? `${plan.maxBuildings} building(s)` : null,
-              "Bookings, leases, maintenance & owner portal",
-            ]
-              .filter(Boolean)
-              .join(", "),
-          popular:
-            index === 1 ||
-            String(plan.name || "").toLowerCase().includes("growth") ||
-            String(plan.name || "").toLowerCase().includes("pro"),
-        }))
+      ? livePlans.map((plan, index) => {
+          const limitParts = [];
+          if (Number(plan?.maxProperties) > 0) {
+            limitParts.push(
+              `${plan.maxProperties} propert${plan.maxProperties === 1 ? "y" : "ies"}`
+            );
+          }
+          if (Number(plan?.maxUnits) > 0) {
+            limitParts.push(
+              `up to ${plan.maxUnits} unit${plan.maxUnits === 1 ? "" : "s"}`
+            );
+          }
+
+          const featureParts = [];
+          if (Number(plan?.maxOrganizations) > 0) {
+            featureParts.push(
+              `${plan.maxOrganizations} organization${plan.maxOrganizations === 1 ? "" : "s"}`
+            );
+          }
+          if (Number(plan?.maxProperties) > 0) {
+            featureParts.push(
+              `${plan.maxProperties} propert${plan.maxProperties === 1 ? "y" : "ies"}`
+            );
+          }
+          if (Number(plan?.maxBuildings) > 0) {
+            featureParts.push(
+              `${plan.maxBuildings} building${plan.maxBuildings === 1 ? "" : "s"}`
+            );
+          }
+          if (Number(plan?.maxUnits) > 0) {
+            featureParts.push(
+              `${plan.maxUnits} unit${plan.maxUnits === 1 ? "" : "s"}`
+            );
+          }
+
+          const planType = String(plan?.planType || "").trim().toUpperCase();
+          return {
+            id: plan.id || plan._id || `plan-${index}`,
+            name: plan.name,
+            subtitle:
+              limitParts.join(" · ") ||
+              (planType ? `${planType.toLowerCase()} plan` : "Portfolio management plan"),
+            monthlyPrice: Number(
+              plan?.monthlyPrice ?? plan?.priceMonthly ?? plan?.price ?? 0
+            ),
+            currency: plan?.currency || "NGN",
+            description:
+              plan?.description ||
+              (featureParts.length > 0
+                ? `${featureParts.join(", ")}, priority customer support & analytics`
+                : "Full platform access, priority customer support & analytics"),
+            popular:
+              planType === "PREMIUM" ||
+              planType === "STANDARD" ||
+              (livePlans.length >= 3 && index === 1),
+          };
+        })
       : FALLBACK_PLANS;
 
-  const positivePrices = normalizedPlans
-    .map((p) => Number(p.priceMonthly))
+  const positivePrices = displayPlans
+    .map((p) => Number(p.monthlyPrice))
     .filter((n) => Number.isFinite(n) && n > 0);
   const lowestPriceFormatted =
     positivePrices.length > 0
-      ? formatPlanPrice(Math.min(...positivePrices), normalizedPlans[0]?.currency)
+      ? formatPlanPrice(
+          Math.min(...positivePrices),
+          displayPlans[0]?.currency || "NGN"
+        )
       : "₦25,000";
 
   return (
@@ -486,7 +525,7 @@ export default async function XpacyForBusinessPage() {
         </div>
 
         <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
-          {normalizedPlans.map((plan) => (
+          {displayPlans.map((plan) => (
             <div
               key={plan.id}
               className={`relative flex flex-col justify-between rounded-2xl border bg-card p-6 shadow-xs ${
@@ -510,9 +549,9 @@ export default async function XpacyForBusinessPage() {
 
                 <div className="mt-5 flex items-baseline gap-1.5">
                   <span className="text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
-                    {formatPlanPrice(plan.priceMonthly, plan.currency)}
+                    {formatPlanPrice(plan.monthlyPrice, plan.currency)}
                   </span>
-                  <span className="text-xs text-mute">/ unit / month</span>
+                  <span className="text-xs text-mute">/ month</span>
                 </div>
 
                 <p className="mt-3 text-xs leading-relaxed text-mute">

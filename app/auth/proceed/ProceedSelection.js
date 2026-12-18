@@ -274,9 +274,15 @@ export default function ProceedSelection({
                             });
 
                             const userRoleInOrg =
+                                (matchedMember
+                                    ? matchedMember?.role?.name ||
+                                      matchedMember?.role?.value ||
+                                      matchedMember?.role ||
+                                      matchedMember?.organizationRole?.name ||
+                                      matchedMember?.organizationRole ||
+                                      ""
+                                    : "") ||
                                 organization.organizationRole ||
-                                matchedMember?.role?.name ||
-                                matchedMember?.role ||
                                 organization.role ||
                                 "";
 
@@ -445,7 +451,7 @@ export default function ProceedSelection({
                         {isSubmitting ? (
                             <LoaderCircle className="h-4 w-4 animate-spin" />
                         ) : null}
-                        {hasOrganizations && selectedId ? "Continue to workspace" : "Continue as Userard"}
+                        {hasOrganizations && selectedId ? "Continue to workspace" : "Continue to dashboard"}
                         {!isSubmitting && (
                             <ChevronRight aria-hidden="true" className="h-4 w-4" />
                         )}

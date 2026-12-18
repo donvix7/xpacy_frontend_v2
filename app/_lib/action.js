@@ -4,8 +4,8 @@ import { NextResponse } from "next/server";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers"
 import { revalidatePath, revalidateTag } from "next/cache";
-import { getOrganizationMembers, getAccountSubscriptions, getOrganizationSubscription, getOrganizationMedia, getAllUnits, getAllMedia, getInvoiceById } from "./data-services";
-import { getOrganizationMemberRole, normalizeOrganizationMembers } from "./organization-members";
+import { getOrganizationMembers, getAccountSubscriptions, getOrganizationSubscription, getOrganizationMedia, getAllUnits, getAllMedia, getInvoiceById, getUserProfile, getSingleListing } from "./data-services";
+import { findCurrentUserOrganizationRole, getOrganizationMemberRole, normalizeOrganizationMembers } from "./organization-members";
 import { getDashboardPath, getDashboardRole, parseUserFlags } from "./role-routing";
 import { toDataServiceError } from "./api-error";
 import { resolveMediaUrl } from "./media-url";
@@ -380,7 +380,7 @@ export async function completeProceedSelection(organizationId, requestedReturnTo
   const role = normalizeRole(rawLoginRole);
   const userFlags = parseUserFlags(cookieStore.get("userFlags")?.value);
   const resolvedDashboardRole = getDashboardRole(role, "", userFlags);
-  const redirectTo =
+  let redirectTo =
     (resolvedDashboardRole ? getDashboardPath(resolvedDashboardRole) : null) ||
     dashboardByRole[role];
   if (!cookieStore.get("token")?.value || !redirectTo) {
@@ -396,10 +396,54 @@ export async function completeProceedSelection(organizationId, requestedReturnTo
   if (typeof organizationId === "string" && organizationId.trim()) {
     const selectedOrganizationId = organizationId.trim();
 
+    let currentUserId = String(cookieStore.get("userId")?.value || "").trim();
+    let currentUserEmail = String(cookieStore.get("userEmail")?.value || "").trim().toLowerCase();
+    let currentUserName = "";
+
+    const [members, profileRaw] = await Promise.all([
+      getOrganizationMembers(selectedOrganizationId).catch(() => []),
+      !currentUserId || !currentUserEmail
+        ? getUserProfile().catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
+    if (profileRaw) {
+      const profile =
+        profileRaw?.user ??
+        profileRaw?.data?.user ??
+        profileRaw?.data ??
+        profileRaw ??
+        null;
+      if (profile && typeof profile === "object") {
+        if (!currentUserId) {
+          currentUserId = String(profile.id || profile._id || profile.userId || "").trim();
+        }
+        if (!currentUserEmail) {
+          currentUserEmail = String(profile.email || "").trim().toLowerCase();
+        }
+        currentUserName = [
+          profile.firstName || profile.firstname,
+          profile.lastName || profile.lastname,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .trim();
+      }
+    }
+
+    const matchedOrgRole = findCurrentUserOrganizationRole(members, {
+      userId: currentUserId,
+      email: currentUserEmail,
+      fullName: currentUserName,
+    });
+    const resolvedOrgRole = matchedOrgRole || rawLoginRole || role;
+    const normalizedOrgRole = normalizeRole(resolvedOrgRole);
+
     // Only enforce subscription check for organization owners
-    const isOrganizationOwner =
-      ["owner", "organizationowner", "orgowner"].includes(role) ||
-      Boolean(userFlags?.isOrgOwner);
+    const isOrganizationOwner = matchedOrgRole
+      ? ["owner", "organizationowner", "orgowner"].includes(normalizedOrgRole)
+      : ["owner", "organizationowner", "orgowner"].includes(role) ||
+        Boolean(userFlags?.isOrgOwner);
     if (isOrganizationOwner) {
       try {
         const orgSub = await getOrganizationSubscription(selectedOrganizationId);
@@ -431,13 +475,18 @@ export async function completeProceedSelection(organizationId, requestedReturnTo
       path: "/",
       maxAge: 60 * 60 * 24,
     });
-    cookieStore.set("organizationRole", rawLoginRole || role, {
+    cookieStore.set("organizationRole", resolvedOrgRole, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
       sameSite: "lax",
       path: "/",
       maxAge: 60 * 60 * 24,
     });
+
+    const orgDashboardRole = getDashboardRole(role, resolvedOrgRole, userFlags);
+    if (orgDashboardRole) {
+      redirectTo = getDashboardPath(orgDashboardRole);
+    }
   } else {
     cookieStore.delete("organizationId");
     cookieStore.delete("organizationRole");
@@ -1050,55 +1099,68 @@ export async function handleRegisterOwner(formData) {
 
 
 export async function createInvoice(invoice, organisationId) {
+  const cookieStore = await cookies();
+  const token = cookieStore.get("token")?.value;
+  const organizationId = String(organisationId || cookieStore.get("organizationId")?.value || "").trim();
+  const currentUserId = String(cookieStore.get("userId")?.value || "").trim();
+  if (!token) throw new Error("Please log in to create an invoice.");
+  if (!organizationId) throw new Error("Organization ID is required to create an invoice.");
+
+  const items = Array.isArray(invoice?.items)
+    ? invoice.items
+    : invoice?.description
+      ? [{
+          description: invoice.description,
+          quantity: invoice.quantity,
+          unitPrice: invoice.unitPrice,
+        }]
+      : [];
   const payload = {
-  "propertyId": Number(invoice.propertyId),
-  "unitId": Number(invoice.unitId),
-  "customerId": Number(invoice.customerId),
-  "type": invoice.type,
-  "items": [
-    {
-      "description": invoice.description,
-      "quantity": Number(invoice.quantity),
-      "unitPrice": Number(invoice.unitPrice)
-    }
-  ],
-  "subtotal": Number(invoice.subtotal),
-  "tax": Number(invoice.tax),
-  "discount": Number(invoice.discount),
-  "total": Number(invoice.total),
-  "currency": invoice.currency,
-  "dueDate": invoice.dueDate
-}
-
-const cookieStore = await cookies();
-const token = cookieStore.get("token");
-  const res = await safeFetch(`https://services.xpacy.com/api/v1/invoices?organizationId=${organisationId}`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token?.value}`,
-      },
-      body: JSON.stringify(payload),
-      cache: "no-store",
-    }
-  )
-
-  if (!res.ok) {
-    let errorMsg = "Invoice creation failed";
-    try {
-      const errorData = await res.json();
-      errorMsg = errorData.message || errorData.error || errorMsg;
-    } catch {
-      const errorText = await res.text();
-      try {
-         // Attempt to extract title from HTML if it's an HTML error page
-         const titleMatch = errorText.match(/<title>(.*?)<\/title>/);
-         if (titleMatch && titleMatch[1]) errorMsg = titleMatch[1];
-      } catch (e) {}
-    }
-    throw new Error(errorMsg);
+    propertyId: String(invoice?.propertyId || "").trim(),
+    ...(invoice?.unitId ? { unitId: String(invoice.unitId).trim() } : {}),
+    customerId: String(invoice?.customerId || currentUserId).trim(),
+    type: String(invoice?.type || "").trim().toUpperCase(),
+    items: items.map((item) => ({
+      description: String(item?.description || "").trim(),
+      quantity: Number(item?.quantity),
+      unitPrice: Number(item?.unitPrice),
+    })),
+    subtotal: Number(invoice?.subtotal),
+    tax: Number(invoice?.tax ?? 0),
+    discount: Number(invoice?.discount ?? 0),
+    total: Number(invoice?.total),
+    currency: String(invoice?.currency || "USD").trim().toUpperCase(),
+    dueDate: String(invoice?.dueDate || "").trim(),
+  };
+  const validTypes = ["RENT", "BOOKING", "MAINTENANCE", "SERVICE_CHARGE", "UTILITY", "OTHER"];
+  if (!payload.propertyId || !payload.customerId || !validTypes.includes(payload.type) || !payload.dueDate || !payload.items.length) {
+    throw new Error("Property, customer, invoice type, at least one item, and due date are required.");
   }
-  return res.json()
+  if (payload.items.some((item) => !item.description || !Number.isFinite(item.quantity) || item.quantity <= 0 || !Number.isFinite(item.unitPrice) || item.unitPrice < 0)) {
+    throw new Error("Invoice items need a description, positive quantity, and valid unit price.");
+  }
+  if (![payload.subtotal, payload.tax, payload.discount, payload.total].every(Number.isFinite)) {
+    throw new Error("Invoice totals must be valid numbers.");
+  }
+
+  const endpoint = new URL("https://services.xpacy.com/api/v1/invoices");
+  endpoint.searchParams.set("organizationId", organizationId);
+  const response = await safeFetch(endpoint.toString(), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+    },
+    body: JSON.stringify(payload),
+    cache: "no-store",
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result?.success !== true || result?.error) {
+    const message = Array.isArray(result?.message) ? result.message.join(", ") : result?.message || result?.error;
+    throw new Error(message || `Invoice creation failed (${response.status}).`);
+  }
+  return result?.data ?? result;
 }
 
 export async function submitInvoiceAction(invoice) {
@@ -1214,40 +1276,29 @@ export async function iniializePayment(invoice){
   return { ...result.data, checkoutUrl: result.checkoutUrl, authorization_url: result.checkoutUrl };
 }
 
-export async function verifyPayment(reference){
-  if (!String(reference || "").trim()) throw new Error("Payment reference is required.");
-  const payment = {
-  "reference": reference
-}
+export async function verifyPayment(reference) {
+  const cleanReference = String(reference || "").trim();
+  if (!cleanReference) throw new Error("Payment reference is required.");
   const cookieStore = await cookies();
-const token = cookieStore.get("token");
-  const res = await safeFetch("https://services.xpacy.com/api/v1/payments/verify", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token?.value}`,
-      },
-      body: JSON.stringify(payment),
-      cache: "no-store",
-    }
-  )
+  const token = cookieStore.get("token")?.value;
+  if (!token) throw new Error("Please log in to verify a payment.");
 
-  if (!res.ok) {
-    let errorMsg = "Payment verification failed.";
-    try {
-      const errorData = await res.json();
-      errorMsg = errorData.message || errorData.error || errorMsg;
-    } catch {
-      const errorText = await res.text();
-      try {
-         // Attempt to extract title from HTML if it's an HTML error page
-         const titleMatch = errorText.match(/<title>(.*?)<\/title>/);
-         if (titleMatch && titleMatch[1]) errorMsg = titleMatch[1];
-      } catch (e) {}
-    }
-    throw new Error(errorMsg);
+  const response = await safeFetch("https://services.xpacy.com/api/v1/payments/verify", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+    },
+    body: JSON.stringify({ reference: cleanReference }),
+    cache: "no-store",
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result?.success !== true || result?.error) {
+    const message = Array.isArray(result?.message) ? result.message.join(", ") : result?.message || result?.error;
+    throw new Error(message || `Payment verification failed (${response.status}).`);
   }
-  return res.json()
+  return result;
 }
 
 
@@ -6185,7 +6236,6 @@ export async function archiveListing(id, propertyId = null) {
 }
 
 /////////////////////////////////////*BOOKINGS (V1)*/////////////////////////////////////////////////
-
 export async function createPropertyBooking(bookingData, propertyId = null) {
   try {
     const cookieStore = await cookies();
@@ -6258,6 +6308,28 @@ export async function createPropertyBooking(bookingData, propertyId = null) {
         ? bookingData.specialRequests.trim()
         : "";
 
+    const rawPropId = String(propertyId || bookingData?.propertyId || "").trim();
+    let resolvedPropertyId =
+      rawPropId && rawPropId !== "null" && rawPropId !== "undefined"
+        ? rawPropId
+        : "";
+    if (!resolvedPropertyId && listingId) {
+      const fetchedListing = await getSingleListing(listingId).catch(() => null);
+      const fallbackPropId = String(
+        fetchedListing?.propertyId ||
+          fetchedListing?.property?.id ||
+          fetchedListing?.property?._id ||
+          ""
+      ).trim();
+      if (
+        fallbackPropId &&
+        fallbackPropId !== "null" &&
+        fallbackPropId !== "undefined"
+      ) {
+        resolvedPropertyId = fallbackPropId;
+      }
+    }
+
     const payload = {
       unitId,
       listingId,
@@ -6275,31 +6347,40 @@ export async function createPropertyBooking(bookingData, propertyId = null) {
       Accept: "application/json",
     };
 
-    let response = await safeFetch("https://services.xpacy.com/api/v1/bookings", {
+    let usedEndpoint = "https://services.xpacy.com/api/v1/bookings";
+    let response = await safeFetch(usedEndpoint, {
       method: "POST",
       headers,
       body: JSON.stringify(payload),
     });
 
-    if ((response.status === 404 || response.status === 405) && propertyId) {
-      response = await safeFetch(
-        `https://services.xpacy.com/api/v1/properties/${encodeURIComponent(propertyId)}/bookings`,
-        {
-          method: "POST",
-          headers,
-          body: JSON.stringify(payload),
-        }
-      );
+    if (
+      (response.status === 404 ||
+        response.status === 405 ||
+        response.status >= 500) &&
+      resolvedPropertyId
+    ) {
+      usedEndpoint = `https://services.xpacy.com/api/v1/properties/${encodeURIComponent(resolvedPropertyId)}/bookings`;
+      response = await safeFetch(usedEndpoint, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(payload),
+      });
+    console.log('res',response)
+
     }
 
-    let resData = null;
+    let resData;
     try {
       resData = await response.json();
     } catch {
       resData = { message: response.statusText };
     }
+
     if (!response.ok) {
       console.error("createPropertyBooking failed:", {
+        endpoint: usedEndpoint,
+        propertyId: resolvedPropertyId,
         status: response.status,
         payload,
         resData,
@@ -6317,13 +6398,13 @@ export async function createPropertyBooking(bookingData, propertyId = null) {
     }
 
     revalidatePath("/dashboard/user/bookings");
-    if (propertyId) {
-      revalidatePath(`/dashboard/property-owner/properties/${propertyId}`);
-      revalidatePath(`/dashboard/property-owner/properties/${propertyId}/bookings`);
-      revalidatePath(`/dashboard/facility-manager/properties/${propertyId}`);
-      revalidatePath(`/dashboard/facility-manager/properties/${propertyId}/bookings`);
-      revalidatePath(`/dashboard/property-manager/properties/${propertyId}`);
-      revalidatePath(`/dashboard/property-manager/properties/${propertyId}/bookings`);
+    if (resolvedPropertyId) {
+      revalidatePath(`/dashboard/property-owner/properties/${resolvedPropertyId}`);
+      revalidatePath(`/dashboard/property-owner/properties/${resolvedPropertyId}/bookings`);
+      revalidatePath(`/dashboard/facility-manager/properties/${resolvedPropertyId}`);
+      revalidatePath(`/dashboard/facility-manager/properties/${resolvedPropertyId}/bookings`);
+      revalidatePath(`/dashboard/property-manager/properties/${resolvedPropertyId}`);
+      revalidatePath(`/dashboard/property-manager/properties/${resolvedPropertyId}/bookings`);
     }
 
     return {
@@ -6466,10 +6547,9 @@ function normalizePaymentMethod(rawMethod) {
 
 export async function initializeGatewayPayment({
   amount,
-  currency = "NGN",
+  currency = "USD",
   method = "CARD",
   invoiceId = "",
-  metadata = {},
   idempotencyKey = "",
   allowNoCheckoutUrl = false,
 } = {}) {
@@ -6489,20 +6569,15 @@ export async function initializeGatewayPayment({
       `xpacy-${Date.now()}-${Math.random().toString(36).slice(2)}`
   ).trim();
 
-  const resolvedInvoiceId = String(
-    invoiceId ||
-      metadata?.invoiceId ||
-      metadata?.bookingId ||
-      metadata?.subscriptionId ||
-      metadata?.planId ||
-      metadata?.walletId ||
-      paymentKey
-  ).trim();
+  const resolvedInvoiceId = String(invoiceId || "").trim();
+  if (!resolvedInvoiceId) {
+    return { success: false, status: 400, message: "Invoice ID is required to initialize payment." };
+  }
 
   const payload = {
     invoiceId: resolvedInvoiceId,
     amount: numericAmount,
-    currency: String(currency || "NGN").trim().toUpperCase(),
+    currency: String(currency || "USD").trim().toUpperCase(),
     method: resolvedMethod,
     idempotencyKey: paymentKey,
   };
@@ -6572,6 +6647,21 @@ export async function purchaseSubscriptionViaNombaWebhook({
   const cleanPlanId = String(planId || "").trim();
   if (!cleanPlanId) return { success: false, status: 400, message: "Select a subscription plan first." };
   const setupCookieStore = organizationSetup ? await cookies() : null;
+  const persistSetupCheckoutReference = (checkout) => {
+    if (!setupCookieStore) return null;
+    const normalizedSlug = String(planSlug || "").trim().toLowerCase();
+    if (!setOrganizationPlanSelection(setupCookieStore, { planId: cleanPlanId, planSlug: normalizedSlug })) {
+      return { success: false, status: 400, message: "This organization plan has no supported setup slug." };
+    }
+    setupCookieStore.set("pendingSubscriptionReference", String(checkout?.reference || ""), {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24,
+    });
+    return null;
+  };
   if (setupCookieStore) {
     setupCookieStore.delete("organizationSubscriptionPaymentVerified");
     setupCookieStore.delete("pendingSubscriptionReference");
@@ -6596,19 +6686,17 @@ export async function purchaseSubscriptionViaNombaWebhook({
   ].filter(Boolean);
 
   const rawDirectCheckout = preparedLayers
-    .map(
-      (layer) =>
-        layer?.checkoutUrl ||
-        layer?.checkoutLink ||
-        layer?.paymentUrl ||
-        layer?.paymentLink ||
-        layer?.authorization_url ||
-        layer?.authorizationUrl ||
-        layer?.checkout?.url ||
-        null
+    .map((layer) =>
+      layer?.checkoutUrl ||
+      layer?.checkoutLink ||
+      layer?.paymentUrl ||
+      layer?.paymentLink ||
+      layer?.authorization_url ||
+      layer?.authorizationUrl ||
+      layer?.checkout?.url ||
+      null
     )
     .find(Boolean);
-
   let directCheckoutUrl = null;
   try {
     const parsedUrl = new globalThis.URL(rawDirectCheckout);
@@ -6635,9 +6723,7 @@ export async function purchaseSubscriptionViaNombaWebhook({
       .map((layer) => layer?.invoiceId || layer?.invoice?.id || layer?.invoice?._id)
       .find(Boolean) || ""
   ).trim();
-
   let result;
-
   if (directCheckoutUrl) {
     result = {
       success: true,
@@ -6654,40 +6740,29 @@ export async function purchaseSubscriptionViaNombaWebhook({
       currency,
       method: paymentMethod,
     });
-    if (result?.success && result?.checkoutUrl) {
-      try {
-        const checkout = new globalThis.URL(result.checkoutUrl);
-        if (checkout.protocol !== "https:") throw new Error("Invalid checkout link.");
-        result = { ...result, checkoutUrl: checkout.toString() };
-      } catch {
-        return { success: false, status: 502, message: "The subscription service returned an invalid checkout link." };
-      }
-    }
     if (!result?.success) return result;
+    if (!result?.checkoutUrl) {
+      return { success: false, status: 502, message: "The Nomba payment service did not return a checkout link." };
+    }
+    try {
+      const parsedCheckout = new globalThis.URL(result.checkoutUrl);
+      if (parsedCheckout.protocol !== "https:") throw new Error("Invalid checkout link.");
+      result = { ...result, checkoutUrl: parsedCheckout.toString() };
+    } catch {
+      return { success: false, status: 502, message: "The payment service returned an invalid checkout link." };
+    }
   } else {
-    result = {
-      success: true,
-      status: 200,
+    return {
+      success: false,
+      status: 502,
       data: preparedData,
-      checkoutUrl: null,
-      reference: preparedReference,
-      message: prepared?.message || "Subscription updated successfully.",
+      message: "The subscription was created, but no invoice ID or Nomba checkout link was returned.",
     };
   }
 
   if (organizationSetup) {
-    const cookieStore = setupCookieStore || (await cookies());
-    const normalizedSlug = String(planSlug || "").trim().toLowerCase();
-    if (!setOrganizationPlanSelection(cookieStore, { planId: cleanPlanId, planSlug: normalizedSlug })) {
-      return { success: false, status: 400, message: "This organization plan has no supported setup slug." };
-    }
-    cookieStore.set("pendingSubscriptionReference", String(result.reference || ""), {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24,
-    });
+    const setupError = persistSetupCheckoutReference(result);
+    if (setupError) return setupError;
   }
 
   return result;
@@ -6697,7 +6772,7 @@ export async function fundWalletViaNombaWebhook({
   amount,
   currency = "NGN",
   walletId = "",
-  vaNumber = "",
+  invoiceId = "",
   paymentMethod = "BANK_TRANSFER",
 } = {}) {
   const numAmount = Number(amount);
@@ -6710,61 +6785,22 @@ export async function fundWalletViaNombaWebhook({
     };
   }
 
-  const cookieStore = await cookies();
-  const token = cookieStore.get("token")?.value;
-  const userId = String(cookieStore.get("userId")?.value || "").trim();
-
-  const resolvedInvoiceId = String(
-    walletId || vaNumber || `wallet-${userId || Date.now()}`
-  ).trim();
+  const resolvedInvoiceId = String(invoiceId || walletId || "").trim();
+  if (!resolvedInvoiceId) {
+    return {
+      success: false,
+      status: 400,
+      message: "A wallet funding invoice ID is required to initialize payment.",
+      checkoutUrl: null,
+    };
+  }
 
   const initResult = await initializeGatewayPayment({
     invoiceId: resolvedInvoiceId,
     amount: numAmount,
     currency,
     method: paymentMethod,
-    allowNoCheckoutUrl: true,
   });
-
-  if (initResult?.success) {
-    return initResult;
-  }
-
-  const errText = String(initResult?.message || "").toLowerCase();
-  if (initResult?.status === 404 || errText.includes("invoice")) {
-    try {
-      const syncRes = await safeFetch("https://services.xpacy.com/api/v1/wallet/sync", {
-        method: "POST",
-        headers: {
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify({}),
-        cache: "no-store",
-      });
-      const syncData = await syncRes.json().catch(() => null);
-      revalidatePath("/dashboard/user/wallet");
-      revalidatePath("/dashboard/property-owner/wallet");
-      revalidatePath("/dashboard/facility-manager/wallet");
-      revalidatePath("/dashboard/property-manager/wallet");
-      revalidatePath("/dashboard/admin/wallet");
-      revalidatePath("/auth/fund-wallet");
-      revalidatePath("/admin/fund-wallet");
-
-      if (syncRes.ok) {
-        return {
-          success: true,
-          status: syncRes.status,
-          data: syncData,
-          checkoutUrl: null,
-          message:
-            syncData?.message ||
-            "Transfer noted and wallet synced. Your balance will update as soon as the transfer settles.",
-        };
-      }
-    } catch {}
-  }
 
   return initResult;
 }

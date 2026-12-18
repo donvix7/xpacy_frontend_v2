@@ -93,7 +93,9 @@ export default function PricingCards({
   };
 
   const handleOpenPurchaseModal = (plan, priceToShow) => {
-    setActivePlan({ ...plan, selectedAmount: Number(priceToShow) || 0 });
+    const parsedPrice = Number(priceToShow);
+    const hasPrice = priceToShow !== null && priceToShow !== undefined && priceToShow !== "" && Number.isFinite(parsedPrice);
+    setActivePlan({ ...plan, selectedAmount: hasPrice ? parsedPrice : null });
     setResponseLog(null);
   };
 
@@ -108,7 +110,10 @@ export default function PricingCards({
 
     startTransition(async () => {
       try {
-        if (activePlan.selectedAmount <= 0 || canClaimTrial) {
+        // Paid plans must continue through gateway checkout. Trial eligibility
+        // must not silently convert a paid plan selection into a subscription
+        // creation request without opening Nomba.
+        if (activePlan.selectedAmount === 0) {
           const freeResult = await manageSubscription({
             planId: activePlan.id,
             billingInterval: billingCycle.toUpperCase(),
@@ -202,15 +207,14 @@ export default function PricingCards({
       {/* Cards Grid */}
       <div className="grid w-full max-w-5xl mx-auto gap-6 md:grid-cols-3 lg:gap-8">
         {plans.map((plan, index) => {
-          const {
-            id,
-            name,
-            planType,
-            currency,
-            monthlyPrice,
-            yearlyPrice,
-            quarterlyPrice,
-          } = plan;
+          const id = plan?.id || plan?._id || plan?.slug || `plan-${index}`;
+          const name = plan?.name || "Subscription plan";
+          const planType = plan?.planType || plan?.type;
+          const currency = plan?.currency || "NGN";
+          const monthlyPrice = plan?.monthlyPrice ?? plan?.monthly_price;
+          const yearlyPrice = plan?.yearlyPrice ?? plan?.yearly_price;
+          const quarterlyPrice = plan?.quarterlyPrice ?? plan?.quarterly_price;
+          const basePrice = plan?.price ?? plan?.amount;
           const selected = [id, plan?._id, plan?.slug, plan?.code, plan?.name?.toLowerCase()]
             .filter(Boolean)
             .some((value) => String(value).toLowerCase() === String(selectedPlan || "").toLowerCase());
@@ -219,16 +223,29 @@ export default function PricingCards({
             planType === "STANDARD" ||
             (plans.length === 3 && index === 1);
 
-          let priceToShow = monthlyPrice;
+          const resolveIntervalPrice = (intervalPrice) => {
+            const intervalAmount = Number(intervalPrice);
+            const baseAmount = Number(basePrice);
+            if (Number.isFinite(intervalAmount) && intervalAmount > 0) return intervalPrice;
+            if (Number.isFinite(baseAmount) && baseAmount > 0) return basePrice;
+            return intervalPrice ?? basePrice;
+          };
+
+          let priceToShow = resolveIntervalPrice(monthlyPrice);
           let intervalLabel = "/ Month";
 
           if (billingCycle === "yearly") {
-            priceToShow = yearlyPrice;
+            priceToShow = resolveIntervalPrice(yearlyPrice);
             intervalLabel = "/ Year";
           } else if (billingCycle === "quarterly") {
-            priceToShow = quarterlyPrice;
+            priceToShow = resolveIntervalPrice(quarterlyPrice);
             intervalLabel = "/ Quarter";
           }
+          const hasValidPrice =
+            priceToShow !== null &&
+            priceToShow !== undefined &&
+            priceToShow !== "" &&
+            Number.isFinite(Number(priceToShow));
 
           const features = buildFeatures(plan);
 
@@ -257,9 +274,11 @@ export default function PricingCards({
                 </div>
                 <div className="mt-4 flex items-baseline text-white">
                   <span className="text-4xl font-extrabold tracking-tight">
-                    {priceToShow && Number(priceToShow) > 0
-                      ? formatPrice(priceToShow, currency)
-                      : "Free"}
+                    {!hasValidPrice
+                      ? "Price unavailable"
+                      : Number(priceToShow) > 0
+                        ? formatPrice(priceToShow, currency)
+                        : "Free"}
                   </span>
                   <span className="ml-2 text-sm font-medium text-white/70">
                     {intervalLabel}
@@ -289,6 +308,7 @@ export default function PricingCards({
                   <button
                     type="button"
                     onClick={() => handleOpenPurchaseModal(plan, priceToShow)}
+                    disabled={!hasValidPrice && !canClaimTrial}
                     className={`w-full cursor-pointer rounded-full px-4 py-3.5 text-sm font-semibold transition-all duration-200 ${
                       isPopular
                         ? "bg-primary text-white hover:bg-primary/90"
@@ -297,13 +317,17 @@ export default function PricingCards({
                   >
                     {selected
                       ? "Selected"
-                      : canClaimTrial
-                        ? "Start Free Trial"
-                        : "Purchase Plan"}
+                      : !hasValidPrice
+                        ? "Price unavailable"
+                        : Number(priceToShow) === 0 && canClaimTrial
+                          ? "Start Free Trial"
+                          : Number(priceToShow) === 0
+                            ? "Choose Free Plan"
+                            : "Purchase Plan"}
                   </button>
                 </div>
 
-                {canClaimTrial && !selected && (
+                {canClaimTrial && !selected && hasValidPrice && Number(priceToShow) === 0 && (
                   <p className="mt-3 text-center text-[11px] font-medium text-gray-400">
                     7 days free, cancel anytime
                   </p>

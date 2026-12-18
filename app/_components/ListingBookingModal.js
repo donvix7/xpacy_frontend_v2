@@ -20,7 +20,7 @@ import Modal from "@/app/_components/Modal";
 import LoginForm from "@/app/_components/LoginForm";
 import CustomCheckbox from "@/app/_components/CustomCheckbox";
 import SpinnerMini from "@/app/_components/SpinnerMini";
-import { createPropertyBooking, initializeGatewayPayment } from "@/app/_lib/action";
+import { createInvoice, createPropertyBooking, initializeGatewayPayment } from "@/app/_lib/action";
 import { getPropertyBookingsForCalendar } from "@/app/_lib/form-data-actions";
 import { formatCurrency } from "@/app/_lib/utils";
 
@@ -122,6 +122,7 @@ function ListingBookingDayPicker({
   listingId,
   unitId,
   propertyId,
+  organizationId,
   listingType,
   price,
   currency = "NGN",
@@ -331,8 +332,55 @@ function ListingBookingDayPicker({
               router.refresh();
               return;
             }
+            let invoiceId =
+              booking?.invoiceId ||
+              booking?.invoice?.id ||
+              booking?.invoice?._id ||
+              booking?.booking?.invoiceId ||
+              booking?.booking?.invoice?.id ||
+              booking?.booking?.invoice?._id ||
+              "";
+            if (!invoiceId) {
+              const bookingTotal = Number(price) * nightsCount;
+              const createdInvoice = await createInvoice(
+                {
+                  propertyId,
+                  unitId,
+                  type: "BOOKING",
+                  items: [
+                    {
+                      description: `Shortlet booking: ${checkInDate.toLocaleDateString()} – ${checkOutDate.toLocaleDateString()}`,
+                      quantity: nightsCount,
+                      unitPrice: Number(price),
+                    },
+                  ],
+                  subtotal: bookingTotal,
+                  tax: 0,
+                  discount: 0,
+                  total: bookingTotal,
+                  currency,
+                  dueDate: new Date().toISOString(),
+                },
+                organizationId
+              );
+              invoiceId =
+                createdInvoice?.id ||
+                createdInvoice?._id ||
+                createdInvoice?.invoiceId ||
+                createdInvoice?.invoice?.id ||
+                createdInvoice?.invoice?._id ||
+                createdInvoice?.data?.id ||
+                createdInvoice?.data?._id ||
+                "";
+            }
+            if (!invoiceId) {
+              toast.error("Booking was saved, but the invoice service did not return an invoice ID. Contact the property team to complete payment.", { duration: 8000 });
+              onClose?.();
+              router.refresh();
+              return;
+            }
             const payment = await initializeGatewayPayment({
-              invoiceId: booking?.invoiceId || booking?.invoice?.id || bookingId,
+              invoiceId,
               amount: Number(price) * nightsCount,
               currency,
               method: paymentMethod,
@@ -708,6 +756,7 @@ export default function ListingBookingModal({
   listingId = "",
   unitId = "",
   propertyId = "",
+  organizationId = "",
   listingType = "RENT",
   price = null,
   currency = "NGN",
@@ -751,6 +800,7 @@ export default function ListingBookingModal({
           listingId={listingId}
           unitId={unitId}
           propertyId={propertyId}
+          organizationId={organizationId}
           listingType={listingType}
           price={price}
           currency={currency}

@@ -2,8 +2,11 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import {
     getAllOrganization,
+    getOrganizationMembers,
     getOrganizationSubscription,
+    getUserProfile,
 } from "@/app/_lib/data-services";
+import { findCurrentUserOrganizationRole } from "@/app/_lib/organization-members";
 import { parseUserFlags } from "@/app/_lib/role-routing";
 import { toDataServiceError } from "@/app/_lib/api-error";
 import ProceedSelection from "./ProceedSelection";
@@ -27,6 +30,12 @@ const getOrganizations = (response) => {
     return candidates.find(Array.isArray) || [];
 };
 
+const normalizeRoleValue = (value) =>
+    String(value || "")
+        .trim()
+        .toLowerCase()
+        .replace(/[\s_-]/g, "");
+
 export default async function ProceedPage({ searchParams }) {
     const params = await searchParams;
     const cookieStore = await cookies();
@@ -40,20 +49,51 @@ export default async function ProceedPage({ searchParams }) {
 
     if (!token || !role) redirect("/auth/log-in");
 
-    const normalizedRole = String(role).toLowerCase().replace(/[\s_-]/g, "");
+    const normalizedRole = normalizeRoleValue(role);
     if (["admin", "administrator", "superadmin", "superadministrator"].includes(normalizedRole)) {
         redirect("/dashboard/admin");
     }
 
-    const requiresSubscriptionCheck =
+    let currentUserId = String(cookieUserId || "").trim();
+    let currentUserEmail = String(cookieEmail || "").trim().toLowerCase();
+    let currentUserName = "";
+
+    if (!currentUserId || !currentUserEmail) {
+        const profileRaw = await getUserProfile().catch(() => null);
+        const profile =
+            profileRaw?.user ??
+            profileRaw?.data?.user ??
+            profileRaw?.data ??
+            profileRaw ??
+            null;
+        if (profile && typeof profile === "object") {
+            if (!currentUserId) {
+                currentUserId = String(
+                    profile.id || profile._id || profile.userId || ""
+                ).trim();
+            }
+            if (!currentUserEmail) {
+                currentUserEmail = String(profile.email || "")
+                    .trim()
+                    .toLowerCase();
+            }
+            currentUserName = [
+                profile.firstName || profile.firstname,
+                profile.lastName || profile.lastname,
+            ]
+                .filter(Boolean)
+                .join(" ")
+                .trim();
+        }
+    }
+
+    const baseRequiresSubscriptionCheck =
         ["owner", "organizationowner", "orgowner"].includes(normalizedRole) ||
         Boolean(userFlags?.isOrgOwner);
 
     let organizations = [];
     let listedOrganizations = [];
     let loadError = "";
-    const currentUserId = String(cookieUserId || "").trim();
-    const currentUserEmail = String(cookieEmail || "").trim().toLowerCase();
 
     try {
         const orgsResponse = await getAllOrganization();
@@ -69,8 +109,36 @@ export default async function ProceedPage({ searchParams }) {
                         ""
                 ).trim();
 
+                const members = orgId
+                    ? await getOrganizationMembers(orgId).catch(() => [])
+                    : [];
+
+                const matchedMemberRole = findCurrentUserOrganizationRole(
+                    members,
+                    {
+                        userId: currentUserId,
+                        email: currentUserEmail,
+                        fullName: currentUserName,
+                    }
+                );
+
+                const organizationRole =
+                    matchedMemberRole ||
+                    item?.organizationRole ||
+                    item?.role ||
+                    role;
+
+                const normalizedOrgRole = normalizeRoleValue(organizationRole);
+                const orgRequiresSubscriptionCheck = matchedMemberRole
+                    ? ["owner", "organizationowner", "orgowner"].includes(
+                          normalizedOrgRole
+                      )
+                    : ["owner", "organizationowner", "orgowner"].includes(
+                          normalizedOrgRole
+                      ) || baseRequiresSubscriptionCheck;
+
                 const orgSubscription =
-                    requiresSubscriptionCheck && orgId
+                    orgRequiresSubscriptionCheck && orgId
                         ? await getOrganizationSubscription(orgId, item).catch(() => ({
                               data: null,
                               plan: null,
@@ -85,21 +153,19 @@ export default async function ProceedPage({ searchParams }) {
                     ...item,
                     id: orgId || item.id,
                     name: item.name,
-                    organizationRole: role,
-                    requiresSubscriptionCheck,
+                    members,
+                    organizationRole,
+                    requiresSubscriptionCheck: orgRequiresSubscriptionCheck,
                     subscription: orgSubscription,
                 };
             })
         );
-
     } catch (error) {
         organizations = [];
         listedOrganizations = [];
         loadError = toDataServiceError(error, "Unable to load organizations").message;
     }
-    for(const o of listedOrganizations){
-        console.log(listedOrganizations[o])
-    }
+
     return (
         <ProceedSelection
             organizations={listedOrganizations}

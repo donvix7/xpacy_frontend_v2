@@ -313,6 +313,9 @@ export default async function PublicListingDetailsPage({ params, searchParams })
     propertyListings = [listing];
   }
 
+  const effectiveUnitId =
+    resolvedUnitId || propertyUnits[0]?.id || propertyUnits[0]?._id || "";
+
   const unitSpecificMedia = resolvedUnitId
     ? fetchedPropertyMedia.filter(
         (m) => String(m?.unitId || m?.unit?.id || "").trim() === String(resolvedUnitId)
@@ -566,8 +569,9 @@ export default async function PublicListingDetailsPage({ params, searchParams })
                 <div className="flex flex-col gap-2.5">
                   <ListingBookingModal
                     listingId={String(resolvedListingId || "")}
-                    unitId={String(resolvedUnitId || "")}
+                    unitId={String(effectiveUnitId || "")}
                     propertyId={String(resolvedPropertyId || "")}
+                    organizationId={organizationId}
                     listingType={kind}
                     price={listing.price ?? null}
                     currency={currency}
