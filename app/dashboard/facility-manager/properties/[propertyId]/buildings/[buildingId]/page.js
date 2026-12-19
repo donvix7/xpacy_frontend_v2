@@ -221,7 +221,6 @@ export default async function ViewBuildingDetailsPage({ params }) {
 
     // Units
     const units = Array.isArray(building.units) ? building.units : [];
-    console.log(units)
     const totalUnits = building?._count?.units ?? units.length;
 
     // Unit-derived stats

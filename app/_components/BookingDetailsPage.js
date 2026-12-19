@@ -6,6 +6,7 @@ import { formatCurrency } from "@/app/_lib/utils";
 import StatusChips from "./StatusChips";
 import HeroBand from "./HeroBand";
 import DashboardGridItem from "./DashboardGridItems";
+import BookingHeroActions from "./BookingHeroActions";
 
 function formatDate(value) {
   if (!value) return "—";
@@ -88,10 +89,13 @@ export default async function BookingDetailsPage({ id, role }) {
         title={property.name || names.property || "Booking details"}
         description={[listing.title || names.listing, property.address].filter(Boolean).join(" · ") || "Reservation overview"}
         badge={<StatusChips status={booking.status || "PENDING"} />}
+        actions={["admin", "property-owner", "property-manager", "facility-manager"].includes(role) ? (
+          <BookingHeroActions id={id} status={booking.status} />
+        ) : null}
         stats={[
-          { label: "Guests", value: booking.numberOfGuests ?? "—" },
-          { label: "Adults", value: booking.numberOfAdults ?? "—" },
-          { label: "Children", value: booking.numberOfChildren ?? "—" },
+          { label: "Listing type", value: titleCase(listing.listingType || booking.listingType) },
+          { label: "Check-in", value: formatDate(booking.checkIn || booking.start_date) },
+          { label: "Check-out", value: formatDate(booking.checkOut || booking.end_date) },
           { label: "Total", value: money(total) },
         ]}
       />
