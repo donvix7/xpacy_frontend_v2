@@ -20,7 +20,7 @@ import SpinnerMini from "@/app/_components/SpinnerMini";
 import { manageSubscription, purchaseSubscriptionViaNombaWebhook } from "@/app/_lib/action";
 
 function formatPrice(amount, currency = "NGN") {
-  if (amount == null) return "$0";
+  if (amount == null) return "—";
   try {
     return new Intl.NumberFormat("en-NG", {
       style: "currency",
@@ -28,20 +28,20 @@ function formatPrice(amount, currency = "NGN") {
       maximumFractionDigits: 0,
     }).format(amount);
   } catch {
-    return `${currency} ${amount.toLocaleString()}`;
+    return `${currency} ${Number(amount).toLocaleString()}`;
   }
 }
 
 function buildFeatures(plan) {
   const items = [];
   if (Number(plan?.maxOrganizations) > 0)
-    items.push(`${plan.maxOrganizations} organization${plan.maxOrganizations === 1 ? "" : "s"}`);
+    items.push(`${plan.maxOrganizations} organization${Number(plan.maxOrganizations) === 1 ? "" : "s"}`);
   if (Number(plan?.maxProperties) > 0)
-    items.push(`${plan.maxProperties} propert${plan.maxProperties === 1 ? "y" : "ies"}`);
+    items.push(`${plan.maxProperties} propert${Number(plan.maxProperties) === 1 ? "y" : "ies"}`);
   if (Number(plan?.maxBuildings) > 0)
-    items.push(`${plan.maxBuildings} building${plan.maxBuildings === 1 ? "" : "s"}`);
+    items.push(`${plan.maxBuildings} building${Number(plan.maxBuildings) === 1 ? "" : "s"}`);
   if (Number(plan?.maxUnits) > 0)
-    items.push(`${plan.maxUnits} unit${plan.maxUnits === 1 ? "" : "s"}`);
+    items.push(`${plan.maxUnits} unit${Number(plan.maxUnits) === 1 ? "" : "s"}`);
 
   if (items.length === 0) items.push("Full platform access");
   items.push("Priority customer support");
@@ -58,6 +58,26 @@ function getPlanSlug(plan) {
     .replace(/^-+|-+$/g, "");
 }
 
+// Canonical plan key used everywhere (card selection, modal, keys)
+function planKey(plan) {
+  return String(plan?.id ?? plan?._id ?? plan?.slug ?? "");
+}
+
+function resolveCurrency(plan) {
+  return plan?.currency || "NGN";
+}
+
+function resolveIntervalPrice(intervalPrice, basePrice) {
+  const candidates = [intervalPrice, basePrice];
+  for (const c of candidates) {
+    if (c !== null && c !== undefined && c !== "") {
+      const n = Number(c);
+      if (Number.isFinite(n)) return c;
+    }
+  }
+  return undefined;
+}
+
 const BILLING_CYCLES = [
   { value: "monthly", label: "Bill Monthly" },
   { value: "quarterly", label: "Bill Quarterly" },
@@ -66,16 +86,22 @@ const BILLING_CYCLES = [
 
 export default function PricingCards({
   plans,
-  selectedPlan,
   returnTo = "/admin/add-new-organization",
   canClaimTrial,
   organizationId = "",
   virtualAccount = null,
+  dashboardMode = "",
+  requestedInterval = "",
 }) {
   const router = useRouter();
-  const [billingCycle, setBillingCycle] = useState("monthly");
+  const [billingCycle, setBillingCycle] = useState(
+    ["monthly", "quarterly", "yearly"].includes(String(requestedInterval).toLowerCase())
+      ? String(requestedInterval).toLowerCase()
+      : "monthly"
+  );
   const [activePlan, setActivePlan] = useState(null);
-  const [paymentMethod, setPaymentMethod] = useState("NOMBA");
+  const [selectedPlanId, setSelectedPlanId] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("GATEWAY");
   const [responseLog, setResponseLog] = useState(null);
   const [copiedAccount, setCopiedAccount] = useState(false);
   const [isPending, startTransition] = useTransition();
@@ -93,72 +119,110 @@ export default function PricingCards({
   };
 
   const handleOpenPurchaseModal = (plan, priceToShow) => {
+    const id = planKey(plan);
+    if (!id) {
+      toast.error("This plan is missing an identifier.");
+      return;
+    }
+    if (selectedPlanId === id) {
+      setSelectedPlanId("");
+      setActivePlan(null);
+      return;
+    }
+    setSelectedPlanId(id);
     const parsedPrice = Number(priceToShow);
-    const hasPrice = priceToShow !== null && priceToShow !== undefined && priceToShow !== "" && Number.isFinite(parsedPrice);
-    setActivePlan({ ...plan, selectedAmount: hasPrice ? parsedPrice : null });
+    const hasPrice =
+      priceToShow !== null &&
+      priceToShow !== undefined &&
+      priceToShow !== "" &&
+      Number.isFinite(parsedPrice);
+    setActivePlan({
+      ...plan,
+      id,
+      planType: plan?.planType || plan?.type,
+      currency: resolveCurrency(plan),
+      selectedAmount: hasPrice ? parsedPrice : null,
+    });
     setResponseLog(null);
   };
 
   const handleCloseModal = () => {
     if (isPending) return;
     setActivePlan(null);
+    setSelectedPlanId("");
     setResponseLog(null);
   };
 
   const handleSendPurchaseRequest = () => {
     if (!activePlan || isPending) return;
 
+    if (activePlan.selectedAmount == null) {
+      toast.error("Price unavailable for this plan.");
+      return;
+    }
+
     startTransition(async () => {
       try {
-        // Paid plans must continue through gateway checkout. Trial eligibility
-        // must not silently convert a paid plan selection into a subscription
-        // creation request without opening Nomba.
+        // Free plan / trial path
         if (activePlan.selectedAmount === 0) {
           const freeResult = await manageSubscription({
             planId: activePlan.id,
             billingInterval: billingCycle.toUpperCase(),
             paymentMethod: "GATEWAY",
             organizationId,
-            organizationSetup: true,
+            organizationSetup: !dashboardMode,
             planSlug: getPlanSlug(activePlan),
-            planIsFree: activePlan.selectedAmount <= 0,
+            planIsFree: true,
             action: canClaimTrial ? "TRIAL" : "SUBSCRIBE",
           });
-          if (!freeResult?.success) throw new Error(freeResult?.message || "Could not start this plan.");
-          toast.success(freeResult.message || (canClaimTrial ? "Free trial started." : "Plan activated."), { id: "nomba-purchase" });
+          if (!freeResult?.success) {
+            throw new Error(freeResult?.message || "Could not start this plan.");
+          }
+          toast.success(
+            freeResult.message || (canClaimTrial ? "Free trial started." : "Plan activated."),
+            { id: "nomba-purchase" }
+          );
           setActivePlan(null);
+          setSelectedPlanId("");
           router.push(returnTo);
           return;
         }
-          toast.loading("Starting secure checkout…", {
-          id: "nomba-purchase",
-        });
+
+        // Paid plan path
+        toast.loading("Starting secure checkout…", { id: "nomba-purchase" });
 
         const res = await purchaseSubscriptionViaNombaWebhook({
           planId: activePlan.id,
           planName: activePlan.name,
           amount: activePlan.selectedAmount,
-          currency: activePlan.currency || "NGN",
-          billingCycle,
+          currency: activePlan.currency,
+          billingCycle: billingCycle.toUpperCase(),
           organizationId,
           planSlug: getPlanSlug(activePlan),
-          organizationSetup: true,
-          paymentMethod: paymentMethod,
+          organizationSetup: !dashboardMode,
+          paymentMethod,
         });
 
         const status = res?.status ?? (res?.success ? 200 : 500);
+
         if (res?.success && res?.checkoutUrl) {
           setActivePlan(null);
+          setSelectedPlanId("");
           setResponseLog(null);
-          toast.success("Checkout is ready. Complete your payment with the provider.", { id: "nomba-purchase" });
+          toast.success(
+            "Checkout is ready. Complete your payment with the provider.",
+            { id: "nomba-purchase" }
+          );
           window.location.assign(res.checkoutUrl);
         } else if (res?.success) {
           setActivePlan(null);
+          setSelectedPlanId("");
           setResponseLog(null);
           toast.success(res?.message || "Subscription updated successfully.", {
             id: "nomba-purchase",
           });
-          router.refresh();
+          if (!dashboardMode) router.push(returnTo);
+          else router.refresh();
         } else {
           toast.error(res?.message || `Payment setup failed (${status})`, {
             id: "nomba-purchase",
@@ -172,6 +236,8 @@ export default function PricingCards({
       }
     });
   };
+
+  const modalCurrency = activePlan ? resolveCurrency(activePlan) : "NGN";
 
   return (
     <div className="w-full">
@@ -205,48 +271,41 @@ export default function PricingCards({
       </div>
 
       {/* Cards Grid */}
-      <div className="grid w-full max-w-5xl mx-auto gap-6 md:grid-cols-3 lg:gap-8">
+      <div className="mx-auto grid w-full max-w-5xl gap-6 md:grid-cols-3 lg:gap-8">
         {plans.map((plan, index) => {
-          const id = plan?.id || plan?._id || plan?.slug || `plan-${index}`;
+          const id = planKey(plan) || `plan-${index}`;
           const name = plan?.name || "Subscription plan";
           const planType = plan?.planType || plan?.type;
-          const currency = plan?.currency || "NGN";
+          const currency = resolveCurrency(plan);
           const monthlyPrice = plan?.monthlyPrice ?? plan?.monthly_price;
           const yearlyPrice = plan?.yearlyPrice ?? plan?.yearly_price;
           const quarterlyPrice = plan?.quarterlyPrice ?? plan?.quarterly_price;
           const basePrice = plan?.price ?? plan?.amount;
-          const selected = [id, plan?._id, plan?.slug, plan?.code, plan?.name?.toLowerCase()]
-            .filter(Boolean)
-            .some((value) => String(value).toLowerCase() === String(selectedPlan || "").toLowerCase());
+
+          const selected = Boolean(selectedPlanId) && selectedPlanId === planKey(plan);
           const isPopular =
             planType === "PREMIUM" ||
             planType === "STANDARD" ||
             (plans.length === 3 && index === 1);
 
-          const resolveIntervalPrice = (intervalPrice) => {
-            const intervalAmount = Number(intervalPrice);
-            const baseAmount = Number(basePrice);
-            if (Number.isFinite(intervalAmount) && intervalAmount > 0) return intervalPrice;
-            if (Number.isFinite(baseAmount) && baseAmount > 0) return basePrice;
-            return intervalPrice ?? basePrice;
-          };
-
-          let priceToShow = resolveIntervalPrice(monthlyPrice);
+          let priceToShow = resolveIntervalPrice(monthlyPrice, basePrice);
           let intervalLabel = "/ Month";
 
           if (billingCycle === "yearly") {
-            priceToShow = resolveIntervalPrice(yearlyPrice);
+            priceToShow = resolveIntervalPrice(yearlyPrice, basePrice);
             intervalLabel = "/ Year";
           } else if (billingCycle === "quarterly") {
-            priceToShow = resolveIntervalPrice(quarterlyPrice);
+            priceToShow = resolveIntervalPrice(quarterlyPrice, basePrice);
             intervalLabel = "/ Quarter";
           }
+
           const hasValidPrice =
             priceToShow !== null &&
             priceToShow !== undefined &&
             priceToShow !== "" &&
             Number.isFinite(Number(priceToShow));
 
+          const isFreePrice = hasValidPrice && Number(priceToShow) === 0;
           const features = buildFeatures(plan);
 
           return (
@@ -254,7 +313,7 @@ export default function PricingCards({
               key={id}
               className={`relative flex flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 transition-all duration-200 ${
                 isPopular
-                  ? "ring-2 ring-primary shadow-xl shadow-primary/10"
+                  ? "shadow-xl shadow-primary/10 ring-2 ring-primary"
                   : "ring-gray-200 hover:shadow-md"
               }`}
             >
@@ -266,11 +325,6 @@ export default function PricingCards({
               >
                 <div className="flex items-center gap-2">
                   <h2 className="text-xl font-semibold text-white">{name}</h2>
-                  {isPopular && (
-                    <span className="rounded-full border border-white/30 bg-white/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
-                      Popular
-                    </span>
-                  )}
                 </div>
                 <div className="mt-4 flex items-baseline text-white">
                   <span className="text-4xl font-extrabold tracking-tight">
@@ -308,26 +362,26 @@ export default function PricingCards({
                   <button
                     type="button"
                     onClick={() => handleOpenPurchaseModal(plan, priceToShow)}
-                    disabled={!hasValidPrice && !canClaimTrial}
+                    disabled={!hasValidPrice}
                     className={`w-full cursor-pointer rounded-full px-4 py-3.5 text-sm font-semibold transition-all duration-200 ${
                       isPopular
                         ? "bg-primary text-white hover:bg-primary/90"
                         : "bg-blue-50 text-primary hover:bg-blue-100"
-                    }`}
+                    } disabled:cursor-not-allowed disabled:opacity-60`}
                   >
                     {selected
-                      ? "Selected"
+                      ? "Deselect plan"
                       : !hasValidPrice
                         ? "Price unavailable"
-                        : Number(priceToShow) === 0 && canClaimTrial
+                        : isFreePrice && canClaimTrial
                           ? "Start Free Trial"
-                          : Number(priceToShow) === 0
+                          : isFreePrice
                             ? "Choose Free Plan"
                             : "Purchase Plan"}
                   </button>
                 </div>
 
-                {canClaimTrial && !selected && hasValidPrice && Number(priceToShow) === 0 && (
+                {canClaimTrial && hasValidPrice && isFreePrice && (
                   <p className="mt-3 text-center text-[11px] font-medium text-gray-400">
                     7 days free, cancel anytime
                   </p>
@@ -363,9 +417,11 @@ export default function PricingCards({
                 </div>
                 <h3 className="mt-1.5 font-sans text-lg font-bold text-ink">
                   {activePlan.name} —{" "}
-                  {activePlan.selectedAmount > 0
-                    ? formatPrice(activePlan.selectedAmount, activePlan.currency)
-                    : "Free"}
+                  {activePlan.selectedAmount == null
+                    ? "Price unavailable"
+                    : activePlan.selectedAmount > 0
+                      ? formatPrice(activePlan.selectedAmount, modalCurrency)
+                      : "Free"}
                 </h3>
                 <p className="mt-0.5 truncate font-mono text-[11px] text-mute">
                   Choose a payment provider. Payment status updates after the provider confirms it.
@@ -409,7 +465,7 @@ export default function PricingCards({
                       </span>{" "}
                       · Currency:{" "}
                       <span className="font-mono font-semibold text-ink">
-                        {(activePlan.currency || "NGN").toUpperCase()}
+                        {modalCurrency.toUpperCase()}
                       </span>
                     </p>
                   </div>
@@ -419,12 +475,11 @@ export default function PricingCards({
                       Amount Due
                     </p>
                     <p className="mt-0.5 font-mono text-xl font-extrabold text-primary">
-                      {activePlan.selectedAmount > 0
-                        ? formatPrice(
-                            activePlan.selectedAmount,
-                            activePlan.currency
-                          )
-                        : "Free"}
+                      {activePlan.selectedAmount == null
+                        ? "—"
+                        : activePlan.selectedAmount > 0
+                          ? formatPrice(activePlan.selectedAmount, modalCurrency)
+                          : "Free"}
                     </p>
                   </div>
                 </div>
@@ -460,7 +515,7 @@ export default function PricingCards({
                     <span className="font-mono font-bold text-ink">
                       {formatPrice(
                         virtualAccount?.walletBalance ?? 0,
-                        virtualAccount?.currency || activePlan.currency || "NGN"
+                        virtualAccount?.currency || modalCurrency
                       )}
                     </span>
                   </div>
@@ -528,17 +583,26 @@ export default function PricingCards({
                 )}
               </div>
 
-              {activePlan.selectedAmount > 0 && !canClaimTrial && <label className="block space-y-1.5 text-xs font-semibold text-mute">
-                Payment provider
-                <select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)} className="w-full rounded-lg border border-line bg-card px-3 py-2.5 text-sm text-ink">
-                  <option value="NOMBA">Nomba</option>
-                  <option value="PAYSTACK">Paystack</option>
-                </select>
-              </label>}
+              {activePlan.selectedAmount > 0 && !canClaimTrial && (
+                <label className="block space-y-1.5 text-xs font-semibold text-mute">
+                  Payment provider
+                  <select
+                    value={paymentMethod}
+                    onChange={(event) => setPaymentMethod(event.target.value)}
+                    className="w-full rounded-lg border border-line bg-card px-3 py-2.5 text-sm text-ink"
+                  >
+                  <option value="GATEWAY">Nomba</option>
+                  <option value="WALLET">Xpacy wallet</option>
+                  </select>
+                </label>
+              )}
 
               {/* Response Output */}
               {responseLog && (
-                <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 text-xs text-ink">
+                <p
+                  role="alert"
+                  className="rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 text-xs text-ink"
+                >
                   {responseLog}
                 </p>
               )}
@@ -556,7 +620,7 @@ export default function PricingCards({
               </button>
               <button
                 type="button"
-                disabled={isPending}
+                disabled={isPending || activePlan.selectedAmount == null}
                 onClick={handleSendPurchaseRequest}
                 className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 font-mono text-xs font-semibold text-white transition-colors hover:bg-primary/90 disabled:opacity-60"
               >
@@ -566,17 +630,13 @@ export default function PricingCards({
                   <Send className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
                 <span>
-                  {isPending
-                    ? "Sending Request..."
-                    : "Continue to payment"}
+                  {isPending ? "Sending Request..." : "Continue to payment"}
                 </span>
               </button>
             </div>
           </div>
         )}
       </Modal.Window>
-
-
     </div>
   );
 }

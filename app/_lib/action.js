@@ -564,7 +564,7 @@ export async function createOrganizationForCurrentUser(data) {
     return { success: false, message: "Choose an organization subscription plan before completing setup." };
   }
   const freeActivation = cookieStore.get("organizationSubscriptionPaymentVerified")?.value === "free";
-  if (!existingActiveSubscription && !freeActivation && !(await isPaymentReferenceConfirmed(cookieStore.get("pendingSubscriptionReference")?.value))) {
+  if (!existingActiveSubscription && !freeActivation && cookieStore.get("organizationSubscriptionPaymentVerified")?.value !== "verified" && !(await isPaymentReferenceConfirmed(cookieStore.get("pendingSubscriptionReference")?.value))) {
     return {
       success: false,
       message: "Payment is not confirmed yet. Complete checkout and try again after the provider confirms it.",
@@ -5776,10 +5776,14 @@ export async function manageSubscription(payload) {
   const token = cookieStore.get("token")?.value;
   if (!token) return { success: false, message: "Please log in to manage your subscription." };
 
-  const organizationId = String(payload?.organizationId || cookieStore.get("organizationId")?.value || "").trim();
-  const endpoint = organizationId
-    ? `https://services.xpacy.com/api/v1/organizations/${encodeURIComponent(organizationId)}/subscription`
-    : "https://services.xpacy.com/api/v1/account/subscription";
+  const planId = String(payload?.planId || "").trim();
+  const billingInterval = String(payload?.billingInterval || "MONTHLY").trim().toUpperCase();
+  const paymentMethod = String(payload?.paymentMethod || "GATEWAY").trim().toUpperCase();
+  if (!planId || !["MONTHLY", "QUARTERLY", "YEARLY"].includes(billingInterval) ||
+      !["WALLET", "GATEWAY"].includes(paymentMethod)) {
+    return { success: false, message: "Choose a valid plan, billing interval and payment method." };
+  }
+  const endpoint = "https://services.xpacy.com/api/v1/account/subscription";
 
   try {
     const response = await safeFetch(endpoint, {
@@ -5790,12 +5794,13 @@ export async function manageSubscription(payload) {
         Accept: "application/json",
       },
       body: JSON.stringify({
-        planId: String(payload?.planId || "").trim(),
-        billingInterval: String(payload?.billingInterval || "MONTHLY").trim().toUpperCase(),
-        paymentMethod: String(payload?.paymentMethod || "NOMBA").trim().toUpperCase(),
+        planId,
+        billingInterval,
+        paymentMethod,
       }),
       cache: "no-store",
     });
+
     const result = await response.json().catch(() => ({}));
     if (!response.ok || result?.success === false || result?.error) {
       const message = Array.isArray(result?.message) ? result.message.join(", ") : result?.message || result?.error;
@@ -5830,35 +5835,59 @@ export async function manageSubscription(payload) {
 
 
 export async function recordSubscription(payload) {
-   const cookieStore = await cookies();
-  const token = cookieStore.get("token");
-  const response = await safeFetch(`https://services.xpacy.com/api/v1/virtual-accounts/${accountId}`,
-  {
-  method: "POST",
-    headers: {
-      "Authorization": `Bearer ${token?.value}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({payload})
+  const store = await cookies();
+  const token = store.get("token")?.value;
+  const role = normalizeRole(store.get("userRole")?.value);
+  if (!token || !["admin", "administrator", "superadmin", "superadministrator"].includes(role)) {
+    throw new Error("Only administrators can record subscription payments.");
+  }
+  const subscriptionId = String(payload?.subscriptionId || "").trim();
+  const amount = Number(payload?.amount);
+  const status = String(payload?.status || "PENDING").toUpperCase();
+  if (!subscriptionId || !Number.isFinite(amount) || amount <= 0 ||
+      !["PENDING", "SUCCESSFUL", "FAILED", "REFUNDED"].includes(status)) {
+    throw new Error("Enter a valid subscription, amount and payment status.");
+  }
+  const body = {
+    subscriptionId, amount, currency: String(payload?.currency || "NGN").toUpperCase(),
+    ...(payload?.reference ? { reference: String(payload.reference).trim() } : {}),
+    ...(payload?.channel ? { channel: String(payload.channel) } : {}),
+    status,
+    ...(payload?.paidAt ? { paidAt: String(payload.paidAt) } : {}),
+    ...(payload?.notes ? { notes: String(payload.notes) } : {}),
+  };
+  const response = await safeFetch("https://services.xpacy.com/api/v1/admin/subscription-payments", {
+    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body), cache: "no-store",
   });
-  console.log(response)
-  return response.json(); 
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result?.success === false || result?.error) {
+    throw new Error(Array.isArray(result?.message) ? result.message.join(", ") : result?.message || "Could not record payment.");
+  }
+  revalidatePath("/dashboard/admin/payments");
+  return result;
 }
 
 export async function refundSubscriptionPayment(id, payload) {
-   const cookieStore = await cookies();
-  const token = cookieStore.get("token");
-  const response = await safeFetch(`https://services.xpacy.com/api/v1/admin/subscription-payments/${id}`,
-  {
-  method: "POST",
-    headers: {
-      "Authorization": `Bearer ${token?.value}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({payload})
+  const store = await cookies();
+  const token = store.get("token")?.value;
+  const role = normalizeRole(store.get("userRole")?.value);
+  if (!token || !["admin", "administrator", "superadmin", "superadministrator"].includes(role)) {
+    throw new Error("Only administrators can update subscription payments.");
+  }
+  const paymentId = typeof id === "string" ? id : id?.paymentId;
+  const notes = typeof id === "object" ? id?.reason : payload?.notes;
+  if (!paymentId) throw new Error("Payment ID is required.");
+  const response = await safeFetch(`https://services.xpacy.com/api/v1/admin/subscription-payments/${encodeURIComponent(paymentId)}`, {
+    method: "PATCH", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ status: "REFUNDED", ...(notes ? { notes: String(notes) } : {}) }), cache: "no-store",
   });
-  console.log(response)
-  return response.json(); 
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result?.success === false || result?.error) {
+    throw new Error(Array.isArray(result?.message) ? result.message.join(", ") : result?.message || "Could not update payment.");
+  }
+  revalidatePath("/dashboard/admin/payments");
+  return result;
 }
 
 /////////////////////////////////////*LISTINGS*/////////////////////////////////////////////////
@@ -6668,12 +6697,62 @@ export async function purchaseSubscriptionViaNombaWebhook({
     setupCookieStore.delete("organizationSubscriptionPaymentVerified");
     setupCookieStore.delete("pendingSubscriptionReference");
   }
-  const prepared = await manageSubscription({
+  const token = (await cookies()).get("token")?.value;
+  if (!token) return { success: false, message: "Please log in to continue." };
+  const preparedPlan = await manageSubscription({
     planId: cleanPlanId,
     billingInterval: billingCycle,
-    paymentMethod: "GATEWAY",
-    organizationId,
+    paymentMethod: ["WALLET", "GATEWAY"].includes(String(paymentMethod).toUpperCase())
+      ? String(paymentMethod).toUpperCase() : "GATEWAY",
+    accountSubscription: true,
   });
+  if (!preparedPlan?.success) return preparedPlan;
+  if (String(paymentMethod).toUpperCase() === "WALLET") {
+    if (organizationSetup) {
+      const setupError = persistSetupCheckoutReference(preparedPlan);
+      if (setupError) return setupError;
+    }
+    return { success: true, data: preparedPlan.data, message: preparedPlan.message || "Subscription paid from wallet." };
+  }
+  const planData = preparedPlan.data?.subscription || preparedPlan.data?.data?.subscription || preparedPlan.data;
+  let resolvedSubscriptionId = String(subscriptionId || "").trim();
+  resolvedSubscriptionId = String(planData?.id || planData?._id || resolvedSubscriptionId).trim();
+  if (!resolvedSubscriptionId) {
+    try {
+      const account = await getAccountSubscriptions();
+      const sub = account?.subscription || account?.data?.subscription || account?.data || account;
+      resolvedSubscriptionId = String(sub?.id || sub?._id || "").trim();
+    } catch {}
+  }
+  const subscribeCheckout = preparedPlan.data?.checkoutUrl || preparedPlan.data?.checkoutLink ||
+    preparedPlan.data?.paymentUrl || preparedPlan.data?.authorization_url ||
+    preparedPlan.data?.checkout?.url || preparedPlan.data?.payment?.checkoutUrl;
+  let prepared = subscribeCheckout ? { success: true, data: preparedPlan.data, message: preparedPlan.message } : null;
+  if (!prepared && !resolvedSubscriptionId) {
+    return { success: false, message: "The subscription service did not return a subscription ID for checkout." };
+  }
+  if (!prepared) {
+  try {
+    const response = await safeFetch("https://services.xpacy.com/api/v1/subscription-payments/checkout", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({
+        ...(resolvedSubscriptionId ? { subscriptionId: resolvedSubscriptionId } : {}),
+        paymentMethod: "GATEWAY",
+        billingInterval: String(billingCycle).toUpperCase(),
+      }),
+      cache: "no-store",
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result?.success === false || result?.error) {
+      const message = Array.isArray(result?.message) ? result.message.join(", ") : result?.message || result?.error;
+      return { success: false, status: response.status, message: message || "Could not start subscription checkout." };
+    }
+    prepared = { success: true, data: result?.data ?? result, message: result?.message };
+  } catch {
+    return { success: false, message: "Subscription checkout could not be reached." };
+  }
+  }
   if (!prepared?.success) return prepared;
 
   const preparedData = prepared?.data || {};
@@ -6765,6 +6844,17 @@ export async function purchaseSubscriptionViaNombaWebhook({
   if (organizationSetup) {
     const setupError = persistSetupCheckoutReference(result);
     if (setupError) return setupError;
+  }
+
+  const paymentId = String(
+    preparedData?.subscriptionPayment?.id || preparedData?.payment?.id ||
+    preparedData?.paymentId || preparedData?.id || preparedData?._id || ""
+  ).trim();
+  if (paymentId) {
+    (await cookies()).set("pendingSubscriptionPaymentId", paymentId, {
+      httpOnly: true, secure: process.env.NODE_ENV === "production",
+      sameSite: "lax", path: "/", maxAge: 60 * 60 * 24,
+    });
   }
 
   return result;

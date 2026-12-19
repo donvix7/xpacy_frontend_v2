@@ -5,7 +5,7 @@ import { CircleAlert } from "lucide-react";
  * fails. Shows the message the API returned so the gap in the page is
  * explained instead of looking like empty data.
  */
-export default function DataErrorNotice({ messages = [] }) {
+export default function DataErrorNotice({ messages = [], title = "Some data could not be loaded" }) {
   const uniqueMessages = Array.from(
     new Set(messages.filter((message) => typeof message === "string" && message.trim()))
   );
@@ -19,7 +19,7 @@ export default function DataErrorNotice({ messages = [] }) {
     >
       <CircleAlert aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0" />
       <div className="min-w-0">
-        <p className="font-sans text-[14px] font-semibold">Some data could not be loaded</p>
+        <p className="font-sans text-[14px] font-semibold">{title}</p>
         <ul className="mt-1 list-disc space-y-1 pl-4 font-mono text-[12.5px] leading-5">
           {uniqueMessages.map((message) => (
             <li key={message}>{message}</li>

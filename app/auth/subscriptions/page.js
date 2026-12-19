@@ -1,9 +1,11 @@
 import { cookies } from "next/headers";
 import OrganizationSubscriptionPlans from "@/app/_components/OrganizationSubscriptionPlans";
 import AppHeader from "@/app/_components/AppHeader";
+import SubscriptionVerification from "./verify/SubscriptionVerification";
 
 function getSafeReturnTo(value) {
-  return typeof value === "string" && value.startsWith("/admin/add-new-organization")
+  return typeof value === "string" && (value.startsWith("/admin/add-new-organization") ||
+    /^\/dashboard(?:\/[a-z-]+)*\/?$/.test(value))
     ? value
     : "/admin/add-new-organization";
 }
@@ -23,6 +25,7 @@ export default async function SubscriptionsPage({ searchParams }) {
   return (
     <div className="">
       <AppHeader/>
+      {cookieStore.get("pendingSubscriptionPaymentId")?.value && <SubscriptionVerification paymentId="" />}
 <OrganizationSubscriptionPlans
     returnTo={getSafeReturnTo(params?.returnTo)}
     selectedPlan={selectedPlan}
@@ -31,6 +34,9 @@ export default async function SubscriptionsPage({ searchParams }) {
     organizationId={organizationId}
     userId={userId}
     userEmail={userEmail}
+    dashboardMode={["renew", "switch", "subscribe"].includes(params?.mode) ? params.mode : ""}
+    requestedPlan={typeof params?.planId === "string" ? params.planId : ""}
+    requestedInterval={typeof params?.interval === "string" ? params.interval : ""}
   />
     </div>
   

@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { Check, CreditCard, ShieldCheck, ArrowRight } from "lucide-react";
+import { Check, CreditCard, ShieldCheck } from "lucide-react";
 import { getSubscriptionList, getTrialPlans, getWallet } from "../_lib/data-services"; // Import getTrial & getWallet
 import PricingCards from "./PricingCards";
 
@@ -19,6 +18,9 @@ export default async function OrganizationSubscriptionPlans({
   organizationId = "",
   userId = "",
   userEmail = "",
+  dashboardMode = "",
+  requestedPlan = "",
+  requestedInterval = "",
 }) {
   // Fetch plans, trial status, and current user's wallet concurrently
   const [rawPlans, trialData, walletRaw] = await Promise.all([
@@ -66,11 +68,6 @@ export default async function OrganizationSubscriptionPlans({
   };
 
   const plans = normalizePlans(rawPlans).sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-  const selectedPlanName = plans.find((p) =>
-    [p?.id, p?._id, p?.slug, p?.code, p?.name?.toLowerCase()]
-      .filter(Boolean)
-      .some((value) => String(value).toLowerCase() === String(selectedPlan).toLowerCase())
-  )?.name;
   
   // Safely extract the trial flag (fallback to false if the API fails or returns null)
   const canClaimTrial = trialData?.canClaimTrial ?? false;
@@ -97,22 +94,6 @@ export default async function OrganizationSubscriptionPlans({
         </p>
       </div>
 
-      {selectedPlan && (
-        <div className="mb-8 flex flex-col gap-3 rounded-2xl border border-primary/20 bg-primary/5 p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="text-sm font-bold text-primary">
-              {selectedPlanName ? `${selectedPlanName} selected` : "Plan selected"}
-            </p>
-            <p className="mt-1 text-sm text-gray-600">
-              Finish checkout or trial activation, then wait for the subscription to show as active before completing setup.
-            </p>
-          </div>
-          <Link href={returnTo} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white hover:bg-primary/90">
-            Continue setup <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Link>
-        </div>
-      )}
-
       {/* ... (keep error and selected banners) ... */}
 
       {/* Render the Client Component with Data */}
@@ -125,6 +106,9 @@ export default async function OrganizationSubscriptionPlans({
         userId={userId}
         userEmail={userEmail}
         virtualAccount={virtualAccountDetails}
+        dashboardMode={dashboardMode}
+        requestedPlan={requestedPlan}
+        requestedInterval={requestedInterval}
       />
 
       {/* Footer - Plan Selection Note */}

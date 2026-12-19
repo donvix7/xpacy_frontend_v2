@@ -186,6 +186,14 @@ export default async function SubscriptionPage() {
             </Link>
 
             <HeroBand
+                actions={
+                    <Link
+                        href="/auth/subscriptions?mode=subscribe&returnTo=%2Fdashboard%2Fproperty-owner%2Fsubscriptions"
+                        className="rounded-lg border border-white/25 bg-white/10 px-4 py-2 text-sm font-semibold text-white hover:bg-white/20"
+                    >
+                        {hasSubscription ? "Manage plan" : "Subscribe"}
+                    </Link>
+                }
                 tagline="Account billing"
                 title={
                     hasSubscription
