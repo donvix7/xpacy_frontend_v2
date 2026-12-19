@@ -24,10 +24,9 @@ import AppHeader from "@/app/_components/AppHeader";
 import Footer from "@/app/_components/Footer";
 import PropertyDetailsHeader from "@/app/_components/PropertyDetailsHeader";
 import PropertySavedIcon from "@/app/_components/ProperySavedIcon";
-import ListingPropertyUnitsSection from "@/app/_components/ListingPropertyUnitsSection";
+import ListingMediaGallery from "@/app/_components/ListingMediaGallery";
 import ListingCommentsSection from "@/app/_components/ListingCommentsSection";
 import ListingBookingModal from "@/app/_components/ListingBookingModal";
-import UnitMediaSection from "@/app/_components/UnitMediaSection";
 import {
   getSingleListing,
   getPropertyById,
@@ -376,9 +375,9 @@ export default async function PublicListingDetailsPage({ params, searchParams })
           <PropertySavedIcon propertyId={listing.propertyId || listing.id} />
         </PropertyDetailsHeader>
 
-        {/* Photo Gallery matching PropertyPhotoSection */}
-        <div className="grid min-w-0 auto-rows-[130px] grid-cols-2 gap-2 sm:gap-3 md:auto-rows-auto md:grid-cols-4 md:grid-rows-3 md:gap-6">
-          <div className="relative col-span-2 row-span-2 h-[260px] md:col-span-3 md:row-span-3 md:h-[520px] overflow-hidden rounded-xl bg-gray-100">
+        {/* Hero Image + Side Media Gallery */}
+        <div className="grid min-w-0 grid-cols-1 gap-4 sm:gap-5 md:grid-cols-4 md:gap-6">
+          <div className="relative h-[280px] overflow-hidden rounded-2xl border border-line bg-soft sm:h-[360px] md:col-span-3 md:h-[520px]">
             <Image
               fill
               src={images[0] || DEFAULT_PROPERTY_IMAGE}
@@ -387,25 +386,13 @@ export default async function PublicListingDetailsPage({ params, searchParams })
               className="object-cover"
             />
           </div>
-          {images.slice(1, 4).map((img, i) => (
-            <div key={img || i} className="relative min-h-0 overflow-hidden rounded-xl bg-gray-100">
-              <Image
-                fill
-                src={img}
-                unoptimized
-                alt={`${title} photo ${i + 2}`}
-                className="object-cover"
-              />
-            </div>
-          ))}
-          {images.length <= 1 && (
-            <div className="hidden md:flex md:row-span-3 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-gray-200 bg-gray-50/70 p-4 text-center text-gray-400">
-              <Sparkles className="h-7 w-7 opacity-60" />
-              <span className="text-xs font-medium">
-                {unit?.unitNumber ? `Unit ${unit.unitNumber}` : categoryLabel}
-              </span>
-            </div>
-          )}
+          <div className="md:col-span-1 md:h-[520px]">
+            <ListingMediaGallery
+              media={allListingMedia}
+              title={title}
+              className="h-full"
+            />
+          </div>
         </div>
 
         {/* Main 4-Column Layout matching Shortlet page */}
@@ -567,20 +554,46 @@ export default async function PublicListingDetailsPage({ params, searchParams })
                 </div>
 
                 <div className="flex flex-col gap-2.5">
-                  <ListingBookingModal
-                    listingId={String(resolvedListingId || "")}
-                    unitId={String(effectiveUnitId || "")}
-                    propertyId={String(resolvedPropertyId || "")}
-                    organizationId={organizationId}
-                    listingType={kind}
-                    price={listing.price ?? null}
-                    currency={currency}
-                    isAuthenticated={isAuthenticated}
-                    initialBookings={[
-                      ...(Array.isArray(listing?.bookings) ? listing.bookings : []),
-                      ...(Array.isArray(unit?.bookings) ? unit.bookings : []),
-                    ]}
-                  />
+                  {(() => {
+                    const rawAvailableFrom =
+                      (listing?.availability &&
+                      typeof listing.availability === "object"
+                        ? listing.availability.availableFrom ||
+                          listing.availability.available_from ||
+                          listing.availability.from ||
+                          listing.availability.startDate ||
+                          listing.availability.start_date
+                        : null) ||
+                      listing?.availableFrom ||
+                      listing?.available_from ||
+                      unit?.availableFrom ||
+                      unit?.available_from ||
+                      property?.availableFrom ||
+                      property?.available_from ||
+                      null;
+
+                    return (
+                      <ListingBookingModal
+                        listingId={String(resolvedListingId || "")}
+                        unitId={String(effectiveUnitId || "")}
+                        propertyId={String(resolvedPropertyId || "")}
+                        organizationId={organizationId}
+                        listingType={kind}
+                        price={listing.price ?? null}
+                        currency={currency}
+                        isAuthenticated={isAuthenticated}
+                        availableFrom={
+                          rawAvailableFrom ? String(rawAvailableFrom) : null
+                        }
+                        initialBookings={[
+                          ...(Array.isArray(listing?.bookings)
+                            ? listing.bookings
+                            : []),
+                          ...(Array.isArray(unit?.bookings) ? unit.bookings : []),
+                        ]}
+                      />
+                    );
+                  })()}
 
                   <Link
                     href={backHref}
@@ -664,27 +677,8 @@ export default async function PublicListingDetailsPage({ params, searchParams })
                 </div>
 
               </div>
-              <ListingPropertyUnitsSection
-                units={propertyUnits}
-                propertyListings={propertyListings}
-                currency={currency}
-                listingId={resolvedListingId}
-                organizationId={organizationId}
-              />
             </div>
           </aside>
-        </div>
-
-        {/* Media */}
-        <div className="pt-2">
-          <UnitMediaSection
-            media={allListingMedia}
-            propertyId={String(resolvedPropertyId || "")}
-            unitId={String(resolvedUnitId || "")}
-            unitLabel={title}
-            baseHref=""
-            canManage={false}
-          />
         </div>
       </main>
       <Footer />

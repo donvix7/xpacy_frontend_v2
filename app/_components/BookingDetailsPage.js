@@ -1,0 +1,113 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ChevronLeft, Calendar, Clock, Home, Users, Receipt, Tag, Wallet } from "lucide-react";
+import { getBookingDetails, getBookingNames } from "@/app/_lib/booking-details";
+import { formatCurrency } from "@/app/_lib/utils";
+import StatusChips from "./StatusChips";
+import HeroBand from "./HeroBand";
+import DashboardGridItem from "./DashboardGridItems";
+
+function formatDate(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("en-NG", {
+    day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit",
+  });
+}
+
+function titleCase(value) {
+  return value ? String(value).replace(/[_-]+/g, " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) : "—";
+}
+
+function DetailsTable({ rows }) {
+  const visible = rows.filter((row) => row.value != null && row.value !== "" && row.value !== "—");
+  if (!visible.length) return <p className="text-sm text-mute">No details available.</p>;
+  return (
+    <div className="overflow-x-auto rounded-xl border border-line">
+      <table className="w-full text-left text-sm">
+        <thead className="bg-soft/60 text-xs uppercase tracking-wider text-mute">
+          <tr><th className="px-4 py-3 font-semibold">Field</th><th className="px-4 py-3 font-semibold">Details</th></tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {visible.map(({ label, value, icon: Icon }) => (
+            <tr key={label}>
+              <th scope="row" className="px-4 py-3 font-medium text-mute">
+                <span className="flex items-center gap-2.5">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary"><Icon className="h-3.5 w-3.5" aria-hidden="true" /></span>
+                  {label}
+                </span>
+              </th>
+              <td className="px-4 py-3 font-medium text-ink">{value}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export default async function BookingDetailsPage({ id, role }) {
+  const booking = await getBookingDetails(id);
+  if (!booking) notFound();
+  const names = await getBookingNames(booking);
+  const currency = booking.currency || "NGN";
+  const money = (value) => value == null ? "—" : formatCurrency(value, currency);
+  const property = booking.property || {};
+  const unit = booking.unit || {};
+  const listing = booking.listing || {};
+  const total = booking.total ?? booking.amount;
+  const stayRows = [
+    { label: "Property", value: property.name || names.property, icon: Home },
+    { label: "Unit", value: unit.unitNumber ? `Unit ${unit.unitNumber}` : names.unit, icon: Home },
+    { label: "Unit type", value: titleCase(unit.unitType), icon: Home },
+    { label: "Listing", value: listing.title || names.listing, icon: Tag },
+    { label: "Listing type", value: titleCase(listing.listingType), icon: Tag },
+    { label: "Check-in", value: formatDate(booking.checkIn || booking.start_date), icon: Calendar },
+    { label: "Check-out", value: formatDate(booking.checkOut || booking.end_date), icon: Clock },
+  ];
+  const guestRows = [
+    { label: "Total guests", value: booking.numberOfGuests, icon: Users },
+    { label: "Adults", value: booking.numberOfAdults, icon: Users },
+    { label: "Children", value: booking.numberOfChildren, icon: Users },
+  ];
+  const paymentRows = [
+    { label: "Payment status", value: titleCase(booking.paymentStatus || booking.payment_status), icon: Wallet },
+    { label: "Subtotal", value: money(booking.subtotal ?? booking.subTotal), icon: Receipt },
+    { label: "Discount", value: money(booking.discount), icon: Receipt },
+    { label: "Tax", value: money(booking.tax), icon: Receipt },
+    { label: "Service fee", value: money(booking.serviceFee ?? booking.service_fee), icon: Receipt },
+    { label: "Total", value: money(total), icon: Receipt },
+  ];
+  return (
+    <main className="space-y-8 p-2 sm:p-4">
+      <Link href={`/dashboard/${role}/bookings`} className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.2em] text-mute hover:text-primary">
+        <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" /> Back to bookings
+      </Link>
+      <HeroBand
+        tagline="Booking profile"
+        title={property.name || names.property || "Booking details"}
+        description={[listing.title || names.listing, property.address].filter(Boolean).join(" · ") || "Reservation overview"}
+        badge={<StatusChips status={booking.status || "PENDING"} />}
+        stats={[
+          { label: "Guests", value: booking.numberOfGuests ?? "—" },
+          { label: "Adults", value: booking.numberOfAdults ?? "—" },
+          { label: "Children", value: booking.numberOfChildren ?? "—" },
+          { label: "Total", value: money(total) },
+        ]}
+      />
+      <div className="">
+        <DashboardGridItem title="Booking details"><DetailsTable rows={stayRows} /></DashboardGridItem>
+        <div className="space-y-8">
+          <DashboardGridItem title="Payment overview"><DetailsTable rows={paymentRows} /></DashboardGridItem>
+          <DashboardGridItem title="Guest overview"><DetailsTable rows={guestRows} /></DashboardGridItem>
+        </div>
+      </div>
+      <DashboardGridItem title="Activity">
+        <DetailsTable rows={[
+          { label: "Created", value: formatDate(booking.createdAt), icon: Calendar },
+          { label: "Last updated", value: formatDate(booking.updatedAt), icon: Clock },
+        ]} />
+      </DashboardGridItem>
+    </main>
+  );
+}

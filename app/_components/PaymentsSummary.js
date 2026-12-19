@@ -14,20 +14,28 @@ export default function PaymentsSummary({
     actionHref,
 }) {
     const invoiceList = toRecordArray(invoices);
+    const getEffectiveStatus = (b) =>
+        String(
+            b?.paymentStatus || b?.payment_status || b?.status || ""
+        ).toLowerCase();
     const isPaid = (b) =>
         ["paid", "completed", "active", "confirmed", "success", "successful"].includes(
-            (b.payment_status || b.status || "").toLowerCase()
+            getEffectiveStatus(b)
         );
     const isPending = (b) =>
-        ["pending", "processing"].includes(
-            (b.payment_status || b.status || "").toLowerCase()
+        ["pending", "processing", "partially_paid", "partially paid"].includes(
+            getEffectiveStatus(b)
         );
     const isUnpaid = (b) => !isPaid(b) && !isPending(b);
 
     const counts = {
         totalRevenue: invoiceList
             .filter(isPaid)
-            .reduce((acc, curr) => acc + Number(curr.total || 0), 0),
+            .reduce(
+                (acc, curr) =>
+                    acc + Number(curr.total ?? curr.subtotal ?? curr.amount ?? 0),
+                0
+            ),
         paidCount: invoiceList.filter(isPaid).length,
         pendingCount: invoiceList.filter(isPending).length,
         unpaidCount: invoiceList.filter(isUnpaid).length,

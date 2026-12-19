@@ -18,6 +18,7 @@ import { completeProceedSelection, handleLogOut } from "@/app/_lib/action";
 import Link from "next/link";
 import Modal from "@/app/_components/Modal";
 import { ExclamationCircleIcon } from "@heroicons/react/24/outline";
+import CreateOrganizationButton from "@/app/_components/CreateOrganizationButton";
 
 const roleLabels = {
     user: "User",
@@ -43,6 +44,7 @@ const formatRoleLabel = (role) => {
 };
 
 export default function ProceedSelection({
+    canCreateOrganization = false,
     organizations = [],
     subscription = null,
     role = "user",
@@ -181,6 +183,10 @@ export default function ProceedSelection({
                                 : `Select an organization to open its workspace, or continue to your ${roleLabel.toLowerCase()} dashboard.`}
                         </p>
                     </div>
+                </div>
+
+                <div className="flex flex-wrap justify-end gap-3">
+                    <CreateOrganizationButton canCreate={canCreateOrganization} onHero />
                 </div>
 
                 {/* Selected Organization Subscription status indicator (owners only) */}

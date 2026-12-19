@@ -17,10 +17,10 @@ import {
 import toast from "react-hot-toast";
 import { ArrowUpRight, Calendar } from "lucide-react";
 import Modal from "@/app/_components/Modal";
+import CancellationPolicyModal from "@/app/_components/CancellationPolicyModal";
 import LoginForm from "@/app/_components/LoginForm";
 import CustomCheckbox from "@/app/_components/CustomCheckbox";
 import SpinnerMini from "@/app/_components/SpinnerMini";
-import { createInvoice, createPropertyBooking, initializeGatewayPayment } from "@/app/_lib/action";
 import { getPropertyBookingsForCalendar } from "@/app/_lib/form-data-actions";
 import { formatCurrency } from "@/app/_lib/utils";
 
@@ -68,6 +68,16 @@ function parseFlexibleDate(value) {
   }
   const str = String(value).trim();
   if (!str) return null;
+
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str);
+  if (isoMatch) {
+    const localDate = new Date(
+      Number(isoMatch[1]),
+      Number(isoMatch[2]) - 1,
+      Number(isoMatch[3])
+    );
+    if (!Number.isNaN(localDate.getTime())) return startOfDay(localDate);
+  }
 
   if (/^\d{2}-\d{2}-\d{4}$/.test(str)) {
     const parsed = parse(str, "dd-MM-yyyy", new Date());
@@ -126,6 +136,8 @@ function ListingBookingDayPicker({
   listingType,
   price,
   currency = "NGN",
+  availableFrom = null,
+  cancellationPolicy = null,
   initialBookings = [],
 }) {
   const router = useRouter();
@@ -158,6 +170,9 @@ function ListingBookingDayPicker({
   const [specialRequests, setSpecialRequests] = useState("");
   const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [paymentMethod, setPaymentMethod] = useState("NOMBA");
+  const [showCancelPolicyModal, setShowCancelPolicyModal] = useState(false);
+  const [pendingCheckoutParams, setPendingCheckoutParams] = useState(null);
+  const [pendingCutoffDate, setPendingCutoffDate] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -198,15 +213,27 @@ function ListingBookingDayPicker({
     };
   }, [propertyId]);
 
+  const today = useMemo(() => startOfDay(new Date()), []);
+  const availableFromDate = useMemo(
+    () => parseFlexibleDate(availableFrom),
+    [availableFrom]
+  );
+  const isFutureAvailableFrom = Boolean(
+    availableFromDate && isBefore(today, availableFromDate)
+  );
+  const minSelectableDate = isFutureAvailableFrom ? availableFromDate : today;
+
   const bookedDates = useMemo(
     () => extractBookedDates(bookings, unitId),
     [bookings, unitId]
   );
 
   const disabledDays = useMemo(() => {
-    const today = startOfDay(new Date());
-    return [(currDate) => isBefore(startOfDay(currDate), today), ...bookedDates];
-  }, [bookedDates]);
+    return [
+      (currDate) => isBefore(startOfDay(currDate), minSelectableDate),
+      ...bookedDates,
+    ];
+  }, [bookedDates, minSelectableDate]);
 
   const nightsCount = useMemo(() => {
     if (isInspection || !selected?.from || !selected?.to) return 0;
@@ -239,9 +266,25 @@ function ListingBookingDayPicker({
         toast.error("Please choose an inspection date");
         return;
       }
+      if (isBefore(startOfDay(selected), minSelectableDate)) {
+        toast.error(
+          isFutureAvailableFrom
+            ? `This listing is available from ${format(minSelectableDate, "dd MMM yyyy")}.`
+            : "You cannot select a past date."
+        );
+        return;
+      }
     } else {
       if (!selected?.from || !selected?.to) {
         toast.error("Please choose check-in and check-out dates");
+        return;
+      }
+      if (isBefore(startOfDay(selected.from), minSelectableDate)) {
+        toast.error(
+          isFutureAvailableFrom
+            ? `This listing is available from ${format(minSelectableDate, "dd MMM yyyy")}.`
+            : "You cannot select a past date."
+        );
         return;
       }
       if (differenceInCalendarDays(selected.to, selected.from) < 1) {
@@ -280,163 +323,66 @@ function ListingBookingDayPicker({
       checkOutDate.setHours(11, 0, 0, 0);
     }
 
-    const combinedRequestParts = [];
-    if (isBuy) {
-      const slotLabel =
-        INSPECTION_SLOTS.find((s) => s.id === inspectionSlot)?.label || "";
-      combinedRequestParts.push(
-        `Purchase Inquiry${slotLabel ? ` · Slot: ${slotLabel}` : ""} · Financing: ${financingOption}`
-      );
-    } else if (isInspection) {
-      const slotLabel =
-        INSPECTION_SLOTS.find((s) => s.id === inspectionSlot)?.label || "";
-      combinedRequestParts.push(
-        `Rent Inspection${slotLabel ? ` · Slot: ${slotLabel}` : ""} · Plan: ${
-          rentPaymentPlan === "monthly" ? "Monthly" : "Yearly"
-        }`
-      );
-      if (preferredMoveIn) {
-        combinedRequestParts.push(`Preferred move-in: ${preferredMoveIn}`);
+    const slotLabel = isInspection
+      ? INSPECTION_SLOTS.find((s) => s.id === inspectionSlot)?.label || ""
+      : "";
+
+    const params = new URLSearchParams();
+    params.set("unitId", String(unitId));
+    params.set("flowType", flowType);
+    params.set("listingType", String(listingType || ""));
+    params.set("checkIn", checkInDate.toISOString());
+    params.set("checkOut", checkOutDate.toISOString());
+    params.set("adults", String(parsedAdults));
+    params.set("children", String(parsedChildren));
+    params.set("currency", String(currency || "NGN"));
+
+    if (isInspection) {
+      params.set("slot", String(inspectionSlot || "morning"));
+      if (slotLabel) params.set("slotLabel", slotLabel);
+      if (isBuy) {
+        params.set("financingOption", financingOption);
+      } else {
+        params.set("rentPaymentPlan", rentPaymentPlan);
+        if (preferredMoveIn) params.set("preferredMoveIn", preferredMoveIn);
       }
-    } else if (bookingReason) {
-      combinedRequestParts.push(`Reason: ${bookingReason}`);
+    } else {
+      params.set("nights", String(nightsCount));
+      params.set("unitPrice", String(Number(price) || 0));
+      params.set(
+        "total",
+        String(Number(price) > 0 && nightsCount > 0 ? Number(price) * nightsCount : 0)
+      );
+      if (bookingReason) params.set("reason", bookingReason);
     }
 
     if (specialRequests.trim()) {
-      combinedRequestParts.push(specialRequests.trim());
+      params.set("specialRequests", specialRequests.trim());
     }
 
-    startTransition(async () => {
-      try {
-        const res = await createPropertyBooking(
-          {
-            unitId,
-            listingId,
-            checkIn: checkInDate.toISOString(),
-            checkOut: checkOutDate.toISOString(),
-            numberOfGuests: totalGuests,
-            numberOfAdults: parsedAdults,
-            numberOfChildren: parsedChildren,
-            specialRequests: combinedRequestParts.join(" — "),
-          },
-          propertyId
-        );
+    if (isShortlet) {
+      setPendingCheckoutParams(params.toString());
+      setPendingCutoffDate(checkInDate.toISOString());
+      setShowCancelPolicyModal(true);
+      return;
+    }
 
-        if (res?.success) {
-          if (isShortlet && Number(price) > 0) {
-            const booking = res?.data || {};
-            const bookingId = booking?.id || booking?._id || booking?.bookingId || booking?.booking?.id || booking?.booking?._id || booking?.booking?.bookingId || "";
-            if (!bookingId) {
-              toast.error("Booking was saved, but the server did not return a booking reference for payment. Contact the property team to complete payment.", { duration: 8000 });
-              onClose?.();
-              router.refresh();
-              return;
-            }
-            let invoiceId =
-              booking?.invoiceId ||
-              booking?.invoice?.id ||
-              booking?.invoice?._id ||
-              booking?.booking?.invoiceId ||
-              booking?.booking?.invoice?.id ||
-              booking?.booking?.invoice?._id ||
-              "";
-            if (!invoiceId) {
-              const bookingTotal = Number(price) * nightsCount;
-              const createdInvoice = await createInvoice(
-                {
-                  propertyId,
-                  unitId,
-                  type: "BOOKING",
-                  items: [
-                    {
-                      description: `Shortlet booking: ${checkInDate.toLocaleDateString()} – ${checkOutDate.toLocaleDateString()}`,
-                      quantity: nightsCount,
-                      unitPrice: Number(price),
-                    },
-                  ],
-                  subtotal: bookingTotal,
-                  tax: 0,
-                  discount: 0,
-                  total: bookingTotal,
-                  currency,
-                  dueDate: new Date().toISOString(),
-                },
-                organizationId
-              );
-              invoiceId =
-                createdInvoice?.id ||
-                createdInvoice?._id ||
-                createdInvoice?.invoiceId ||
-                createdInvoice?.invoice?.id ||
-                createdInvoice?.invoice?._id ||
-                createdInvoice?.data?.id ||
-                createdInvoice?.data?._id ||
-                "";
-            }
-            if (!invoiceId) {
-              toast.error("Booking was saved, but the invoice service did not return an invoice ID. Contact the property team to complete payment.", { duration: 8000 });
-              onClose?.();
-              router.refresh();
-              return;
-            }
-            const payment = await initializeGatewayPayment({
-              invoiceId,
-              amount: Number(price) * nightsCount,
-              currency,
-              method: paymentMethod,
-              purpose: "BOOKING",
-              metadata: {
-                type: "BOOKING",
-                bookingId,
-                listingId,
-                unitId,
-                propertyId,
-                checkIn: checkInDate.toISOString(),
-                checkOut: checkOutDate.toISOString(),
-                numberOfGuests: totalGuests,
-              },
-            });
-
-            if (payment?.success && payment?.checkoutUrl) {
-              toast.success("Booking saved. Complete payment to confirm your stay.");
-              window.location.assign(payment.checkoutUrl);
-              return;
-            }
-
-            toast.error(
-              `Your booking was saved, but checkout could not start: ${payment?.message || "payment link unavailable"}. Contact the property team to complete payment.`,
-              { duration: 8000 }
-            );
-            onClose?.();
-            router.refresh();
-            return;
-          }
-
-          toast.success(
-            res.message ||
-              (isBuy
-                ? "Sales inspection requested successfully!"
-                : isInspection
-                  ? "Inspection booked successfully!"
-                  : "Booking created successfully!")
-          );
-          onClose?.();
-          router.refresh();
-        } else {
-          toast.error(
-            res?.message ||
-              "Failed to create booking. This date may already be taken."
-          );
-        }
-      } catch (error) {
-        toast.error(
-          error?.message || "An unexpected error occurred during booking."
-        );
-      }
+    const queryStr = params.toString();
+    startTransition(() => {
+      onClose?.();
+      router.push(`/listings/${encodeURIComponent(listingId)}/checkout?${queryStr}`);
     });
   };
 
-  const today = startOfDay(new Date());
+  const handleProceedToCheckout = () => {
+    if (!pendingCheckoutParams) return;
+    const queryStr = pendingCheckoutParams;
+    setShowCancelPolicyModal(false);
+    startTransition(() => {
+      onClose?.();
+      router.push(`/listings/${encodeURIComponent(listingId)}/checkout?${queryStr}`);
+    });
+  };
 
   const modalTitle = isShortlet
     ? "Select booking dates"
@@ -469,19 +415,30 @@ function ListingBookingDayPicker({
         className="flex flex-col gap-4 overflow-y-auto pr-1"
         onSubmit={handleSubmit}
       >
+        {isFutureAvailableFrom && (
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 font-sans text-xs font-medium text-amber-800 dark:text-amber-200">
+            Available from {format(minSelectableDate, "dd MMM yyyy")} · Earlier dates cannot be booked.
+          </div>
+        )}
+
         <div className="flex min-h-[290px] w-full items-center justify-center rounded-xl border border-line bg-surface/50 p-2">
           {isLoadingDates ? (
             <SpinnerMini />
           ) : (
             <DayPicker
               animate
+              defaultMonth={minSelectableDate}
               mode={isInspection ? "single" : "range"}
               selected={selected}
               onSelect={(val) => {
                 if (isInspection) {
                   if (val) {
-                    if (isBefore(startOfDay(val), today)) {
-                      toast.error("You cannot select a past date.");
+                    if (isBefore(startOfDay(val), minSelectableDate)) {
+                      toast.error(
+                        isFutureAvailableFrom
+                          ? `This listing is available from ${format(minSelectableDate, "dd MMM yyyy")}.`
+                          : "You cannot select a past date."
+                      );
                       return;
                     }
                     if (bookedDates.some((booked) => isSameDay(booked, val))) {
@@ -494,20 +451,30 @@ function ListingBookingDayPicker({
                   setSelected(val);
                 } else {
                   const range = val;
+                  if (range?.from && isBefore(startOfDay(range.from), minSelectableDate)) {
+                    toast.error(
+                      isFutureAvailableFrom
+                        ? `This listing is available from ${format(minSelectableDate, "dd MMM yyyy")}.`
+                        : "You cannot select a past date."
+                    );
+                    return;
+                  }
                   if (range?.from && range?.to) {
                     const days = eachDayOfInterval({
                       start: range.from,
                       end: range.to,
                     });
                     const isInvalid = days.some((day) => {
-                      if (isBefore(startOfDay(day), today)) return true;
+                      if (isBefore(startOfDay(day), minSelectableDate)) return true;
                       return bookedDates.some((booked) =>
                         isSameDay(booked, day)
                       );
                     });
                     if (isInvalid) {
                       toast.error(
-                        "You cannot select a range that includes already booked dates."
+                        isFutureAvailableFrom
+                          ? `Dates must be on or after ${format(minSelectableDate, "dd MMM yyyy")} and exclude already booked dates.`
+                          : "You cannot select a range that includes already booked dates."
                       );
                       return;
                     }
@@ -680,6 +647,7 @@ function ListingBookingDayPicker({
                   <input
                     id="rent-movein"
                     type="date"
+                    min={format(minSelectableDate, "yyyy-MM-dd")}
                     value={preferredMoveIn}
                     onChange={(e) => setPreferredMoveIn(e.target.value)}
                     className="rounded-lg border border-line bg-card px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none"
@@ -722,7 +690,7 @@ function ListingBookingDayPicker({
             label={
               <p>
                 I agree to the{" "}
-                <Link href="#" className="font-bold text-primary">
+                <Link href="/terms" className="font-bold text-primary hover:underline">
                   Terms and Conditions
                 </Link>
               </p>
@@ -748,6 +716,22 @@ function ListingBookingDayPicker({
           </button>
         </div>
       </form>
+
+      {isShortlet && (
+        <CancellationPolicyModal
+          open={showCancelPolicyModal}
+          onClose={() => {
+            setShowCancelPolicyModal(false);
+            setPendingCheckoutParams(null);
+          }}
+          onContinue={pendingCheckoutParams ? handleProceedToCheckout : undefined}
+          cutoffDate={pendingCutoffDate}
+          cancellationPolicy={cancellationPolicy}
+          isInspection={false}
+          isPending={isPending}
+          continueLabel="Continue to payment"
+        />
+      )}
     </div>
   );
 }
@@ -761,6 +745,8 @@ export default function ListingBookingModal({
   price = null,
   currency = "NGN",
   isAuthenticated = false,
+  availableFrom = null,
+  cancellationPolicy = null,
   initialBookings = [],
 }) {
   const pathname = usePathname();
@@ -804,6 +790,8 @@ export default function ListingBookingModal({
           listingType={listingType}
           price={price}
           currency={currency}
+          availableFrom={availableFrom}
+          cancellationPolicy={cancellationPolicy}
           initialBookings={initialBookings}
         />
       </Modal.Window>

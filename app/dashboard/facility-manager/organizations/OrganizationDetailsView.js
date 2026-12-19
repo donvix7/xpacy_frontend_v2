@@ -28,6 +28,8 @@ import StatusChips from "@/app/_components/StatusChips";
 import CopyButton from "@/app/_components/CopyButton";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
+import CreateOrganizationButton from "@/app/_components/CreateOrganizationButton";
+import { hasActiveAccountSubscription } from "@/app/_lib/organization-creation";
 
 // ---------- Helpers ----------
 
@@ -228,6 +230,7 @@ export default async function OrganizationDetailsView({
         getOrganizationMembers(orgId),
         getAuditLogs({ organizationId: orgId }).catch(() => []),
     ]);
+    const canCreateOrganization = await hasActiveAccountSubscription();
     const dataErrorMessages = getSettledErrorMessages(results.slice(0, 3));
 
     const result = results[0].status === "fulfilled" ? results[0].value : null;
@@ -352,6 +355,7 @@ export default async function OrganizationDetailsView({
 
                         <div className="flex flex-wrap items-center gap-2">
                             <StatusChips status={status} />
+                            <CreateOrganizationButton canCreate={canCreateOrganization} onHero />
                         </div>
                     </div>
 

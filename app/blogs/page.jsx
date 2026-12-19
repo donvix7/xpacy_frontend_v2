@@ -1,5 +1,6 @@
 import AppHeader from "../_components/AppHeader";
 import Footer from "../_components/Footer";
+import { BUILT_IN_JOURNALS } from "../_lib/built-in-journals";
 import { getBlogs } from "../_lib/data-services";
 import JournalClient from "./JournalClient";
 
@@ -24,7 +25,16 @@ function unwrapBlogsList(payload) {
 
 export default async function BlogsPage() {
   const blogs = await getBlogs().catch(() => []);
-  const blogList = unwrapBlogsList(blogs);
+  const fetchedList = unwrapBlogsList(blogs);
+  const existingKeys = new Set(
+    fetchedList.flatMap((b) => [b?.id, b?.slug].filter(Boolean).map((v) => String(v).toLowerCase()))
+  );
+  const extraJournals = BUILT_IN_JOURNALS.filter(
+    (j) =>
+      !existingKeys.has(String(j.id).toLowerCase()) &&
+      !existingKeys.has(String(j.slug).toLowerCase())
+  );
+  const blogList = [...fetchedList, ...extraJournals];
 
   return (
     <div className="min-h-screen bg-canvas text-ink">

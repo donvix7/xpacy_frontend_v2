@@ -30,7 +30,7 @@ const getPlanLabel = (value) => PLAN_NAMES[value] || String(value || "")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
 
-export default function CreateOrganizationForm({ selectedPlan = "" }) {
+export default function CreateOrganizationForm({ selectedPlan = "", hasActiveSubscription = false }) {
     const router = useRouter();
     const [slugSuffix] = useState(() => randomAlphaNum(5));
     const [values, setValues] = useState(emptyDraft);
@@ -71,7 +71,7 @@ export default function CreateOrganizationForm({ selectedPlan = "" }) {
             slug: values.slug || buildAutoSlug(values.name, slugSuffix),
         };
         sessionStorage.setItem(DRAFT_KEY, JSON.stringify(nextValues));
-        if (!hasSelectedPlan) {
+        if (!hasSelectedPlan && !hasActiveSubscription) {
             router.push("/dashboard/user/subscriptions?returnTo=%2Fdashboard%2Fuser%2Fcreate-organization");
             return;
         }
@@ -92,8 +92,8 @@ export default function CreateOrganizationForm({ selectedPlan = "" }) {
         <form onSubmit={submit} className="w-full max-w-3xl space-y-6 rounded-2xl border border-gray-100 bg-white p-5 shadow-sm sm:p-8">
             <div className={`flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${hasSelectedPlan ? "border-secondary-100 bg-secondary-100" : "border-primary-100 bg-primary-50"}`}>
                 <div>
-                    <p className="text-sm font-bold text-primary">{hasSelectedPlan ? `Selected plan: ${getPlanLabel(selectedPlan)}` : "Choose a plan to continue"}</p>
-                    <p className="mt-1 text-xs text-gray-600">{hasSelectedPlan ? "Your plan selection is saved. Payment or trial activation must be confirmed before you can finish." : "You can fill in your details now, then select a plan before finishing."}</p>
+                    <p className="text-sm font-bold text-primary">{hasActiveSubscription ? "Active subscription" : hasSelectedPlan ? `Selected plan: ${getPlanLabel(selectedPlan)}` : "Choose a plan to continue"}</p>
+                    <p className="mt-1 text-xs text-gray-600">{hasActiveSubscription ? "Your subscription is active. You can continue with organization setup." : hasSelectedPlan ? "Your plan selection is saved. Payment or trial activation must be confirmed before you can finish." : "You can fill in your details now, then select a plan before finishing."}</p>
                 </div>
                 <Link href="/dashboard/user/subscriptions?returnTo=%2Fdashboard%2Fuser%2Fcreate-organization" className="text-sm font-bold text-primary underline underline-offset-4">{hasSelectedPlan ? "Change plan" : "Choose plan"}</Link>
             </div>

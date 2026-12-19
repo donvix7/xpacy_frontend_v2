@@ -67,7 +67,7 @@ const BILLING_CYCLES = [
 export default function PricingCards({
   plans,
   selectedPlan,
-  returnTo = "/dashboard/user/create-organization",
+  returnTo = "/admin/add-new-organization",
   canClaimTrial,
   organizationId = "",
   virtualAccount = null,

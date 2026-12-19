@@ -26,7 +26,7 @@ const MobileHeaderCta = async () => {
                     </li>
                     {dashboardRole === "user" && (
                         <li className="p-3.5 text-sm font-semibold text-side-active hover:bg-soft transition-colors">
-                            <Link href="/dashboard/user/create-organization">Create Organization</Link>
+                            <Link href="/admin/add-new-organization">Create Organization</Link>
                         </li>
                     )}
                 </>

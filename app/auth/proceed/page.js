@@ -10,6 +10,7 @@ import { findCurrentUserOrganizationRole } from "@/app/_lib/organization-members
 import { parseUserFlags } from "@/app/_lib/role-routing";
 import { toDataServiceError } from "@/app/_lib/api-error";
 import ProceedSelection from "./ProceedSelection";
+import { hasActiveAccountSubscription } from "@/app/_lib/organization-creation";
 
 const getOrganizations = (response) => {
     const candidates = [
@@ -168,6 +169,7 @@ export default async function ProceedPage({ searchParams }) {
 
     return (
         <ProceedSelection
+            canCreateOrganization={await hasActiveAccountSubscription()}
             organizations={listedOrganizations}
             role={role}
             currentUserId={currentUserId}

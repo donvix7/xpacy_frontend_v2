@@ -2,6 +2,7 @@ import "@/app/_styles/global.css";
 import {Toaster} from "react-hot-toast";
 import { UserProvider } from "./_context/UserContext";
 import TokenRefreshModal from "./_components/TokenRefreshModal";
+import GlobalTooltipProvider from "./_components/GlobalTooltipProvider";
 export const metadata = {
   title: {
     template: "%s | Xpacy",
@@ -27,6 +28,7 @@ export default function RootLayout({ children }) {
           {children}
           <TokenRefreshModal />
         </UserProvider>
+        <GlobalTooltipProvider />
       <Toaster
           position="top-center"
           gutter={12}

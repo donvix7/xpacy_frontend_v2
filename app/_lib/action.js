@@ -4,7 +4,8 @@ import { NextResponse } from "next/server";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers"
 import { revalidatePath, revalidateTag } from "next/cache";
-import { getOrganizationMembers, getAccountSubscriptions, getOrganizationSubscription, getOrganizationMedia, getAllUnits, getAllMedia, getInvoiceById, getUserProfile, getSingleListing } from "./data-services";
+import { getOrganizationMembers, getAccountSubscriptions, getOrganizationSubscription, getOrganizationMedia, getAllUnits, getAllMedia, getInvoiceById, getUserProfile, getSingleListing, getPublicListingsForProperty } from "./data-services";
+import { hasActiveAccountSubscription } from "./organization-creation";
 import { findCurrentUserOrganizationRole, getOrganizationMemberRole, normalizeOrganizationMembers } from "./organization-members";
 import { getDashboardPath, getDashboardRole, parseUserFlags } from "./role-routing";
 import { toDataServiceError } from "./api-error";
@@ -558,17 +559,18 @@ export async function createOrganizationForCurrentUser(data) {
   if (!token) return { success: false, message: "Please log in to create an organization." };
   const selectedPlan = cookieStore.get("organizationSubscriptionPlan")?.value;
   const selectedPlanId = cookieStore.get("organizationSubscriptionPlanId")?.value || "";
-  if (!isValidOrganizationPlanSlug(selectedPlan)) {
+  const existingActiveSubscription = await hasActiveAccountSubscription();
+  if (!existingActiveSubscription && !isValidOrganizationPlanSlug(selectedPlan)) {
     return { success: false, message: "Choose an organization subscription plan before completing setup." };
   }
   const freeActivation = cookieStore.get("organizationSubscriptionPaymentVerified")?.value === "free";
-  if (!freeActivation && !(await isPaymentReferenceConfirmed(cookieStore.get("pendingSubscriptionReference")?.value))) {
+  if (!existingActiveSubscription && !freeActivation && !(await isPaymentReferenceConfirmed(cookieStore.get("pendingSubscriptionReference")?.value))) {
     return {
       success: false,
       message: "Payment is not confirmed yet. Complete checkout and try again after the provider confirms it.",
     };
   }
-  if (!(await hasActiveAccountSubscriptionForPlan(selectedPlan, selectedPlanId))) {
+  if (!existingActiveSubscription && !(await hasActiveAccountSubscriptionForPlan(selectedPlan, selectedPlanId))) {
     return {
       success: false,
       message: "We have not confirmed an active subscription for this plan yet. Complete checkout and wait for the payment confirmation before finishing organization setup.",
@@ -650,9 +652,9 @@ export async function selectOrganizationSubscriptionPlan(formData) {
   const token = cookieStore.get("token")?.value;
   const planId = String(formData.get("planId") || "");
   const requestedReturnTo = String(formData.get("returnTo") || "");
-  const returnTo = requestedReturnTo.startsWith("/dashboard/user/create-organization")
+  const returnTo = requestedReturnTo.startsWith("/admin/add-new-organization")
     ? requestedReturnTo
-    : "/dashboard/user/create-organization";
+    : "/admin/add-new-organization";
 
   if (!token) {
     redirect(`/auth/log-in?redirectUrl=${encodeURIComponent(returnTo)}`);
@@ -838,26 +840,7 @@ export async function handleSaveProperty(id) {
 }
 
 export async function handleBookProperty(id) {
-  const cookiesStore = await cookies();
-  const token = cookiesStore.get("token");
-  if (!token?.value) throw new Error("Please Log in to book this property");
-  
-  try {
-    const res = await safeFetch(`${URL}/user/create-booking`, {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${token?.value}`,
-        "Content-type": "application/json",
-      },
-      body: JSON.stringify({ propertyId: id })
-    });
-    
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.message || "Failed to book property");
-    return data;
-  } catch (error) {
-    throw error;
-  }
+  throw new Error("Select a listing, unit and booking dates to continue.");
 }
 
 
@@ -1009,37 +992,21 @@ export async function updateUserPassword(userData) {
 
 
 export async function createBooking(formData) {
-  try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("token");
-    if (!token?.value) return { success: false, message: "Please Log in to continue" };
-    
-    const response = await safeFetch(`${URL}/user/create-booking`, {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${token?.value}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ 
-        ...formData,
-        propertyId: formData.propertyId || formData.property_id 
-      })
-    });
-    
-    const data = await response.json();
-    
-    if (!response.ok) {
-      return { 
-        success: false, 
-        message: data.message || "Failed to create booking. This date may already be taken." 
-      };
-    }
-
-    return { success: true, ...data };
-  } catch (error) {
-    return { success: false, message: error.message || "Server error while creating booking" };
-  }
+  return createPropertyBooking(formData, formData?.propertyId || formData?.property_id || null);
 };
+
+export async function getBookingListingOptions(propertyId) {
+  if (!propertyId) return [];
+  const result = await getPublicListingsForProperty(propertyId);
+  return (Array.isArray(result?.listings) ? result.listings : [])
+    .map((listing) => ({
+      listingId: String(listing?.id || listing?._id || ""),
+      unitId: String(listing?.unitId || listing?.unit?.id || listing?.unit?._id || ""),
+      label: [listing?.title || listing?.listingType || "Listing", listing?.unit?.unitNumber && `Unit ${listing.unit.unitNumber}`].filter(Boolean).join(" · "),
+      status: String(listing?.status || "").toUpperCase(),
+    }))
+    .filter((listing) => listing.listingId && listing.unitId && (!listing.status || listing.status === "PUBLISHED"));
+}
 
 export async function handleBookService(form) {
   const cookieStore = await cookies();
@@ -2540,6 +2507,7 @@ export async function createMedia(data) {
           body: JSON.stringify(payload),
         }
       );
+      console.log(response)
 
       let resData = null;
       try {
@@ -6319,6 +6287,7 @@ export async function createPropertyBooking(bookingData, propertyId = null) {
         fetchedListing?.propertyId ||
           fetchedListing?.property?.id ||
           fetchedListing?.property?._id ||
+          fetchedListing?.unit?.propertyId ||
           ""
       ).trim();
       if (
@@ -6328,6 +6297,14 @@ export async function createPropertyBooking(bookingData, propertyId = null) {
       ) {
         resolvedPropertyId = fallbackPropId;
       }
+    }
+
+    if (!resolvedPropertyId) {
+      return {
+        success: false,
+        message: "Property ID is required to create a booking.",
+        status: 400,
+      };
     }
 
     const payload = {
@@ -6347,28 +6324,12 @@ export async function createPropertyBooking(bookingData, propertyId = null) {
       Accept: "application/json",
     };
 
-    let usedEndpoint = "https://services.xpacy.com/api/v1/bookings";
-    let response = await safeFetch(usedEndpoint, {
+    const endpoint = `https://services.xpacy.com/api/v1/properties/${encodeURIComponent(resolvedPropertyId)}/bookings`;
+    const response = await safeFetch(endpoint, {
       method: "POST",
       headers,
       body: JSON.stringify(payload),
     });
-
-    if (
-      (response.status === 404 ||
-        response.status === 405 ||
-        response.status >= 500) &&
-      resolvedPropertyId
-    ) {
-      usedEndpoint = `https://services.xpacy.com/api/v1/properties/${encodeURIComponent(resolvedPropertyId)}/bookings`;
-      response = await safeFetch(usedEndpoint, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(payload),
-      });
-    console.log('res',response)
-
-    }
 
     let resData;
     try {
@@ -6379,7 +6340,7 @@ export async function createPropertyBooking(bookingData, propertyId = null) {
 
     if (!response.ok) {
       console.error("createPropertyBooking failed:", {
-        endpoint: usedEndpoint,
+        endpoint,
         propertyId: resolvedPropertyId,
         status: response.status,
         payload,

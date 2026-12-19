@@ -4,7 +4,8 @@ import toast from "react-hot-toast"
 import { useEffect, useState, useTransition, useMemo } from "react"
 import { DayPicker } from "react-day-picker";
 import "react-day-picker/style.css";
-import { createBooking } from "../_lib/action";
+import { createPropertyBooking } from "../_lib/action";
+import BookingListingSelect from "./BookingListingSelect";
 import { getPropertyForInspection } from "../_lib/form-data-actions";
 import { useRouter } from "next/navigation";
 import CustomCheckbox from "./CustomCheckbox";
@@ -14,6 +15,7 @@ import SpinnerMini from "./SpinnerMini";
 function ScheduleInspectionForm({ onClose, properties = [] }) {
     const [selectedPropertyId, setSelectedPropertyId] = useState(properties[0]?.id || properties[0]?._id || "");
     const [selected, setSelected] = useState(undefined);
+    const [listingSelection, setListingSelection] = useState(null);
     const [isPending, startTransition] = useTransition();
     const [isLoadingDates, setIsLoadingDates] = useState(false);
     const [bookedDates, setBookedDates] = useState([]);
@@ -72,18 +74,25 @@ function ScheduleInspectionForm({ onClose, properties = [] }) {
         e.preventDefault();
 
         if (!selectedPropertyId) return toast.error("Please select a property to inspect");
+        if (!listingSelection?.listingId || !listingSelection?.unitId) return toast.error("Select a listing with a unit first.");
         if (!selected) return toast.error("Please choose an inspection date");
 
         startTransition(async () => {
             try {
-                const bookingData = {
-                    property_id: selectedPropertyId,
-                    start_date: format(selected, "dd-MM-yyyy"),
-                    end_date: format(selected, "dd-MM-yyyy"),
-                    bookingReason: "Inspection",
-                }
-
-                const data = await createBooking(bookingData);
+                const checkIn = new Date(selected);
+                const checkOut = new Date(selected);
+                checkIn.setHours(9, 0, 0, 0);
+                checkOut.setHours(10, 0, 0, 0);
+                const data = await createPropertyBooking({
+                    unitId: listingSelection.unitId,
+                    listingId: listingSelection.listingId,
+                    checkIn: checkIn.toISOString(),
+                    checkOut: checkOut.toISOString(),
+                    numberOfGuests: 1,
+                    numberOfAdults: 1,
+                    numberOfChildren: 0,
+                    specialRequests: "Inspection",
+                }, selectedPropertyId);
 
                 if (data.success) {
                     toast.success(data.message || "Inspection scheduled successfully!");
@@ -107,7 +116,7 @@ function ScheduleInspectionForm({ onClose, properties = [] }) {
                     <select
                         name="property_id"
                         value={selectedPropertyId}
-                        onChange={(e) => { setSelectedPropertyId(e.target.value); setSelected(undefined); }}
+                        onChange={(e) => { setSelectedPropertyId(e.target.value); setSelected(undefined); setListingSelection(null); }}
                         className="px-3 py-3 border border-gray-300 rounded-lg placeholder:text-gray-500"
                     >
                         {properties.length === 0 && <option value="">No properties available</option>}
@@ -118,6 +127,7 @@ function ScheduleInspectionForm({ onClose, properties = [] }) {
                         ))}
                     </select>
                 </div>
+                <BookingListingSelect propertyId={selectedPropertyId} value={listingSelection} onChange={setListingSelection} />
                 <div className="w-full flex justify-center min-h-[300px] items-center">
                     {isLoadingDates ? (
                         <SpinnerMini />

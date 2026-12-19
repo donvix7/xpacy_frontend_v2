@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { Building2, Plus } from "lucide-react";
+import { Building2 } from "lucide-react";
+import CreateOrganizationButton from "@/app/_components/CreateOrganizationButton";
+import { hasActiveAccountSubscription } from "@/app/_lib/organization-creation";
 import { getAllOrganization } from "@/app/_lib/data-services";
 import EmptyState from "@/app/_components/EmptyState";
 import OrganizationDetailsView from "./OrganizationDetailsView";
@@ -50,13 +52,7 @@ export default async function Page() {
                     >
                         Select organization
                     </Link>
-                    <Link
-                        href="/admin/add-new-organization"
-                        className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-xs font-semibold text-white transition hover:opacity-90"
-                    >
-                        <Plus className="h-4 w-4" aria-hidden="true" />
-                        Create organization
-                    </Link>
+                    <CreateOrganizationButton canCreate={await hasActiveAccountSubscription()} />
                 </div>
             </div>
         );

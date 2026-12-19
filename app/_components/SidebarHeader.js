@@ -11,6 +11,8 @@ import { UserPlus } from "lucide-react";
 import { isValidOrganizationId } from "../_lib/public-navigation";
 import { getDashboardRole } from "../_lib/role-routing";
 import ThemeToggle from "./ThemeToggle";
+import CreateOrganizationButton from "./CreateOrganizationButton";
+import { hasActiveAccountSubscription } from "../_lib/organization-creation";
 
 export default async function SidebarHeader({ role = "user", isOrganizationAdmin = false }) {
     const cookieStore = await cookies();
@@ -21,6 +23,9 @@ export default async function SidebarHeader({ role = "user", isOrganizationAdmin
     const organizationRoleIsAdmin = ["admin", "organizationadmin", "organizationadministrator", "organizationowner", "orgadmin", "owner"].includes(normalizedOrganizationRole);
     const activeOrganizationAdmin = isOrganizationAdmin || organizationRoleIsAdmin;
     const activeOrganizationId = cookieStore.get("organizationId")?.value || "";
+    const canCreateOrganization = role === "facility-manager"
+        ? await hasActiveAccountSubscription()
+        : false;
     let userHasOrganization = false;
     if (activeRole === "user") {
         const rawOrgs = await getAllOrganization().catch(() => []);
@@ -94,6 +99,7 @@ export default async function SidebarHeader({ role = "user", isOrganizationAdmin
                 )}
                 {activeRole === "facility-manager" && (
                     <>
+                        {role === "facility-manager" && <CreateOrganizationButton canCreate={canCreateOrganization} />}
                         <Link href="/auth/proceed" className="xp-btn xp-btn-fill hidden text-sm lg:inline-flex">Switch organization</Link>
                         {canCreateOwner && (
                             <Link href={createOwnerHref("/dashboard/facility-manager/overview")} className={createOwnerBtnClass}>

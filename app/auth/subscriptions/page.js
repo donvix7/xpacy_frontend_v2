@@ -3,9 +3,9 @@ import OrganizationSubscriptionPlans from "@/app/_components/OrganizationSubscri
 import AppHeader from "@/app/_components/AppHeader";
 
 function getSafeReturnTo(value) {
-  return typeof value === "string" && value.startsWith("/dashboard/user/create-organization")
+  return typeof value === "string" && value.startsWith("/admin/add-new-organization")
     ? value
-    : "/dashboard/user/create-organization";
+    : "/admin/add-new-organization";
 }
 
 export default async function SubscriptionsPage({ searchParams }) {
