@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FaEye, FaImages } from "react-icons/fa";
+import { FaBuilding, FaEdit, FaEye, FaImages } from "react-icons/fa";
 import OptionsMenu from "./OptionsMenu";
 
 export default function PropertyOptionsMenu({ id }) {
@@ -21,16 +21,41 @@ export default function PropertyOptionsMenu({ id }) {
         roleBasePath = "/dashboard/user/my-properties";
     }
 
+    if (!id) return null;
+
+    const propertyId = encodeURIComponent(String(id));
+    const propertyHref = `${roleBasePath}/${propertyId}`;
+
+    const buildingParams = new URLSearchParams({
+        propertyId: String(id),
+        returnTo: propertyHref,
+    });
+
+    const editParams = new URLSearchParams({
+        propertyId: String(id),
+        returnTo: propertyHref,
+    });
+
     const actions = [
         {
             label: "View property",
-            href: `${roleBasePath}/${id}`,
+            href: propertyHref,
             icon: <FaEye className="text-mute" />,
         },
         {
             label: "View media",
-            href: `${roleBasePath}/${id}/media`,
+            href: `${propertyHref}/media`,
             icon: <FaImages className="text-mute" />,
+        },
+        {
+            label: "Add building",
+            href: `/admin/add-new-building?${buildingParams.toString()}`,
+            icon: <FaBuilding className="text-mute" />,
+        },
+        {
+            label: "Edit property",
+            href: `/admin/add-new-property?${editParams.toString()}`,
+            icon: <FaEdit className="text-mute" />,
         },
     ];
 

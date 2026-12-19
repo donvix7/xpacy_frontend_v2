@@ -2204,6 +2204,40 @@ export async function getPropertyUnitsAction(propertyId) {
   }
 }
 
+export async function createVideoLinkMedia(url, organizationId = "") {
+  try {
+    const token = (await cookies()).get("token")?.value;
+    if (!token) return { success: false, message: "Please log in to add media." };
+    const parsed = new URL(String(url || "").trim());
+    if (!["https:", "http:"].includes(parsed.protocol)) {
+      return { success: false, message: "Enter a valid HTTP or HTTPS video link." };
+    }
+    const response = await safeFetch("https://services.xpacy.com/api/v1/media", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        url: parsed.href,
+        kind: "VIDEO",
+        ...(organizationId ? { organizationId: String(organizationId).trim() } : {}),
+      }),
+    });
+    const result = await response.json().catch(() => ({}));
+    const record = result?.data?.media || result?.data || result?.media || result;
+    const mediaId = String(record?.id || record?._id || record?.mediaId || "").trim();
+    if (!response.ok || result?.success === false || !mediaId) {
+      const message = Array.isArray(result?.message) ? result.message.join(", ") : result?.message;
+      return { success: false, message: message || "The video link could not be saved." };
+    }
+    return { success: true, mediaId, url: record?.url || parsed.href, kind: "VIDEO" };
+  } catch {
+    return { success: false, message: "Could not save the video link. Check the URL and try again." };
+  }
+}
+
 export async function uploadMediaFile(formData) {
   try {
     const cookieStore = await cookies();
@@ -2249,8 +2283,8 @@ export async function uploadMediaFile(formData) {
     const uploadSingle = async (file) => {
       const resolvedKind = inferKind(file);
       const endpoints = [
-        `https://services.xpacy.com/api/v1/media/upload?kind=${encodeURIComponent(resolvedKind)}`,
         `https://services.xpacy.com/api/v1/media?kind=${encodeURIComponent(resolvedKind)}`,
+        `https://services.xpacy.com/api/v1/media/upload?kind=${encodeURIComponent(resolvedKind)}`,
       ];
 
       let lastError = "Failed to upload file.";
@@ -2487,9 +2521,16 @@ export async function createMedia(data) {
     const touchedUnitPairs = [];
 
     for (const item of validPayloads) {
+      // Property-wide uploads are already stored in the media library by
+      // uploadMediaFile. Only unit attachments use CreatePropertyMediaDto.
+      if (!item.unitId) {
+        created.push({ mediaId: item.mediaId });
+        touchedPropertyIds.add(item.propertyId);
+        continue;
+      }
       const payload = {
         propertyId: item.propertyId,
-        ...(item.unitId ? { unitId: item.unitId } : {}),
+        unitId: item.unitId,
         mediaId: item.mediaId,
         ...(item.caption ? { caption: item.caption } : {}),
         sortOrder: item.sortOrder,

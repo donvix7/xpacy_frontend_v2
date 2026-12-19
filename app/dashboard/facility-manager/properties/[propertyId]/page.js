@@ -3,7 +3,7 @@ import { Building2, ChevronLeft } from "lucide-react";
 import {
     getPropertyById,
     getProperty,
-    getAllUnits,
+    getAllBuildings,
     getOrganizationById,
     getOrganizationMembers,
     getPropertyTenants,
@@ -74,7 +74,7 @@ export default async function Page({ params }) {
 
     const results = await Promise.allSettled([
         getPropertyById(propId).catch(() => getProperty(propId)),
-        getAllUnits(propId).catch(() => []),
+        getAllBuildings(propId),
         getPropertyTenants(propId).catch(() => []),
         getPropertyOwner().catch(() => []),
         getAllMaintenanceRequest(propId).catch(() => []),
@@ -82,7 +82,8 @@ export default async function Page({ params }) {
     ]);
     console.log("tenants",results[2])
       
-    const dataErrorMessages = getSettledErrorMessages(results.slice(0, 2));
+    const dataErrorMessages = getSettledErrorMessages(results.slice(0, 1));
+    const buildingErrorMessages = getSettledErrorMessages([results[1]]);
 
     const propResult =
         results[0].status === "fulfilled" ? results[0].value : null;
@@ -92,12 +93,12 @@ export default async function Page({ params }) {
         propResult ||
         (propId === SAMPLE_PROPERTY_DETAIL.id ? SAMPLE_PROPERTY_DETAIL : null);
 
-    const unitsRes =
+    const buildingsRes =
         results[1].status === "fulfilled" ? results[1].value : [];
-    const unitsList = Array.isArray(unitsRes)
-        ? unitsRes
-        : Array.isArray(unitsRes?.data)
-          ? unitsRes.data
+    const buildingsList = Array.isArray(buildingsRes)
+        ? buildingsRes
+        : Array.isArray(buildingsRes?.data)
+          ? buildingsRes.data
           : [];
 
     const tenantsList =
@@ -169,7 +170,8 @@ export default async function Page({ params }) {
     return (
         <PropertyDetailsView
             rawProperty={rawProperty}
-            units={unitsList}
+            buildings={buildingsList}
+            buildingErrorMessages={buildingErrorMessages}
             tenants={tenantsList}
             maintenanceRequests={maintenanceList}
             auditLogs={auditLogs}

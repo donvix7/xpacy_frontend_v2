@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DataTable from "@/app/_components/DataTable";
+import UnitOptionsMenu from "@/app/_components/UnitOptionsMenu";
 import EmptyState from "@/app/_components/EmptyState";
 import HeroBand from "@/app/_components/HeroBand";
 import DeleteBuildingButton from "@/app/_components/DeleteBuildingButton";
@@ -66,7 +67,7 @@ const unitHeaders = [
     { heading: "Type" },
     { heading: "Monthly Rent", center: true },
     { heading: "Status", center: true },
-    { heading: "" },
+    { heading: "Options" },
 ];
 
 const formatDate = (value) => {
@@ -275,12 +276,7 @@ export default async function ViewBuildingDetailsPage({ params }) {
                     </div>
                 </td>
                 <td className="p-4 text-right">
-                    <Link
-                        href={detailsHref}
-                        className="inline-flex items-center gap-1 rounded-md bg-primary-50 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary-100 transition-colors"
-                    >
-                        View details
-                    </Link>
+                    <UnitOptionsMenu propertyId={id} buildingId={currentBuildingId} unitId={unitId} baseHref={baseHref} />
                 </td>
             </tr>
         );
@@ -322,12 +318,7 @@ export default async function ViewBuildingDetailsPage({ params }) {
                 </dl>
 
                 <div className="mt-4 pt-3 border-t border-gray-100 flex justify-end">
-                    <Link
-                        href={detailsHref}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90 transition-opacity"
-                    >
-                        View details
-                    </Link>
+<UnitOptionsMenu propertyId={id} buildingId={currentBuildingId} unitId={unitId} baseHref={baseHref} />
                 </div>
             </article>
         );

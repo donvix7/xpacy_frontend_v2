@@ -433,6 +433,7 @@ export default function FacilityMediaLibrary({
           </div>
 
           <MediaAttachmentField
+            allowVideoLink
             items={mediaItems}
             onChange={setMediaItems}
             onUploadingChange={setIsUploadingBatch}

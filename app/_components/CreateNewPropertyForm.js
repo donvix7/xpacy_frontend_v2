@@ -583,7 +583,18 @@ export default function CreateNewPropertyForm({
           </FormInput>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+        <div className="flex flex-col gap-3">
+          <div className="flex justify-end">
+            <a
+              href="https://www.latlong.net"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-sm font-semibold text-primary hover:underline underline-offset-4"
+            >
+              Get Coordinates ↗
+            </a>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
           <FormInput label="Latitude (-90 to 90)" id="latitude">
             <input
               id="latitude"
@@ -613,6 +624,7 @@ export default function CreateNewPropertyForm({
               placeholder="e.g. 3.3792"
             />
           </FormInput>
+          </div>
         </div>
       </div>
 

@@ -629,6 +629,7 @@ export default function MediaForm({
                             </>
                         ) : (
                             <MediaAttachmentField
+                                allowVideoLink
                                 items={mediaItems}
                                 onChange={setMediaItems}
                                 onUploadingChange={setIsUploadingBatch}

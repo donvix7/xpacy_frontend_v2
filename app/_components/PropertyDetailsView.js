@@ -31,6 +31,7 @@ import HeroBand from "@/app/_components/HeroBand";
 import AuditLogSection from "@/app/_components/AuditLogSection";
 import EmptyState from "@/app/_components/EmptyState";
 import DataTable from "@/app/_components/DataTable";
+import BuildingOptionsMenu from "@/app/_components/BuildingOptionsMenu";
 import StatusChips from "@/app/_components/StatusChips";
 import CopyButton from "@/app/_components/CopyButton";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
@@ -335,7 +336,8 @@ function buildDetailRows(property, basePath, organizationName) {
 /* -------------------------------------------------------------------------- */
 export default function PropertyDetailsView({
     rawProperty,
-    units = [],
+    buildings = [],
+    buildingErrorMessages = [],
     tenants = [],
     maintenanceRequests = [],
     auditLogs = [],
@@ -348,7 +350,7 @@ export default function PropertyDetailsView({
 }) {
     const property = normalizeProperty(rawProperty);
     const details = buildDetailRows(property, basePath, organizationName);
-    const unitsList = Array.isArray(units) ? units : [];
+    const buildingsList = Array.isArray(buildings) ? buildings : [];
     const tenantsList = Array.isArray(tenants) ? tenants : [];
     const maintenanceList = Array.isArray(maintenanceRequests)
         ? maintenanceRequests
@@ -367,7 +369,7 @@ export default function PropertyDetailsView({
         })),
     ];
 
-    const totalUnitsCount = property.totalUnits ?? unitsList.length ?? 0;
+    const totalUnitsCount = property.totalUnits ?? property.counts.units;
 
     const heroStats = [
         {
@@ -674,115 +676,70 @@ export default function PropertyDetailsView({
                 />
             </DashboardGridItem>
 
-            {/* ---------- Managers & Owners (DataTable) ---------- */}
-            <DashboardGridItem title={`Managers & Owners (${peopleList.length})`}>
-                {canManage && (
-                    <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
-                        <AddManagerButton
-                            propertyId={property.id}
-                            availableMembers={availableMembers}
-                        />
-                        <AddOwnerButton
-                            propertyId={property.id}
-                            availableOwners={availableOwners}
-                        />
-                    </div>
-                )}
-                {peopleList.length === 0 ? (
+
+            {/* ---------- Buildings ---------- */}
+            <DashboardGridItem title={`Buildings (${buildingsList.length})`}>
+                {buildingErrorMessages.length > 0 ? (
+                    <DataErrorNotice messages={buildingErrorMessages} />
+                ) : buildingsList.length === 0 ? (
                     <EmptyState
-                        icon={<Users className="h-10 w-10 text-primary" aria-hidden="true" />}
-                        title="No managers or owners assigned"
-                        message={`No managers or owners are currently linked to ${property.name}.`}
+                        icon={<Building2 className="h-10 w-10 text-primary" aria-hidden="true" />}
+                        title="No buildings yet"
+                        message={`No buildings have been added to ${property.name} yet.`}
                     />
                 ) : (
                     <DataTable
-                        data={peopleList}
-                        showPagination={peopleList.length > 10}
+                        data={buildingsList}
+                        showPagination={buildingsList.length > 10}
                         className="p-0 border-none shadow-none"
-                        rowKey={(person, index) => person.id ?? person.userId ?? index}
+                        rowKey={(building, index) => building.id ?? building._id ?? index}
                         columns={[
                             {
-                                heading: "Person",
-                                render: (person) => {
-                                    const name = personName(person);
-                                    const email = personEmail(person);
-                                    return (
-                                        <div className="flex items-center gap-3">
-                                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xs font-bold text-primary">
-                                                {name.charAt(0).toUpperCase()}
-                                            </div>
-                                            <div className="min-w-0">
-                                                <p className="font-semibold text-ink truncate">
-                                                    {name}
-                                                </p>
-                                                <p className="text-xs text-mute truncate">
-                                                    {email || "—"}
-                                                </p>
-                                            </div>
+                                heading: "Building",
+                                render: (building, index) => (
+                                    <div className="flex items-center gap-3">
+                                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-soft text-ink">
+                                            <Building2 className="h-4 w-4 text-primary" />
                                         </div>
-                                    );
-                                },
-                            },
-                            {
-                                heading: "Role",
-                                render: (person) => (
-                                    <div className="flex flex-wrap items-center gap-1.5">
-                                        <span className="inline-flex items-center rounded-md bg-soft px-2.5 py-1 text-xs font-semibold text-ink">
-                                            {person.roleLabel}
-                                        </span>
-                                        {person.ownershipPercentage != null && (
-                                            <span className="rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
-                                                {person.ownershipPercentage}%
-                                            </span>
-                                        )}
+                                        <div>
+                                            <Link
+                                                href={`${basePath}/properties/${encodeURIComponent(property.id)}/buildings/${encodeURIComponent(building.id || building._id || "")}`}
+                                                className="font-semibold text-primary hover:underline"
+                                            >
+                                                {building.name || `Building ${index + 1}`}
+                                            </Link>
+                                        </div>
                                     </div>
                                 ),
                             },
                             {
-                                heading: "Assignment",
+                                heading: "Description",
                                 className: "text-xs text-mute",
-                                render: (person) =>
-                                    person.startDate || person.endDate ? (
-                                        <div className="space-y-0.5">
-                                            <p>Start: {formatDate(person.startDate)}</p>
-                                            {person.endDate && (
-                                                <p>End: {formatDate(person.endDate)}</p>
-                                            )}
-                                        </div>
-                                    ) : (
-                                        <span>Assigned {formatDate(person.createdAt)}</span>
-                                    ),
+                                render: (building) => building.description || "—",
                             },
                             {
-                                heading: "Status",
+                                heading: "Floors",
+                                render: (building) => building.totalFloors ?? "—",
+                            },
+                            {
+                                heading: "Units",
                                 center: true,
-                                render: (person) => (
+                                render: (building) => (
                                     <div className="flex justify-center">
-                                        <StatusChips
-                                            status={(person.status || "active").toLowerCase()}
-                                        />
+                                        {building._count?.units ?? building.totalUnits ?? "—"}
                                     </div>
                                 ),
                             },
-                            ...(canManage
-                                ? [
-                                      {
-                                          heading: "",
-                                          align: "right",
-                                          render: (person) =>
-                                              person.group === "Manager" &&
-                                              (person.id || person.userId) ? (
-                                                  <div className="flex justify-end">
-                                                      <RemoveManagerButton
-                                                          propertyId={property.id}
-                                                          managerId={person.id || person.userId}
-                                                          managerName={personName(person)}
-                                                      />
-                                                  </div>
-                                              ) : null,
-                                      },
-                                  ]
-                                : []),
+                            {
+                                heading: "Options",
+                                render: (building) => (
+                                    <BuildingOptionsMenu
+                                        propertyId={property.id}
+                                        buildingId={building.id || building._id}
+                                        basePath={basePath}
+                                    />
+                                ),
+                            },
                         ]}
                     />
                 )}
@@ -900,87 +857,122 @@ export default function PropertyDetailsView({
                 )}
             </DashboardGridItem>
 
-            {/* ---------- Units (DataTable) ---------- */}
-            <DashboardGridItem title={`Units (${unitsList.length})`}>
-                {unitsList.length === 0 ? (
+            {/* ---------- Managers & Owners (DataTable) ---------- */}
+            <DashboardGridItem title={`Managers & Owners (${peopleList.length})`}>
+                {canManage && (
+                    <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
+                        <AddManagerButton
+                            propertyId={property.id}
+                            availableMembers={availableMembers}
+                        />
+                        <AddOwnerButton
+                            propertyId={property.id}
+                            availableOwners={availableOwners}
+                        />
+                    </div>
+                )}
+                {peopleList.length === 0 ? (
                     <EmptyState
-                        icon={<DoorOpen className="h-10 w-10 text-primary" aria-hidden="true" />}
-                        title="No units yet"
-                        message={`No units have been added to ${property.name} yet (${property.totalUnits ?? 0} planned).`}
+                        icon={<Users className="h-10 w-10 text-primary" aria-hidden="true" />}
+                        title="No managers or owners assigned"
+                        message={`No managers or owners are currently linked to ${property.name}.`}
                     />
                 ) : (
                     <DataTable
-                        data={unitsList}
-                        showPagination={unitsList.length > 10}
+                        data={peopleList}
+                        showPagination={peopleList.length > 10}
                         className="p-0 border-none shadow-none"
-                        rowKey={(unit, index) => unit.id ?? unit._id ?? index}
+                        rowKey={(person, index) => person.id ?? person.userId ?? index}
                         columns={[
                             {
-                                heading: "Unit",
-                                render: (unit, index) => (
-                                    <div className="flex items-center gap-3">
-                                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-soft text-ink">
-                                            <DoorOpen className="h-4 w-4 text-primary" />
+                                heading: "Person",
+                                render: (person) => {
+                                    const name = personName(person);
+                                    const email = personEmail(person);
+                                    return (
+                                        <div className="flex items-center gap-3">
+                                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xs font-bold text-primary">
+                                                {name.charAt(0).toUpperCase()}
+                                            </div>
+                                            <div className="min-w-0">
+                                                <p className="font-semibold text-ink truncate">
+                                                    {name}
+                                                </p>
+                                                <p className="text-xs text-mute truncate">
+                                                    {email || "—"}
+                                                </p>
+                                            </div>
                                         </div>
-                                        <div>
-                                            <p className="font-semibold text-ink">
-                                                {unit.unitNumber || unit.name || `Unit ${index + 1}`}
-                                            </p>
-                                            {unit.floorNumber !== undefined &&
-                                                unit.floorNumber !== null && (
-                                                    <p className="text-xs text-mute">
-                                                        Floor {unit.floorNumber}
-                                                    </p>
-                                                )}
-                                        </div>
-                                    </div>
-                                ),
-                            },
-                            {
-                                heading: "Type / Bedrooms",
-                                className: "text-xs text-mute",
-                                render: (unit) =>
-                                    titleCase(unit.unitType) !== "—"
-                                        ? titleCase(unit.unitType)
-                                        : unit.bedrooms
-                                          ? `${unit.bedrooms} Bed`
-                                          : "—",
-                            },
-                            {
-                                heading: "Price / Rent",
-                                render: (unit) => {
-                                    const amount =
-                                        unit.rentAmount ?? unit.price ?? unit.rent;
-                                    return amount !== null && amount !== undefined ? (
-                                        <span className="font-mono font-semibold text-ink">
-                                            ₦{Number(amount).toLocaleString()}
-                                        </span>
-                                    ) : (
-                                        "—"
                                     );
                                 },
                             },
                             {
+                                heading: "Role",
+                                render: (person) => (
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="inline-flex items-center rounded-md bg-soft px-2.5 py-1 text-xs font-semibold text-ink">
+                                            {person.roleLabel}
+                                        </span>
+                                        {person.ownershipPercentage != null && (
+                                            <span className="rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
+                                                {person.ownershipPercentage}%
+                                            </span>
+                                        )}
+                                    </div>
+                                ),
+                            },
+                            {
+                                heading: "Assignment",
+                                className: "text-xs text-mute",
+                                render: (person) =>
+                                    person.startDate || person.endDate ? (
+                                        <div className="space-y-0.5">
+                                            <p>Start: {formatDate(person.startDate)}</p>
+                                            {person.endDate && (
+                                                <p>End: {formatDate(person.endDate)}</p>
+                                            )}
+                                        </div>
+                                    ) : (
+                                        <span>Assigned {formatDate(person.createdAt)}</span>
+                                    ),
+                            },
+                            {
                                 heading: "Status",
                                 center: true,
-                                render: (unit) => (
+                                render: (person) => (
                                     <div className="flex justify-center">
                                         <StatusChips
-                                            status={(
-                                                unit.status ||
-                                                unit.availabilityStatus ||
-                                                "available"
-                                            ).toLowerCase()}
+                                            status={(person.status || "active").toLowerCase()}
                                         />
                                     </div>
                                 ),
                             },
+                            ...(canManage
+                                ? [
+                                      {
+                                          heading: "",
+                                          align: "right",
+                                          render: (person) =>
+                                              person.group === "Manager" &&
+                                              (person.id || person.userId) ? (
+                                                  <div className="flex justify-end">
+                                                      <RemoveManagerButton
+                                                          propertyId={property.id}
+                                                          managerId={person.id || person.userId}
+                                                          managerName={personName(person)}
+                                                      />
+                                                  </div>
+                                              ) : null,
+                                      },
+                                  ]
+                                : []),
                         ]}
                     />
                 )}
             </DashboardGridItem>
 
-            {/* ---------- Media ---------- */}
+
+            {/* ---------- Media ---------- 
             <DashboardGridItem title={`Media (${property.media.length})`}>
                 {property.media.length === 0 ? (
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -1012,6 +1004,7 @@ export default function PropertyDetailsView({
                     </div>
                 )}
             </DashboardGridItem>
+            */}
             {/* ---------- Audit Log ---------- */}
             <AuditLogSection
                 logs={auditLogs}

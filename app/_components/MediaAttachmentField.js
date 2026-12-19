@@ -5,7 +5,7 @@ import toast from "react-hot-toast";
 import { Film, Image as ImageIcon, Layers, UploadCloud, X } from "lucide-react";
 import MediaLibraryPickerModal from "@/app/_components/MediaLibraryPickerModal";
 import SpinnerMini from "@/app/_components/SpinnerMini";
-import { uploadMediaFile } from "@/app/_lib/action";
+import { uploadMediaFile, createVideoLinkMedia } from "@/app/_lib/action";
 import {
   compressMediaFile,
   formatCompressionSize,
@@ -41,6 +41,7 @@ export default function MediaAttachmentField({
   onUploadingChange,
   disabled = false,
   organizationId = "",
+  allowVideoLink = false,
   heading = "Media (Optional)",
   description = "Upload photos or walkthrough videos, or choose existing assets from your Media Library.",
 }) {
@@ -57,6 +58,29 @@ export default function MediaAttachmentField({
   const [uploadIndex, setUploadIndex] = useState(0);
   const [uploadTotal, setUploadTotal] = useState(0);
   const [compressionProgress, setCompressionProgress] = useState(null);
+  const [videoUrl, setVideoUrl] = useState("");
+
+  const addVideoLink = async () => {
+    if (disabled || isUploading || !videoUrl.trim()) return;
+    setUploadingState(true);
+    try {
+      const result = await createVideoLinkMedia(videoUrl, organizationId);
+      if (!result?.success || !result.mediaId) {
+        toast.error(result?.message || "Could not save video link.");
+        return;
+      }
+      const next = [...itemsRef.current, {
+        mediaId: result.mediaId, url: result.url, kind: "VIDEO",
+        fileName: "Video link", caption: "",
+      }];
+      itemsRef.current = next;
+      onChange?.(next);
+      setVideoUrl("");
+      toast.success("Video link added.");
+    } finally {
+      setUploadingState(false);
+    }
+  };
 
   const setUploadingState = (val) => {
     setIsUploading(val);
@@ -246,6 +270,31 @@ export default function MediaAttachmentField({
           </button>
         )}
       </div>
+
+      {!disabled && (
+        allowVideoLink && (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <label className="flex flex-1 flex-col gap-1.5 text-sm font-medium text-ink">
+              Video link
+              <input
+                type="url"
+                value={videoUrl}
+                onChange={(event) => setVideoUrl(event.target.value)}
+                placeholder="https://..."
+                className="rounded-lg border border-line bg-card px-3 py-2 text-sm text-ink"
+              />
+            </label>
+            <button
+              type="button"
+              disabled={isUploading || !videoUrl.trim()}
+              onClick={addVideoLink}
+              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            >
+              Add video link
+            </button>
+          </div>
+        )
+      )}
 
       {!disabled && (
         <div
