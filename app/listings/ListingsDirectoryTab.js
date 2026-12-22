@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   BarChart3,
@@ -154,7 +154,9 @@ export default function ListingsDirectoryTab({
   organizationId = "",
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
+  const basePath = pathname === "/" ? "/" : "/listings";
 
   const initialMode = normalizeModeParam(searchParams.get("type"));
   const [listingMode, setListingMode] = useState(initialMode);
@@ -411,7 +413,7 @@ export default function ListingsDirectoryTab({
     }
 
     const qs = params.toString();
-    router.replace(qs ? `/listings?${qs}` : "/listings", { scroll: false });
+    router.replace(qs ? `${basePath}?${qs}` : basePath, { scroll: false });
   };
 
   const handleModeSelect = (nextMode) => {
@@ -453,7 +455,7 @@ export default function ListingsDirectoryTab({
     const params = new URLSearchParams();
     if (organizationId) params.set("organizationId", organizationId);
     const qs = params.toString();
-    router.replace(qs ? `/listings?${qs}` : "/listings", { scroll: false });
+    router.replace(qs ? `${basePath}?${qs}` : basePath, { scroll: false });
   };
 
   const jumpToMode = (nextMode) => {

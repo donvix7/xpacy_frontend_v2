@@ -1,7 +1,7 @@
 export const publicNavigationLinks = [
-  { label: "Stays", href: "/listings?type=shortlet", matchType: "shortlet" },
-  { label: "Long stays", href: "/listings?type=rent", matchType: "rent" },
-  { label: "Buy", href: "/listings?type=buy", matchType: "buy" },
+  { label: "Stays", href: "/?type=shortlet", matchType: "shortlet" },
+  { label: "Long stays", href: "/?type=rent", matchType: "rent" },
+  { label: "Buy", href: "/?type=buy", matchType: "buy" },
 ];
 
 export const serviceNavigationItems = [
@@ -79,12 +79,12 @@ function normalizeNavType(rawType = "") {
 
 export function isPublicNavigationLinkActive(pathname, href, currentType = "") {
   const [path, queryString = ""] = String(href || "").split("?");
-  if (path === "/listings") {
+  if (path === "/" || path === "/listings") {
     const targetParams = new URLSearchParams(queryString);
     const targetType = normalizeNavType(targetParams.get("type") || "");
     if (targetType) {
       return (
-        pathname === "/listings" &&
+        (pathname === "/" || pathname === "/listings") &&
         normalizeNavType(currentType) === targetType
       );
     }
