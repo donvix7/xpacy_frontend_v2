@@ -43,6 +43,7 @@ export default function UnitForm({
     isReadOnly = false,
     buildings = [],
     defaultBuildingId = "",
+    propertyName = "",
 }) {
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -51,6 +52,19 @@ export default function UnitForm({
     const propertyId =
         searchParams?.get("propertyId") || effectiveData?.propertyId || null;
     const returnTo = searchParams?.get("returnTo") || null;
+    const resolvedPropertyName = String(
+        propertyName ||
+            effectiveData?.property?.name ||
+            effectiveData?.propertyName ||
+            ""
+    ).trim();
+
+    const skipParams = new URLSearchParams();
+    if (propertyId) skipParams.set("propertyId", String(propertyId).trim());
+    if (returnTo) skipParams.set("returnTo", returnTo);
+    const skipHref = skipParams.toString()
+        ? `/admin/add-new-listing?${skipParams.toString()}`
+        : "/admin/add-new-listing";
 
     const backHref =
         returnTo ||
@@ -224,7 +238,9 @@ export default function UnitForm({
                     <p className="font-mono text-sm text-mute">
                         {isEditMode
                             ? "Update unit specifications, pricing, or availability."
-                            : "Fill in the details for the new unit under this property."}
+                            : resolvedPropertyName
+                              ? `Fill in the details for the new unit under "${resolvedPropertyName}".`
+                              : "Fill in the details for the new unit under this property."}
                     </p>
                 </header>
 
@@ -494,6 +510,14 @@ export default function UnitForm({
                             >
                                 Cancel
                             </Link>
+                            {!isEditMode && (
+                                <Link
+                                    href={skipHref}
+                                    className="xp-btn px-4 py-2 font-mono text-sm"
+                                >
+                                    Skip
+                                </Link>
+                            )}
                             <button
                                 disabled={isPending || isUploadingMedia}
                                 type="submit"

@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers"
 import { revalidatePath, revalidateTag } from "next/cache";
-import { getOrganizationMembers, getAccountSubscriptions, getOrganizationSubscription, getOrganizationMedia, getAllUnits, getAllMedia, getInvoiceById, getUserProfile, getSingleListing, getPublicListingsForProperty } from "./data-services";
+import { getOrganizationMembers, getAccountSubscriptions, getOrganizationSubscription, getOrganizationMedia, getAllBuildings, getAllUnits, getAllMedia, getInvoiceById, getUserProfile, getSingleListing, getPublicListingsForProperty, getPropertyById } from "./data-services";
 import { hasActiveAccountSubscription } from "./organization-creation";
 import { findCurrentUserOrganizationRole, getOrganizationMemberRole, normalizeOrganizationMembers } from "./organization-members";
 import { getDashboardPath, getDashboardRole, parseUserFlags } from "./role-routing";
@@ -380,21 +380,21 @@ export async function completeProceedSelection(organizationId, requestedReturnTo
   const rawLoginRole = cookieStore.get("userRole")?.value || "";
   const role = normalizeRole(rawLoginRole);
   const userFlags = parseUserFlags(cookieStore.get("userFlags")?.value);
-  const resolvedDashboardRole = getDashboardRole(role, "", userFlags);
-  let redirectTo =
-    (resolvedDashboardRole ? getDashboardPath(resolvedDashboardRole) : null) ||
-    dashboardByRole[role];
-  if (!cookieStore.get("token")?.value || !redirectTo) {
+  if (!cookieStore.get("token")?.value) {
     return { success: false, message: "Your session has expired. Please log in again." };
   }
+
+  let redirectTo = "/dashboard/user";
 
   if (["admin", "administrator", "superadmin", "superadministrator"].includes(role)) {
     cookieStore.delete("organizationId");
     cookieStore.delete("organizationRole");
-    return { success: true, redirectTo };
+    return { success: true, redirectTo: "/dashboard/admin" };
   }
 
-  if (typeof organizationId === "string" && organizationId.trim()) {
+  const hasSelectedOrg = typeof organizationId === "string" && Boolean(organizationId.trim());
+
+  if (hasSelectedOrg) {
     const selectedOrganizationId = organizationId.trim();
 
     let currentUserId = String(cookieStore.get("userId")?.value || "").trim();
@@ -485,21 +485,30 @@ export async function completeProceedSelection(organizationId, requestedReturnTo
     });
 
     const orgDashboardRole = getDashboardRole(role, resolvedOrgRole, userFlags);
-    if (orgDashboardRole) {
-      redirectTo = getDashboardPath(orgDashboardRole);
-    }
+    redirectTo =
+      (orgDashboardRole ? getDashboardPath(orgDashboardRole) : null) ||
+      dashboardByRole[role] ||
+      "/dashboard/user";
   } else {
     cookieStore.delete("organizationId");
     cookieStore.delete("organizationRole");
+    redirectTo = "/dashboard/user";
   }
 
-  const hasSelectedOrg = typeof organizationId === "string" && Boolean(organizationId.trim());
+  const orgDashboardPrefixes = [
+    "/dashboard/facility-manager",
+    "/dashboard/property-manager",
+    "/dashboard/property-owner",
+  ];
+  const isOrgScopedReturnTo =
+    typeof requestedReturnTo === "string" &&
+    orgDashboardPrefixes.some((prefix) => requestedReturnTo.startsWith(prefix));
   const returnTo =
     !hasSelectedOrg &&
-    role === "user" &&
     typeof requestedReturnTo === "string" &&
     requestedReturnTo.startsWith("/") &&
-    !requestedReturnTo.startsWith("//")
+    !requestedReturnTo.startsWith("//") &&
+    !isOrgScopedReturnTo
       ? requestedReturnTo
       : redirectTo;
 
@@ -1008,30 +1017,39 @@ export async function getBookingListingOptions(propertyId) {
     .filter((listing) => listing.listingId && listing.unitId && (!listing.status || listing.status === "PUBLISHED"));
 }
 
-export async function handleBookService(form) {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("token");
-  if (!token?.value) throw new Error("Please Log in to continue");
-  const data = new FormData();
-  Object.entries(form).forEach(([key, value]) => {
-    if (Array.isArray(value)) {
-      // Handle arrays separately (e.g., property_amenities, images, videos)
-      value.forEach((item) => {
-        data.append(key, item); // Append each item in the array
-      });
-    } else if (value !== null && value !== undefined) {
-      data.append(key, value);
+export async function handleBookService(form, propertyIdArg) {
+  const raw =
+    form instanceof FormData
+      ? Object.fromEntries(form.entries())
+      : form && typeof form === "object"
+        ? form
+        : {};
+
+  const resolvedPropertyId = String(
+    propertyIdArg || raw.propertyId || raw.property_id || ""
+  ).trim();
+
+  let scheduledAt = String(raw.scheduledAt ?? raw.scheduled_at ?? "").trim();
+  if (!scheduledAt && raw.scheduled_date) {
+    const safeTime = String(raw.scheduled_time || "09:00").trim();
+    const parsed = new Date(`${raw.scheduled_date}T${safeTime}:00`);
+    if (!Number.isNaN(parsed.getTime())) {
+      scheduledAt = parsed.toISOString();
     }
-  });
-  const response = await safeFetch(`${URL}/service/request-service`, {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${token?.value}`,
-    },
-    body: data
-  });
-  const res = await response.json();
-  return res
+  }
+
+  const payload = {
+    title: String(raw.title || raw.service_type || raw.category || "").trim(),
+    unitId: String(raw.unitId || raw.unit_id || "").trim(),
+    description: raw.description ?? raw.service_description ?? "",
+    buildingId: raw.buildingId ?? raw.building_id ?? "",
+    priority: raw.priority ?? "",
+    category: raw.category ?? raw.service_type ?? "",
+    estimatedCost: raw.estimatedCost ?? raw.estimated_cost,
+    scheduledAt,
+  };
+
+  return await createMaintenanceRequest(payload, resolvedPropertyId);
 };
 
 export async function handleContact(formData) {
@@ -1068,9 +1086,16 @@ export async function handleRegisterOwner(formData) {
 export async function createInvoice(invoice, organisationId) {
   const cookieStore = await cookies();
   const token = cookieStore.get("token")?.value;
-  const organizationId = String(organisationId || cookieStore.get("organizationId")?.value || "").trim();
   const currentUserId = String(cookieStore.get("userId")?.value || "").trim();
   if (!token) throw new Error("Please log in to create an invoice.");
+  const propertyId = String(invoice?.propertyId || "").trim();
+  if (!propertyId) throw new Error("Property ID is required to create an invoice.");
+  let organizationId = String(organisationId || "").trim();
+  if (!organizationId) {
+    const response = await getPropertyById(propertyId);
+    const property = response?.data?.property || response?.data || response?.property || response;
+    organizationId = String(property?.organizationId || property?.organization?.id || property?.organization?._id || "").trim();
+  }
   if (!organizationId) throw new Error("Organization ID is required to create an invoice.");
 
   const items = Array.isArray(invoice?.items)
@@ -1083,9 +1108,9 @@ export async function createInvoice(invoice, organisationId) {
         }]
       : [];
   const payload = {
-    propertyId: String(invoice?.propertyId || "").trim(),
+    propertyId,
     ...(invoice?.unitId ? { unitId: String(invoice.unitId).trim() } : {}),
-    customerId: String(invoice?.customerId || currentUserId).trim(),
+    customerId: String(invoice?.customerId || (String(invoice?.type).toUpperCase() === "BOOKING" ? "" : currentUserId)).trim(),
     type: String(invoice?.type || "").trim().toUpperCase(),
     items: items.map((item) => ({
       description: String(item?.description || "").trim(),
@@ -1110,7 +1135,7 @@ export async function createInvoice(invoice, organisationId) {
     throw new Error("Invoice totals must be valid numbers.");
   }
 
-  const endpoint = new URL("https://services.xpacy.com/api/v1/invoices");
+  const endpoint = new globalThis.URL("https://services.xpacy.com/api/v1/invoices");
   endpoint.searchParams.set("organizationId", organizationId);
   const response = await safeFetch(endpoint.toString(), {
     method: "POST",
@@ -1123,7 +1148,8 @@ export async function createInvoice(invoice, organisationId) {
     cache: "no-store",
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok || result?.success !== true || result?.error) {
+
+  if (!response.ok || result?.success === false || result?.error) {
     const message = Array.isArray(result?.message) ? result.message.join(", ") : result?.message || result?.error;
     throw new Error(message || `Invoice creation failed (${response.status}).`);
   }
@@ -1264,6 +1290,24 @@ export async function verifyPayment(reference) {
   if (!response.ok || result?.success !== true || result?.error) {
     const message = Array.isArray(result?.message) ? result.message.join(", ") : result?.message || result?.error;
     throw new Error(message || `Payment verification failed (${response.status}).`);
+  }
+  return result;
+}
+
+export async function initializeBookingPayment(options) {
+  const result = await initializeGatewayPayment(options);
+  const data = result.data;
+  const reference = data?.reference || data?.paymentReference || data?.transactionReference ||
+    data?.transaction?.reference || data?.payment?.reference;
+  if (result.success && reference) {
+    const cookieStore = await cookies();
+    cookieStore.set("pendingBookingPaymentReference", String(reference), {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24,
+    });
   }
   return result;
 }
@@ -2200,6 +2244,44 @@ export async function getPropertyUnitsAction(propertyId) {
       success: false,
       units: [],
       message: error?.message || "Failed to load property units.",
+    };
+  }
+}
+
+function unwrapArray(value, key) {
+  if (Array.isArray(value)) return value;
+  if (Array.isArray(value?.data)) return value.data;
+  if (key && Array.isArray(value?.data?.[key])) return value.data[key];
+  if (key && Array.isArray(value?.[key])) return value[key];
+  if (Array.isArray(value?.items)) return value.items;
+  return [];
+}
+
+export async function getPropertyUnitsAndBuildingsAction(propertyId) {
+  try {
+    const cleanId = String(propertyId || "").trim();
+    if (!cleanId) return { success: true, units: [], buildings: [] };
+    const [unitsRes, buildingsRes] = await Promise.allSettled([
+      getAllUnits(cleanId),
+      getAllBuildings(cleanId),
+    ]);
+    return {
+      success: true,
+      units:
+        unitsRes.status === "fulfilled"
+          ? unwrapArray(unitsRes.value, "units")
+          : [],
+      buildings:
+        buildingsRes.status === "fulfilled"
+          ? unwrapArray(buildingsRes.value, "buildings")
+          : [],
+    };
+  } catch (error) {
+    return {
+      success: false,
+      units: [],
+      buildings: [],
+      message: error?.message || "Failed to load property units and buildings.",
     };
   }
 }
@@ -3918,6 +4000,8 @@ export async function linkTenant(id, data = null){
 
 /////////////////////////////////////*MAINTENANCE*/////////////////////////////////////////////////
 
+const MAINTENANCE_PRIORITIES = new Set(["LOW", "MEDIUM", "HIGH", "URGENT"]);
+
 export async function createMaintenanceRequest(data, propertyId) {
   try {
     const cookieStore = await cookies();
@@ -3939,6 +4023,45 @@ export async function createMaintenanceRequest(data, propertyId) {
       };
     }
 
+    const title = String(data?.title || "").trim();
+    if (!title) {
+      return {
+        success: false,
+        message: "Title is required to create a maintenance request.",
+        status: 400,
+      };
+    }
+
+    const unitId = String(data?.unitId || "").trim();
+    if (!unitId) {
+      return {
+        success: false,
+        message: "Unit ID is required to create a maintenance request.",
+        status: 400,
+      };
+    }
+
+    const rawPriority =
+      data?.priority !== undefined && data?.priority !== null
+        ? String(data.priority).trim().toUpperCase()
+        : "";
+    if (rawPriority && !MAINTENANCE_PRIORITIES.has(rawPriority)) {
+      return {
+        success: false,
+        message: "Priority must be one of: LOW, MEDIUM, HIGH, URGENT.",
+        status: 400,
+      };
+    }
+
+    const description =
+      typeof data?.description === "string" ? data.description.trim() : "";
+    const buildingId =
+      typeof data?.buildingId === "string" ? data.buildingId.trim() : "";
+    const category =
+      typeof data?.category === "string" ? data.category.trim() : "";
+    const scheduledAt =
+      typeof data?.scheduledAt === "string" ? data.scheduledAt.trim() : "";
+
     const estimatedCost =
       data?.estimatedCost !== undefined &&
       data?.estimatedCost !== null &&
@@ -3948,18 +4071,14 @@ export async function createMaintenanceRequest(data, propertyId) {
         : undefined;
 
     const payload = {
-      title: String(data?.title || "").trim(),
-      ...(data?.description?.trim()
-        ? { description: data.description.trim() }
-        : {}),
-      ...(data?.unitId?.trim() ? { unitId: data.unitId.trim() } : {}),
-      ...(data?.buildingId?.trim()
-        ? { buildingId: data.buildingId.trim() }
-        : {}),
-      ...(data?.priority ? { priority: String(data.priority).toUpperCase() } : {}),
-      ...(data?.category ? { category: String(data.category).trim() } : {}),
+      title,
+      unitId,
+      ...(description ? { description } : {}),
+      ...(buildingId ? { buildingId } : {}),
+      ...(rawPriority ? { priority: rawPriority } : {}),
+      ...(category ? { category } : {}),
       ...(estimatedCost !== undefined ? { estimatedCost } : {}),
-      ...(data?.scheduledAt ? { scheduledAt: data.scheduledAt } : {}),
+      ...(scheduledAt ? { scheduledAt } : {}),
     };
 
     const response = await safeFetch(
@@ -4002,7 +4121,18 @@ export async function createMaintenanceRequest(data, propertyId) {
 
     revalidatePath(`/dashboard/property-owner/properties/${propertyId}`);
     revalidatePath(`/dashboard/property-manager/properties/${propertyId}`);
+    revalidatePath(`/dashboard/facility-manager/properties/${propertyId}`);
+    revalidatePath(`/dashboard/facility-manager/properties/${propertyId}/maintenance`);
+    revalidatePath("/dashboard/facility-manager/maintenance");
+    revalidatePath("/dashboard/property-manager/maintenance");
     revalidatePath("/dashboard/admin/maintenance");
+    revalidatePath("/dashboard/facility-manager/overview");
+    revalidatePath("/dashboard/property-manager/overview");
+    revalidatePath("/dashboard/property-owner/overview");
+    revalidatePath("/dashboard/facility-manager/services");
+    revalidatePath("/dashboard/property-manager/services");
+    revalidatePath("/dashboard/property-owner/services");
+    revalidatePath("/dashboard/admin/services");
 
     return {
       success: true,
@@ -6624,7 +6754,9 @@ export async function initializeGatewayPayment({
       body: JSON.stringify(payload),
       cache: "no-store",
     });
+    
     const result = await response.json().catch(() => ({}));
+    console.log(response,result)
     if (!response.ok || result?.success === false || result?.error) {
       const message = Array.isArray(result?.message) ? result.message.join(", ") : result?.message || result?.error;
       return { success: false, status: response.status, data: result, message: message || "Payment could not be initialized." };

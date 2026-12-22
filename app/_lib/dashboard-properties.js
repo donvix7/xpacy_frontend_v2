@@ -123,3 +123,54 @@ export async function fetchScopedDashboardProperties(selectedOrgId = "") {
     properties,
   };
 }
+
+export function unwrapMaintenanceResponse(payload) {
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.data?.maintenance)) return payload.data.maintenance;
+  if (Array.isArray(payload?.data?.requests)) return payload.data.requests;
+  if (Array.isArray(payload?.data?.items)) return payload.data.items;
+  if (Array.isArray(payload?.data?.data)) return payload.data.data;
+  if (Array.isArray(payload?.maintenance)) return payload.maintenance;
+  if (Array.isArray(payload?.requests)) return payload.requests;
+  if (Array.isArray(payload?.items)) return payload.items;
+  return [];
+}
+
+export function mergePropertyMaintenanceResults(propertyEntries, settledResults) {
+  const entries = Array.isArray(propertyEntries) ? propertyEntries : [];
+  const results = Array.isArray(settledResults) ? settledResults : [];
+  const seen = new Set();
+  const merged = [];
+
+  results.forEach((result, idx) => {
+    if (result?.status !== "fulfilled") return;
+    const entry = entries[idx] || {};
+    const items = unwrapMaintenanceResponse(result.value);
+
+    items.forEach((item) => {
+      if (!item || typeof item !== "object") return;
+      const itemId = String(item?.id || item?._id || "").trim();
+      if (itemId) {
+        if (seen.has(itemId)) return;
+        seen.add(itemId);
+      }
+
+      merged.push({
+        ...item,
+        propertyId: item.propertyId || item.property_id || entry.id || "",
+        property_name:
+          item.property_name || item.propertyName || entry.name || "",
+      });
+    });
+  });
+
+  const getTimestamp = (item) => {
+    const raw = item?.createdAt || item?.created_at;
+    if (!raw) return -Infinity;
+    const ms = new Date(raw).getTime();
+    return Number.isFinite(ms) ? ms : -Infinity;
+  };
+
+  return merged.sort((a, b) => getTimestamp(b) - getTimestamp(a));
+}

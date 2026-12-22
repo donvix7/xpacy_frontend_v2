@@ -1,6 +1,6 @@
 import { Suspense } from "react";
 import UnitForm from "@/app/_components/UnitForm";
-import { getAllBuildings, getUnitById } from "@/app/_lib/data-services";
+import { getAllBuildings, getPropertyById, getUnitById } from "@/app/_lib/data-services";
 
 export async function generateMetadata({ searchParams }) {
     const resolved = await searchParams;
@@ -31,13 +31,16 @@ export default async function AddNewUnitPage({ searchParams }) {
     let initialData = null;
     let isEditMode = false;
 
-    const [unitResult, buildingsResult] = await Promise.allSettled([
+    const [unitResult, buildingsResult, propertyResult] = await Promise.allSettled([
         unitId && typeof unitId === "string" && unitId.trim()
             ? getUnitById(unitId.trim())
             : Promise.resolve(null),
         propertyId && typeof propertyId === "string" && propertyId.trim()
             ? getAllBuildings(propertyId.trim())
             : Promise.resolve([]),
+        propertyId && typeof propertyId === "string" && propertyId.trim()
+            ? getPropertyById(propertyId.trim())
+            : Promise.resolve(null),
     ]);
 
     if (unitId && typeof unitId === "string" && unitId.trim()) {
@@ -54,6 +57,15 @@ export default async function AddNewUnitPage({ searchParams }) {
           ? rawBuildings.data
           : [];
 
+    const rawProp =
+        propertyResult.status === "fulfilled" ? propertyResult.value : null;
+    const unwrappedProp = rawProp?.data ?? rawProp?.property ?? rawProp;
+    const propertyName =
+        unwrappedProp?.name ||
+        unwrappedProp?.property_name ||
+        unwrappedProp?.title ||
+        "";
+
     return (
         <Suspense fallback={null}>
             <UnitForm
@@ -61,6 +73,7 @@ export default async function AddNewUnitPage({ searchParams }) {
                 isEditMode={isEditMode}
                 buildings={buildings}
                 defaultBuildingId={buildingId}
+                propertyName={propertyName}
             />
         </Suspense>
     );

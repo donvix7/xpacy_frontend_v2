@@ -3,13 +3,16 @@ import Link from "next/link";
 import { Plus, Wrench } from "lucide-react";
 import {
     getPropertyOwnerBookings,
-    getPropertyOwnerServices,
     getUserNotifications,
     getPropertyOwnerInvoices,
     getManagerDashboard,
     getUserProfile,
+    getAllMaintenanceRequest,
 } from "@/app/_lib/data-services";
-import { fetchScopedDashboardProperties } from "@/app/_lib/dashboard-properties";
+import {
+    fetchScopedDashboardProperties,
+    mergePropertyMaintenanceResults,
+} from "@/app/_lib/dashboard-properties";
 import PropertiesOverviewWrapper from "@/app/_components/PropertiesOverviewWrapper";
 import ServicesOverviewWrapper from "@/app/_components/ServicesOverviewWrapper";
 import PaymentsOverviewWrapper from "@/app/_components/PaymentsOverviewWrapper";
@@ -39,7 +42,6 @@ export default async function Page() {
     const [results, propertyData] = await Promise.all([
         Promise.allSettled([
             getUserProfile(token),
-            getPropertyOwnerServices(token),
             getPropertyOwnerBookings(token),
             getUserNotifications(token),
             getPropertyOwnerInvoices(token),
@@ -47,20 +49,43 @@ export default async function Page() {
         ]),
         fetchScopedDashboardProperties(selectedOrgId),
     ]);
-    console.log(results[2])
+
+    const profile = results[0].status === "fulfilled" ? results[0].value : null;
+    const bookings = results[1].status === "fulfilled" ? results[1].value : [];
+    const notifications = results[2].status === "fulfilled" ? results[2].value : [];
+    const invoices = results[3].status === "fulfilled" ? results[3].value : [];
+    const dashboardStats = results[4].status === "fulfilled" ? results[4].value : null;
+    const properties = propertyData.properties;
+
+    const seenPropertyIds = new Set();
+    const propertyEntries = [];
+    for (const p of properties) {
+        const id = String(p?.id || p?._id || "").trim();
+        if (!id || seenPropertyIds.has(id)) continue;
+        seenPropertyIds.add(id);
+        propertyEntries.push({
+            id,
+            name: p?.name || p?.property_name || p?.title || "",
+        });
+    }
+
+    const maintenanceResults =
+        propertyEntries.length > 0
+            ? await Promise.allSettled(
+                  propertyEntries.map((entry) => getAllMaintenanceRequest(entry.id))
+              )
+            : [];
+    const myServices = mergePropertyMaintenanceResults(propertyEntries, maintenanceResults);
+    const allMaintenanceFailed =
+        maintenanceResults.length > 0 &&
+        maintenanceResults.every((r) => r.status === "rejected");
+
     const dataErrorMessages = getSettledErrorMessages([
         ...results,
         ...propertyData.settled,
+        ...(allMaintenanceFailed ? maintenanceResults.slice(0, 1) : []),
     ]);
 
-    const profile = results[0].status === "fulfilled" ? results[0].value : null;
-    const services = results[1].status === "fulfilled" ? results[1].value : [];
-    const bookings = results[2].status === "fulfilled" ? results[2].value : [];
-    const notifications = results[3].status === "fulfilled" ? results[3].value : [];
-    const invoices = results[4].status === "fulfilled" ? results[4].value : [];
-    const dashboardStats = results[5].status === "fulfilled" ? results[5].value : null;
-    const properties = propertyData.properties;
-    const myServices = Array.isArray(services) ? services : [];
     const myBookings = Array.isArray(bookings) ? bookings : [];
     const myInvoices = Array.isArray(invoices) ? invoices : [];
 
@@ -70,8 +95,23 @@ export default async function Page() {
     const activeLeases = myBookings.filter(b => (b.status || "").toLowerCase() === "active" || (b.status || "").toLowerCase() === "confirmed");
     const pendingLeases = myBookings.filter(b => (b.status || "").toLowerCase() === "pending");
 
-    const pendingServices = myServices.filter(s => (s.status || "").toLowerCase() === "pending");
-    const inProgressServices = myServices.filter(s => (s.status || "").toLowerCase() === "in-progress");
+    const pendingServices = myServices.filter((s) =>
+        ["pending", "open", "new", "submitted", "requested"].includes(
+            String(s?.service_status || s?.status || "").trim().toLowerCase()
+        )
+    );
+    const inProgressServices = myServices.filter((s) =>
+        [
+            "in_progress",
+            "in-progress",
+            "in progress",
+            "inprogress",
+            "assigned",
+            "scheduled",
+            "ongoing",
+            "active",
+        ].includes(String(s?.service_status || s?.status || "").trim().toLowerCase())
+    );
 
     const totalCollected = myInvoices.filter(inv => (inv.status || "").toLowerCase() === "paid").reduce((sum, inv) => sum + (parseFloat(inv.amount) || 0), 0);
 

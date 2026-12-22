@@ -1,10 +1,9 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { Plus, Wrench } from "lucide-react";
+import { ChevronLeft, Plus, Wrench } from "lucide-react";
 import {
-    getPropertyOwnerProfile,
-    getPropertyOwnerProperties,
-    getPropertyOwnerServices,
+    getPropertyById,
+    getPropertyMaintenanceRequests,
 } from "@/app/_lib/data-services";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DataTable from "@/app/_components/DataTable";
@@ -14,35 +13,37 @@ import StatusChips from "@/app/_components/StatusChips";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
 
-export default async function Page() {
+export default async function Page({ params }) {
+    const resolvedParams = await params;
+    const propertyId = String(resolvedParams?.propertyId || "").trim();
     const cookieStore = await cookies();
     const token = cookieStore.get("token");
 
-    const results = await Promise.allSettled([
-        getPropertyOwnerProfile(token),
-        getPropertyOwnerProperties(token, { limit: 10000 }),
-        getPropertyOwnerServices(token),
-    ]);
+    const results = propertyId
+        ? await Promise.allSettled([
+              getPropertyById(propertyId),
+              getPropertyMaintenanceRequests(propertyId, { token }),
+          ])
+        : [];
     const dataErrorMessages = getSettledErrorMessages(results);
 
-    const services = results[2].status === "fulfilled" ? results[2].value : [];
-    const myServices = Array.isArray(services) ? services : [];
+    const propertyPayload =
+        results[0]?.status === "fulfilled" ? results[0].value : null;
+    const property =
+        propertyPayload?.data?.property ||
+        propertyPayload?.property ||
+        propertyPayload?.data ||
+        propertyPayload ||
+        null;
+    const propertyName =
+        property?.name || property?.property_name || property?.title || "";
 
-    const maintenanceServices = myServices.filter((s) =>
-        [
-            "maintenance",
-            "repair",
-            "plumbing",
-            "electrical",
-            "cleaning",
-            "hvac",
-            "painting",
-            "general",
-        ].includes((s.service_type || s.category || "").toLowerCase())
-    );
+    const rawRequests =
+        results[1]?.status === "fulfilled" ? results[1].value : [];
+    const maintenanceServices = Array.isArray(rawRequests) ? rawRequests : [];
 
-    const pendingMaintenance = maintenanceServices.filter(
-        (s) => (s.status || "").toLowerCase() === "pending"
+    const pendingMaintenance = maintenanceServices.filter((s) =>
+        ["pending", "open"].includes((s.status || "").toLowerCase())
     );
     const inProgressMaintenance = maintenanceServices.filter((s) =>
         ["in-progress", "in_progress"].includes((s.status || "").toLowerCase())
@@ -58,24 +59,42 @@ export default async function Page() {
         year: "numeric",
     });
 
-    const addHref = `/admin/add-new-maintenance?returnTo=${encodeURIComponent(
-        "/dashboard/facility-manager/maintenance"
-    )}`;
+    const propertyBaseHref = propertyId
+        ? `/dashboard/facility-manager/properties/${encodeURIComponent(propertyId)}`
+        : "/dashboard/facility-manager/properties";
+    const addHref = propertyId
+        ? `/admin/add-new-maintenance?propertyId=${encodeURIComponent(
+              propertyId
+          )}&returnTo=${encodeURIComponent(`${propertyBaseHref}/maintenance`)}`
+        : `/admin/add-new-maintenance?returnTo=${encodeURIComponent(
+              "/dashboard/facility-manager/maintenance"
+          )}`;
 
     const columns = [
         {
             heading: "Request",
-            render: (service, idx) => (
-                <span className="text-sm font-medium text-ink">
-                    {service.title || service.description || `Request ${idx + 1}`}
-                </span>
-            ),
+            render: (service, idx) => {
+                const reqId = service?.id || service?._id || "";
+                const label =
+                    service.title || service.description || `Request ${idx + 1}`;
+                if (propertyId && reqId) {
+                    return (
+                        <Link
+                            href={`${propertyBaseHref}/maintenance/${encodeURIComponent(reqId)}`}
+                            className="text-sm font-medium text-primary hover:underline"
+                        >
+                            {label}
+                        </Link>
+                    );
+                }
+                return <span className="text-sm font-medium text-ink">{label}</span>;
+            },
         },
         {
             heading: "Type",
             className: "capitalize text-mute",
             render: (service) =>
-                service.service_type || service.category || "General",
+                service.service_type || service.category || service.type || "General",
         },
         {
             heading: "Date",
@@ -108,10 +127,22 @@ export default async function Page() {
                 <DataErrorNotice messages={dataErrorMessages} />
             ) : null}
 
+            <Link
+                href={propertyBaseHref}
+                className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.2em] text-gray-500 transition-colors hover:text-primary"
+            >
+                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                {propertyName ? `Back to ${propertyName}` : "Back to property"}
+            </Link>
+
             <HeroBand
                 tagline={`Facility operations · ${today}`}
-                title="Maintenance & Work Orders"
-                description="Track open maintenance requests, active repairs, and completed work orders across your properties."
+                title={
+                    propertyName
+                        ? `${propertyName} · Maintenance`
+                        : "Maintenance & Work Orders"
+                }
+                description="Track open maintenance requests, active repairs, and completed work orders for this property."
                 stats={[
                     {
                         label: "Total Requests",

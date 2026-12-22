@@ -80,7 +80,7 @@ export default async function BookingDetailsPage({ id, role }) {
     { label: "Total", value: money(total), icon: Receipt },
   ];
   return (
-    <main className="space-y-8 p-2 sm:p-4">
+    <main className="space-y-8 p-2 sm:p-4 gap-4">
       <Link href={`/dashboard/${role}/bookings`} className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.2em] text-mute hover:text-primary">
         <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" /> Back to bookings
       </Link>

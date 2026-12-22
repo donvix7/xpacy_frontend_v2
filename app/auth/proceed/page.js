@@ -167,9 +167,12 @@ export default async function ProceedPage({ searchParams }) {
         loadError = toDataServiceError(error, "Unable to load organizations").message;
     }
 
+    const hasActiveSubscription = await hasActiveAccountSubscription();
+
     return (
         <ProceedSelection
-            canCreateOrganization={await hasActiveAccountSubscription()}
+            canCreateOrganization={hasActiveSubscription}
+            hasActiveSubscription={hasActiveSubscription}
             organizations={listedOrganizations}
             role={role}
             currentUserId={currentUserId}

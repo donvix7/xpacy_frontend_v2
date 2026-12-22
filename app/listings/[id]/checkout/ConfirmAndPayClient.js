@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { format } from "date-fns";
@@ -33,7 +33,7 @@ import SpinnerMini from "@/app/_components/SpinnerMini";
 import {
   createInvoice,
   createPropertyBooking,
-  initializeGatewayPayment,
+  initializeBookingPayment,
 } from "@/app/_lib/action";
 import { formatCurrency } from "@/app/_lib/utils";
 
@@ -126,6 +126,7 @@ export default function ConfirmAndPayClient({
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [confirmedState, setConfirmedState] = useState(null);
   const [copiedField, setCopiedField] = useState("");
+  const pendingPayment = useRef(null);
 
   const isShortlet = flowType === "shortlet";
   const isBuy = flowType === "buy";
@@ -214,7 +215,7 @@ export default function ConfirmAndPayClient({
       return;
     }
 
-    if (!listingId || !unitId || !checkIn || !checkOut) {
+    if (!listingId || !propertyId || !unitId || !checkIn || !checkOut) {
       toast.error("Booking details are incomplete. Please select your dates again.");
       router.push(returnToListingHref);
       return;
@@ -225,7 +226,7 @@ export default function ConfirmAndPayClient({
         const totalGuests = Math.max(1, adults + childrenCount);
         const notes = buildCombinedNotes();
 
-        const bookingRes = await createPropertyBooking(
+        const bookingRes = pendingPayment.current?.bookingRes || await createPropertyBooking(
           {
             unitId,
             listingId,
@@ -236,7 +237,7 @@ export default function ConfirmAndPayClient({
             numberOfChildren: childrenCount,
             specialRequests: notes || undefined,
           },
-          propertyId || listingId
+          propertyId
         );
 
         if (bookingRes?.success === false) {
@@ -246,13 +247,14 @@ export default function ConfirmAndPayClient({
 
         const bookingRecord =
           bookingRes?.data?.booking || bookingRes?.data || bookingRes;
+        pendingPayment.current ||= { bookingRes, idempotencyKey: crypto.randomUUID() };
         const bookingId =
           bookingRecord?.id ||
           bookingRecord?._id ||
           bookingRecord?.bookingId ||
           "";
 
-        let invoiceId =
+        let invoiceId = pendingPayment.current.invoiceId ||
           bookingRecord?.invoiceId ||
           bookingRecord?.invoice?.id ||
           bookingRecord?.invoice?._id ||
@@ -283,8 +285,9 @@ export default function ConfirmAndPayClient({
           try {
             const invRes = await createInvoice(
               {
-                propertyId: propertyId || listingId,
+                propertyId,
                 unitId,
+                customerId: bookingRecord?.guestId || bookingRecord?.guest?.id || undefined,
                 type: "BOOKING",
                 items: [
                   {
@@ -314,31 +317,27 @@ export default function ConfirmAndPayClient({
               invRes?.data?._id ||
               "";
           } catch (invErr) {
-            console.warn("Checkout invoice creation fallback error:", invErr);
+            toast.error(invErr?.message || "Could not create the booking invoice.");
+            return;
           }
         }
 
         if (!invoiceId) {
-          toast.success(
-            "Booking created! Redirecting to your bookings to complete payment."
-          );
-          router.push("/dashboard/user/bookings");
+          toast.error("Booking saved, but no invoice was returned. Please try again.");
           return;
         }
 
-        const payRes = await initializeGatewayPayment({
+        pendingPayment.current.invoiceId = String(invoiceId);
+        const paymentAmount = Number(bookingRecord?.total ?? computedTotal);
+        const paymentCurrency = bookingRecord?.currency || currency;
+
+        const payRes = await initializeBookingPayment({
           invoiceId: String(invoiceId),
-          amount: computedTotal,
-          currency,
+          amount: paymentAmount,
+          currency: paymentCurrency,
           method: paymentMethod,
-          purpose: "BOOKING",
+          idempotencyKey: pendingPayment.current.idempotencyKey,
           allowNoCheckoutUrl: paymentMethod === "BANK_TRANSFER",
-          metadata: {
-            bookingId: bookingId || undefined,
-            listingId,
-            unitId,
-            propertyId: propertyId || listingId,
-          },
         });
 
         if (!payRes?.success) {
@@ -483,6 +482,14 @@ export default function ConfirmAndPayClient({
             )}
 
             <div className="flex flex-col justify-center gap-3 pt-1 sm:flex-row">
+              {confirmedState.reference && (
+                <Link
+                  href={`/payments/booking/verify?reference=${encodeURIComponent(confirmedState.reference)}`}
+                  className="inline-flex flex-1 items-center justify-center rounded-xl border border-line bg-card px-6 py-3.5 text-sm font-semibold text-ink hover:bg-soft"
+                >
+                  Check payment status
+                </Link>
+              )}
               <Link
                 href="/dashboard/user/bookings"
                 className="inline-flex flex-1 items-center justify-center rounded-xl bg-primary px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-primary/90"

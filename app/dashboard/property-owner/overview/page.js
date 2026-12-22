@@ -1,12 +1,15 @@
 import { cookies } from "next/headers";
 import {
   getPropertyOwnerBookings,
-  getPropertyOwnerServices,
+  getAllMaintenanceRequest,
   getPropertyOwnerProfile,
   getUserNotifications,
   getPropertyOwnerInvoices,
 } from "@/app/_lib/data-services";
-import { fetchScopedDashboardProperties } from "@/app/_lib/dashboard-properties";
+import {
+  fetchScopedDashboardProperties,
+  mergePropertyMaintenanceResults,
+} from "@/app/_lib/dashboard-properties";
 import PropertiesOverviewWrapper from "@/app/_components/PropertiesOverviewWrapper";
 import ServicesOverviewWrapper from "@/app/_components/ServicesOverviewWrapper";
 import PaymentsOverviewWrapper from "@/app/_components/PaymentsOverviewWrapper";
@@ -32,23 +35,17 @@ export default async function Page() {
   const [results, propertyData] = await Promise.all([
     Promise.allSettled([
       getPropertyOwnerProfile(token),
-      getPropertyOwnerServices(token),
       getPropertyOwnerBookings(token),
       getUserNotifications(token),
       getPropertyOwnerInvoices(token),
     ]),
     fetchScopedDashboardProperties(selectedOrgId),
   ]);
-  const dataErrorMessages = getSettledErrorMessages([
-    ...results,
-    ...propertyData.settled,
-  ]);
 
   const profile = results[0].status === "fulfilled" ? results[0].value : null;
-  const services = results[1].status === "fulfilled" ? results[1].value : [];
-  const bookings = results[2].status === "fulfilled" ? results[2].value : [];
-  const notifications = results[3].status === "fulfilled" ? results[3].value : [];
-  const invoices = results[4].status === "fulfilled" ? results[4].value : [];
+  const bookings = results[1].status === "fulfilled" ? results[1].value : [];
+  const notifications = results[2].status === "fulfilled" ? results[2].value : [];
+  const invoices = results[3].status === "fulfilled" ? results[3].value : [];
 
   const counts = {
     owned: propertyData.activeOwnedProperties.length,
@@ -59,7 +56,35 @@ export default async function Page() {
   const totalPropertiesCount = counts.owned + counts.managed + counts.rented;
   const properties = propertyData.properties;
 
-  const myServices = Array.isArray(services) ? services : [];
+  const seenPropertyIds = new Set();
+  const propertyEntries = [];
+  for (const p of properties) {
+    const id = String(p?.id || p?._id || "").trim();
+    if (!id || seenPropertyIds.has(id)) continue;
+    seenPropertyIds.add(id);
+    propertyEntries.push({
+      id,
+      name: p?.name || p?.property_name || p?.title || "",
+    });
+  }
+
+  const maintenanceResults =
+    propertyEntries.length > 0
+      ? await Promise.allSettled(
+          propertyEntries.map((entry) => getAllMaintenanceRequest(entry.id))
+        )
+      : [];
+  const myServices = mergePropertyMaintenanceResults(propertyEntries, maintenanceResults);
+  const allMaintenanceFailed =
+    maintenanceResults.length > 0 &&
+    maintenanceResults.every((r) => r.status === "rejected");
+
+  const dataErrorMessages = getSettledErrorMessages([
+    ...results,
+    ...propertyData.settled,
+    ...(allMaintenanceFailed ? maintenanceResults.slice(0, 1) : []),
+  ]);
+
   const myBookings = Array.isArray(bookings) ? bookings : [];
   const myInvoices = Array.isArray(invoices) ? invoices : [];
 

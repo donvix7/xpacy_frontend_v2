@@ -504,6 +504,13 @@ export default function PropertyDetailsView({
                                     Edit property
                                 </Link>
                                 <Link
+                                    href={`/admin/add-new-building?propertyId=${encodeURIComponent(property.id)}&returnTo=${encodeURIComponent(`${basePath}/properties/${property.id}`)}`}
+                                    className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-[12.5px] font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20"
+                                >
+                                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                    Add building
+                                </Link>
+                                <Link
                                     href={`/admin/add-new-maintenance?propertyId=${encodeURIComponent(property.id)}&returnTo=${encodeURIComponent(`${basePath}/properties/${property.id}`)}`}
                                     className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-[12.5px] font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20"
                                 >

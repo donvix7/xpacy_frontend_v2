@@ -3,29 +3,28 @@
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { usePathname } from "next/navigation";
-import { Eye } from "lucide-react";
+import { Eye, X } from "lucide-react";
 import { CiEdit } from "react-icons/ci";
-import { RiDeleteBin6Line } from "react-icons/ri";
 import { MdOutlineReceipt } from "react-icons/md";
 import TableItemOptionsMenu from "./TableItemOptionsMenu";
 import ConfirmDeleteModal from "./ConfirmDeleteModal";
 import toast from "react-hot-toast";
+import { changeBookingStatus } from "@/app/_lib/booking-actions";
 
-const DeleteBookingModal = ({ bookingId, onClose }) => {
+const CancelBookingModal = ({ bookingId, onClose }) => {
     const [isPending, startTransition] = useTransition();
     const router = useRouter();
 
-    const handleDelete = () => {
+    const handleCancel = () => {
         startTransition(async () => {
             try {
-                // Booking deletion endpoint stub
-                const res = { success: false, message: "Booking deletion is restricted or not yet attached." };
+                const res = await changeBookingStatus(bookingId, "cancel");
                 if (res?.success) {
-                    toast.success(res?.message || "Booking deleted successfully");
+                    toast.success("Booking cancelled successfully");
                     router.refresh();
                     onClose?.();
                 } else {
-                    toast.error(res?.message || "Failed to delete booking");
+                    toast.error(res?.message || "Failed to cancel booking");
                 }
             } catch (err) {
                 toast.error(err.message || "An error occurred");
@@ -35,12 +34,13 @@ const DeleteBookingModal = ({ bookingId, onClose }) => {
 
     return (
         <ConfirmDeleteModal
-            heading="Delete this booking?"
-            description="Are you sure you want to delete this booking record? This action cannot be undone."
-            confirmLabel="Delete booking"
-            cancelLabel="Cancel"
+            heading="Cancel this booking?"
+            description="Are you sure you want to cancel this booking?"
+            confirmLabel="Cancel booking"
+            cancelLabel="Keep booking"
+            icon={X}
             variant="danger"
-            onConfirm={handleDelete}
+            onConfirm={handleCancel}
             onClose={onClose}
             isPending={isPending}
         />
@@ -87,9 +87,9 @@ export default function BookingOptionsMenu({
                                 icon: <MdOutlineReceipt className="text-gray-400" />,
                             },
                             {
-                                label: "Delete booking",
-                                icon: <RiDeleteBin6Line className="text-gray-400" />,
-                                modal: <DeleteBookingModal bookingId={id} />,
+                                label: "Cancel booking",
+                                icon: <X className="h-4 w-4 text-gray-400" />,
+                                modal: <CancelBookingModal bookingId={id} />,
                             },
                         ]),
               ]),

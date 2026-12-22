@@ -4,14 +4,17 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
     AlertTriangle,
+    ArrowUpRight,
     Building2,
     Check,
     ChevronLeft,
     ChevronRight,
+    Home,
     LoaderCircle,
     MapPin,
     Shield,
     Users,
+    Wrench,
     X,
 } from "lucide-react";
 import { completeProceedSelection, handleLogOut } from "@/app/_lib/action";
@@ -45,6 +48,7 @@ const formatRoleLabel = (role) => {
 
 export default function ProceedSelection({
     canCreateOrganization = false,
+    hasActiveSubscription = false,
     organizations = [],
     subscription = null,
     role = "user",
@@ -74,9 +78,13 @@ export default function ProceedSelection({
     const hasAnyOwnerOrg = organizations.some((org) =>
         Boolean(org?.requiresSubscriptionCheck)
     );
-    const hasAnyActiveOrg = organizations.some(
-        (org) => !org?.requiresSubscriptionCheck || Boolean(org?.subscription?.isActive)
+    const hasAnyActiveOrgSubscription = organizations.some((org) =>
+        Boolean(org?.subscription?.isActive)
     );
+    const isSubscriptionActiveForButton =
+        selectedOrganization && selectedOrgRequiresSub
+            ? Boolean(selectedOrgSub?.isActive)
+            : Boolean(hasActiveSubscription || hasAnyActiveOrgSubscription);
     const subscribeHref = selectedId
         ? `/auth/subscriptions?organizationId=${encodeURIComponent(selectedId)}`
         : "/auth/subscriptions";
@@ -180,7 +188,7 @@ export default function ProceedSelection({
                         <p className="mt-1 font-mono text-[13.5px] leading-6 text-white/75 dark:text-mute">
                             {hasLoadError
                                 ? "You can continue to your dashboard without an organization, or subscribe to set up your own workspace."
-                                : `Select an organization to open its workspace, or continue to your ${roleLabel.toLowerCase()} dashboard.`}
+                                : "Select an organization to open its workspace, or continue to your user dashboard."}
                         </p>
                     </div>
                 </div>
@@ -373,15 +381,64 @@ export default function ProceedSelection({
                         })}
                     </div>
                 ) : (
-                    <div className="rounded-xl border border-dashed border-white/25 bg-white/10 p-5 dark:border-line dark:bg-soft/40">
-                        <p className="font-sans text-[15px] font-semibold text-white dark:text-ink">
-                            No organizations available
-                        </p>
-                        <p className="mt-1 font-mono text-[13px] leading-6 text-white/75 dark:text-mute">
-                            You can continue to your dashboard. If you expected an organization
-                            here, ask your administrator to add your account — or subscribe to
-                            create your own.
-                        </p>
+                    <div className="space-y-4 rounded-xl border border-dashed border-white/25 bg-white/10 p-5 dark:border-line dark:bg-soft/40">
+                        <div>
+                            <p className="font-sans text-[15px] font-semibold text-white dark:text-ink">
+                                No organizations available yet
+                            </p>
+                            <p className="mt-1 font-mono text-[12.5px] leading-6 text-white/75 dark:text-mute">
+                                You can continue to your personal dashboard, accept an invite to
+                                join an existing organization, or subscribe to create your own.
+                            </p>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            <div className="rounded-lg border border-white/15 bg-white/10 p-3 dark:border-line dark:bg-card">
+                                <div className="flex items-center gap-2">
+                                    <Building2 className="h-4 w-4 shrink-0 text-white dark:text-side-active" aria-hidden="true" />
+                                    <p className="font-sans text-[13px] font-semibold text-white dark:text-ink">
+                                        Organization
+                                    </p>
+                                </div>
+                                <p className="mt-1.5 font-mono text-[11.5px] leading-5 text-white/75 dark:text-mute">
+                                    A shared Xpacy business workspace where teams manage properties, buildings, units, leases, bookings, and finances under one account.
+                                </p>
+                            </div>
+
+                            <div className="rounded-lg border border-white/15 bg-white/10 p-3 dark:border-line dark:bg-card">
+                                <div className="flex items-center gap-2">
+                                    <Home className="h-4 w-4 shrink-0 text-white dark:text-side-active" aria-hidden="true" />
+                                    <p className="font-sans text-[13px] font-semibold text-white dark:text-ink">
+                                        Property Owner
+                                    </p>
+                                </div>
+                                <p className="mt-1.5 font-mono text-[11.5px] leading-5 text-white/75 dark:text-mute">
+                                    Owns properties in a portfolio, monitors occupancy and rental revenue, reviews statements, and tracks asset performance.
+                                </p>
+                            </div>
+
+                            <div className="rounded-lg border border-white/15 bg-white/10 p-3 dark:border-line dark:bg-card">
+                                <div className="flex items-center gap-2">
+                                    <Wrench className="h-4 w-4 shrink-0 text-white dark:text-side-active" aria-hidden="true" />
+                                    <p className="font-sans text-[13px] font-semibold text-white dark:text-ink">
+                                        Facility Manager
+                                    </p>
+                                </div>
+                                <p className="mt-1.5 font-mono text-[11.5px] leading-5 text-white/75 dark:text-mute">
+                                    Oversees day-to-day property operations, building and unit setup, maintenance requests, vendor coordination, and tenant support.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex justify-end border-t border-white/15 pt-3 dark:border-line">
+                            <Link
+                                href="/business"
+                                className="inline-flex items-center gap-1.5 font-mono text-[12.5px] font-semibold text-white underline-offset-4 transition-colors hover:underline dark:text-side-active"
+                            >
+                                <span>Read more about Xpacy for Business</span>
+                                <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
+                            </Link>
+                        </div>
                     </div>
                 )}
 
@@ -433,16 +490,16 @@ export default function ProceedSelection({
                         </button>
                     )}
 
-                    {(hasLoadError || hasAnyOwnerOrg || !hasOrganizations) && (
+                    {(hasLoadError || hasAnyOwnerOrg || !hasOrganizations || hasActiveSubscription || !isSubscriptionActiveForButton) && (
                         <Link
                             href={subscribeHref}
                             className={
-                                hasLoadError || (selectedId && !isSelectedOrgSubscriptionActive) || (!hasAnyActiveOrg && hasOrganizations)
+                                hasLoadError || !isSubscriptionActiveForButton
                                     ? "inline-flex w-full items-center justify-center gap-2 rounded-[10px] border border-white/90 bg-white/95 px-4 py-2.5 text-center font-mono text-[13px] font-semibold text-side whitespace-nowrap transition-colors hover:bg-white dark:border-side-active dark:bg-side-active dark:text-white dark:hover:bg-[#4d7ba1] sm:w-auto"
                                     : "inline-flex w-full items-center justify-center gap-2 rounded-[10px] border border-white/25 bg-white/10 px-4 py-2.5 text-center font-mono text-[13px] font-medium text-white whitespace-nowrap transition-colors hover:bg-white/20 dark:border-line dark:bg-soft/60 dark:text-ink dark:hover:bg-soft sm:w-auto"
                             }
                         >
-                            {isSelectedOrgSubscriptionActive || hasAnyActiveOrg
+                            {isSubscriptionActiveForButton
                                 ? "Manage Subscription"
                                 : "Subscribe"}
                         </Link>

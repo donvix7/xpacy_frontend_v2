@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 
 const getServiceStatus = (service) =>
-    String(service?.service_status || service?.status || "").toLowerCase();
+    String(service?.service_status || service?.status || "").trim().toLowerCase();
 
 export default function ServicesSummary({
     services = [],
@@ -24,14 +24,33 @@ export default function ServicesSummary({
 
     const counts = {
         total: serviceList.length,
-        pending: serviceList.filter((s) => getServiceStatus(s) === "pending").length,
-        inProgress: serviceList.filter((s) =>
-            ["in-progress", "in progress", "ongoing", "active"].includes(
+        pending: serviceList.filter((s) =>
+            ["pending", "open", "new", "submitted", "requested"].includes(
                 getServiceStatus(s)
             )
         ).length,
-        completed: serviceList.filter((s) => getServiceStatus(s) === "completed").length,
-        cancelled: serviceList.filter((s) => getServiceStatus(s) === "cancelled").length,
+        inProgress: serviceList.filter((s) =>
+            [
+                "in_progress",
+                "in-progress",
+                "in progress",
+                "inprogress",
+                "assigned",
+                "scheduled",
+                "ongoing",
+                "active",
+            ].includes(getServiceStatus(s))
+        ).length,
+        completed: serviceList.filter((s) =>
+            ["completed", "resolved", "closed", "done"].includes(
+                getServiceStatus(s)
+            )
+        ).length,
+        cancelled: serviceList.filter((s) =>
+            ["cancelled", "canceled", "rejected", "declined"].includes(
+                getServiceStatus(s)
+            )
+        ).length,
     };
 
     const completionRate =

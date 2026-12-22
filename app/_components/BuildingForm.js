@@ -14,6 +14,7 @@ export default function BuildingForm({
     initialData = null,
     isEditMode = false,
     isReadOnly = false,
+    propertyName = "",
 }) {
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -22,6 +23,19 @@ export default function BuildingForm({
     const propertyId =
         searchParams?.get("propertyId") || effectiveData?.propertyId || null;
     const returnTo = searchParams?.get("returnTo") || null;
+    const resolvedPropertyName = String(
+        propertyName ||
+            effectiveData?.property?.name ||
+            effectiveData?.propertyName ||
+            ""
+    ).trim();
+
+    const skipParams = new URLSearchParams();
+    if (propertyId) skipParams.set("propertyId", String(propertyId).trim());
+    if (returnTo) skipParams.set("returnTo", returnTo);
+    const skipHref = skipParams.toString()
+        ? `/admin/add-new-unit?${skipParams.toString()}`
+        : "/admin/add-new-unit";
 
     const backHref =
         returnTo ||
@@ -41,16 +55,12 @@ export default function BuildingForm({
     } = useForm({
         defaultValues: {
             name: effectiveData?.name || "",
-            description: effectiveData?.description || "",
-            totalFloors: effectiveData?.totalFloors ?? "",
         },
     });
 
     const onSubmit = (data) => {
         const payload = {
             name: (data.name || "").trim(),
-            description: (data.description || "").trim(),
-            totalFloors: data.totalFloors === "" ? 0 : Number(data.totalFloors),
         };
 
         const actionPromise =
@@ -128,8 +138,12 @@ export default function BuildingForm({
                     </h1>
                     <p className="font-mono text-sm text-mute">
                         {isEditMode
-                            ? "Update the name, floor count, or description for this building."
-                            : "Fill in the details for the building under this property."}
+                            ? resolvedPropertyName
+                                ? `Update the building name under "${resolvedPropertyName}".`
+                                : "Update the building name."
+                            : resolvedPropertyName
+                              ? `Fill in the details for the building under "${resolvedPropertyName}".`
+                              : "Fill in the details for the building under this property."}
                     </p>
                 </header>
 
@@ -160,51 +174,6 @@ export default function BuildingForm({
                                 </span>
                             )}
                         </FormInput>
-
-                        <FormInput label="Total Floors" id="totalFloors">
-                            <input
-                                disabled={isReadOnly}
-                                {...register("totalFloors", {
-                                    min: {
-                                        value: 0,
-                                        message: "Must be 0 or greater",
-                                    },
-                                    max: {
-                                        value: 500,
-                                        message: "Value looks too large",
-                                    },
-                                })}
-                                type="number"
-                                min="0"
-                                id="totalFloors"
-                                placeholder="e.g. 4"
-                                className={`rounded-lg border px-4 py-3 focus:outline-none bg-card text-ink ${
-                                    errors.totalFloors ? "border-error" : "border-line"
-                                }`}
-                            />
-                            {errors.totalFloors && (
-                                <span className="-mt-2 text-xs text-error">
-                                    {errors.totalFloors.message}
-                                </span>
-                            )}
-                        </FormInput>
-
-                        <div className="w-full flex flex-col space-y-2 font-mono">
-                            <label
-                                htmlFor="description"
-                                className="text-sm font-medium text-ink"
-                            >
-                                Description
-                            </label>
-                            <textarea
-                                disabled={isReadOnly}
-                                {...register("description")}
-                                id="description"
-                                rows={5}
-                                className="rounded-lg border px-4 py-3 resize-none focus:outline-none border-line bg-card text-ink"
-                                placeholder="Enter a short description of the building..."
-                            />
-                        </div>
                     </div>
 
                     {!isReadOnly && (
@@ -215,6 +184,14 @@ export default function BuildingForm({
                             >
                                 Cancel
                             </Link>
+                            {!isEditMode && (
+                                <Link
+                                    href={skipHref}
+                                    className="xp-btn px-4 py-2 font-mono text-sm"
+                                >
+                                    Skip
+                                </Link>
+                            )}
                             <button
                                 disabled={isPending}
                                 type="submit"

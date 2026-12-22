@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { FaBuilding, FaEdit, FaEye, FaImages } from "react-icons/fa";
 import OptionsMenu from "./OptionsMenu";
+import { WrenchIcon } from "lucide-react";
 
 export default function PropertyOptionsMenu({ id }) {
     const pathname = usePathname() || "";
@@ -56,6 +57,11 @@ export default function PropertyOptionsMenu({ id }) {
             label: "Edit property",
             href: `/admin/add-new-property?${editParams.toString()}`,
             icon: <FaEdit className="text-mute" />,
+        },
+          {
+            label: "View property maintenance reqiest",
+            href: `/dashboard/facility-manager/properties/${id}/maintenance`,
+            icon: <WrenchIcon className="text-mute" />,
         },
     ];
 

@@ -25,6 +25,7 @@ export default function PropertyDetailsSidebar({ property, isAuthenticated }) {
                     <Modal.Window property_id={property?.id} name="booking">
                         <BookDayPicker
                             property_id={property?.id}
+                            organizationId={property?.organizationId || property?.organization?.id || property?.organization?._id}
                             property_status={property?.property_status}
                             price={property?.property_price}
                             currency={property?.currency || "NGN"}

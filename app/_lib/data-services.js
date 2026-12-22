@@ -949,6 +949,7 @@ export async function getAllMaintenanceRequest(propertyId) {
         cache: "no-store",
       }
     );
+    console.log(response)
     await ensureApiSuccess(response, "getAllMaintenanceRequest");
     const data = await response.json();
     return data || [];
@@ -2521,26 +2522,229 @@ export async function getPropertyOwnerBookings(
   });
 }
 
-export async function getPropertyOwnerServices(token) {
+function unwrapMaintenanceList(payload) {
+  if (!payload) return [];
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.data?.maintenance)) return payload.data.maintenance;
+  if (Array.isArray(payload?.data?.requests)) return payload.data.requests;
+  if (Array.isArray(payload?.data?.items)) return payload.data.items;
+  if (Array.isArray(payload?.data?.records)) return payload.data.records;
+  if (Array.isArray(payload?.maintenance)) return payload.maintenance;
+  if (Array.isArray(payload?.requests)) return payload.requests;
+  if (Array.isArray(payload?.items)) return payload.items;
+  if (Array.isArray(payload?.records)) return payload.records;
+  return [];
+}
+
+export async function getPropertyMaintenanceRequests(
+  propertyId,
+  {
+    token,
+    page = 1,
+    limit = 20,
+    sortBy = "createdAt",
+    sortOrder = "desc",
+    tags = ["property-maintenance-requests"],
+  } = {}
+) {
+  const cleanPropertyId = String(propertyId || "").trim();
+  if (!cleanPropertyId) return [];
   const raw = await getRawToken(token);
   if (!raw) return [];
+
+  try {
+    const response = await safeFetch(
+      `${SERVICE_URL}/properties/${encodeURIComponent(cleanPropertyId)}/maintenance?page=${page}&limit=${limit}&sortBy=${encodeURIComponent(sortBy)}&sortOrder=${encodeURIComponent(sortOrder)}`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${raw}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        cache: "no-store",
+        ...(Array.isArray(tags) && tags.length > 0 ? { next: { tags } } : {}),
+      }
+    );
+    await ensureApiSuccess(response, "getPropertyMaintenanceRequests");
+    const json = await safeJson(response);
+    return unwrapMaintenanceList(json);
+  } catch (error) {
+    throw toDataServiceError(error, "getPropertyMaintenanceRequests");
+  }
+}
+
+async function fetchMaintenanceAcrossProperties(
+  token,
+  {
+    page = 1,
+    limit = 20,
+    sortBy = "createdAt",
+    sortOrder = "desc",
+    tags = ["property-maintenance-requests"],
+    context = "getMaintenanceRequests",
+  } = {}
+) {
+  const raw = await getRawToken(token);
+  if (!raw) return [];
+
   try {
     const organizationId = await getActiveOrganizationId();
-    const query = organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : "";
-    const response = await safeFetch(`${url}/property-owner/fetch-services${query}`, {
-      next: { tags: ["property-owner-services"] },
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${raw}`,
-        "Content-type": "application/json",
-      },
+    const orgId = String(organizationId || "").trim();
+
+    const settledProps = await Promise.allSettled([
+      getMyProperties(),
+      getManagedProperties(),
+      getMyRentedProperties(),
+      orgId ? getOrganizationProperties(orgId) : Promise.resolve([]),
+    ]);
+
+    const orgProperties =
+      settledProps[3]?.status === "fulfilled" &&
+      Array.isArray(settledProps[3].value)
+        ? settledProps[3].value
+        : [];
+    const orgPropertyIds = new Set(
+      orgProperties
+        .map((p) => String(p?.id || p?._id || "").trim())
+        .filter(Boolean)
+    );
+
+    const filterOrg = (list) => {
+      if (!Array.isArray(list)) return [];
+      if (!orgId) return list;
+      return list.filter((p) => {
+        const pOrg = String(
+          p?.organizationId ||
+            p?.organization_id ||
+            p?.organization?.id ||
+            p?.organization?._id ||
+            ""
+        ).trim();
+        if (pOrg) return pOrg === orgId;
+        const pid = String(p?.id || p?._id || "").trim();
+        return Boolean(pid && orgPropertyIds.has(pid));
+      });
+    };
+
+    const candidateProps = [
+      ...filterOrg(
+        settledProps[0]?.status === "fulfilled" ? settledProps[0].value : []
+      ),
+      ...filterOrg(
+        settledProps[1]?.status === "fulfilled" ? settledProps[1].value : []
+      ),
+      ...filterOrg(
+        settledProps[2]?.status === "fulfilled" ? settledProps[2].value : []
+      ),
+    ];
+
+    const propertyList =
+      candidateProps.length > 0 ? candidateProps : orgProperties;
+
+    const propertyMap = new Map();
+    for (const prop of propertyList) {
+      const pid = String(prop?.id || prop?._id || "").trim();
+      if (pid && !propertyMap.has(pid)) {
+        propertyMap.set(pid, prop);
+      }
+    }
+
+    const propertyIds = Array.from(propertyMap.keys());
+    if (propertyIds.length === 0) return [];
+
+    const maintenanceResults = await Promise.allSettled(
+      propertyIds.map((pid) =>
+        getPropertyMaintenanceRequests(pid, {
+          token: raw,
+          page,
+          limit,
+          sortBy,
+          sortOrder,
+          tags,
+        })
+      )
+    );
+
+    const fulfilledResults = maintenanceResults.filter(
+      (r) => r.status === "fulfilled"
+    );
+    if (fulfilledResults.length === 0 && maintenanceResults.length > 0) {
+      const firstError = maintenanceResults[0]?.reason;
+      throw toDataServiceError(
+        firstError || new Error("Failed to fetch property maintenance requests"),
+        context
+      );
+    }
+
+    const seenIds = new Set();
+    const merged = [];
+
+    maintenanceResults.forEach((result, idx) => {
+      if (result.status !== "fulfilled" || !Array.isArray(result.value)) return;
+      const pid = propertyIds[idx];
+      const prop = propertyMap.get(pid);
+      const fallbackName = prop?.name || prop?.property_name || prop?.title;
+
+      for (const req of result.value) {
+        if (!req || typeof req !== "object") continue;
+        const rid = req.id || req._id;
+        if (rid) {
+          if (seenIds.has(rid)) continue;
+          seenIds.add(rid);
+        }
+        merged.push({
+          ...req,
+          propertyId: req.propertyId ?? req.property_id ?? pid,
+          ...(fallbackName &&
+          !req.property_name &&
+          !req.property_title &&
+          !req.property?.name
+            ? { property_name: fallbackName, property_title: fallbackName }
+            : {}),
+        });
+      }
     });
-    await ensureApiSuccess(response, "getPropertyOwnerServices");
-    const { data } = await response.json();
-    return data || [];
+
+    merged.sort((a, b) => {
+      const ta = new Date(a.createdAt || a.created_at || 0).getTime() || 0;
+      const tb = new Date(b.createdAt || b.created_at || 0).getTime() || 0;
+      return String(sortOrder).toLowerCase() === "asc" ? ta - tb : tb - ta;
+    });
+
+    return merged;
   } catch (error) {
-    throw toDataServiceError(error, "getPropertyOwnerServices");
+    throw toDataServiceError(error, context);
   }
+}
+
+export async function getMaintenanceRequests(
+  propertyIdOrToken,
+  passedTokenOrOptions
+) {
+  const { propertyId, token, options } = parseBookingArgs(
+    propertyIdOrToken,
+    passedTokenOrOptions
+  );
+
+  if (propertyId) {
+    return getPropertyMaintenanceRequests(propertyId, {
+      ...options,
+      token,
+      tags: ["property-maintenance-requests"],
+    });
+  }
+
+  return fetchMaintenanceAcrossProperties(token, {
+    ...options,
+    tags: ["property-maintenance-requests"],
+    context: "getMaintenanceRequests",
+  });
+}
+
+export async function getPropertyOwnerServices(token) {
+  return getMaintenanceRequests(token);
 }
 
 export async function getPropertyOwnerInvoices(token) {

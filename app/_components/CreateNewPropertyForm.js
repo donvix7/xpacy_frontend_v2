@@ -38,7 +38,6 @@ const propertyTypes = [
 
 const initialForm = {
   name: "",
-  description: "",
   propertyType: "RESIDENTIAL",
   address: "",
   city: "",
@@ -96,7 +95,6 @@ export default function CreateNewPropertyForm({
   const [form, setForm] = useState(() => ({
     ...initialForm,
     name: initialData?.name || "",
-    description: initialData?.description || "",
     propertyType: initialData?.propertyType || "RESIDENTIAL",
     address: initialData?.address || "",
     city: initialData?.city || "",
@@ -267,7 +265,6 @@ export default function CreateNewPropertyForm({
       city: form.city.trim(),
       state: form.state.trim(),
       country: form.country.trim() || "Nigeria",
-      ...(form.description.trim() ? { description: form.description.trim() } : {}),
       ...(form.postalCode.trim() ? { postalCode: form.postalCode.trim() } : {}),
       ...(hasLat ? { latitude: Number(form.latitude) } : {}),
       ...(hasLng ? { longitude: Number(form.longitude) } : {}),
@@ -483,18 +480,6 @@ export default function CreateNewPropertyForm({
             </select>
           </FormInput>
         )}
-
-        <FormInput label="Description" id="description">
-          <textarea
-            id="description"
-            name="description"
-            rows={4}
-            value={form.description}
-            onChange={updateField}
-            className={`${inputClass} resize-y`}
-            placeholder="Describe the property, amenities, and key features"
-          />
-        </FormInput>
       </div>
 
       {/* Location */}

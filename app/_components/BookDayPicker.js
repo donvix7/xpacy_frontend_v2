@@ -3,7 +3,7 @@ import toast from "react-hot-toast";
 import { useEffect, useState, useTransition, useMemo } from "react";
 import { DayPicker } from "react-day-picker";
 import "react-day-picker/style.css";
-import { createPropertyBooking, initializeGatewayPayment } from "../_lib/action";
+import { createInvoice, createPropertyBooking, initializeBookingPayment } from "../_lib/action";
 import BookingListingSelect from "./BookingListingSelect";
 import { getPropertyForInspection } from "../_lib/form-data-actions";
 import { formatCurrency } from "../_lib/utils";
@@ -45,7 +45,7 @@ function parseAvailableFromDate(value) {
     return Number.isNaN(parsed.getTime()) ? null : startOfDay(parsed);
 }
 
-function BookDayPicker({ onClose, property_id, property_status, price = 0, currency = "NGN", availableFrom = null, cancellationPolicy = null }) {
+function BookDayPicker({ onClose, property_id, organizationId, property_status, price = 0, currency = "NGN", availableFrom = null, cancellationPolicy = null }) {
     const isInspection = property_status !== "Shortlet";
     const [selected, setSelected] = useState(isInspection ? undefined : { from: undefined, to: undefined });
     const [isPending, startTransition] = useTransition();
@@ -193,19 +193,25 @@ function BookDayPicker({ onClose, property_id, property_status, price = 0, curre
                             router.refresh();
                             return;
                         }
-                        const payment = await initializeGatewayPayment({
-                            invoiceId: booking?.invoiceId || booking?.invoice?.id || bookingId,
+                        let invoiceId = booking?.invoiceId || booking?.invoice?.id;
+                        if (!invoiceId) {
+                            const invoice = await createInvoice({
+                                propertyId: property_id,
+                                unitId: bookingData.unitId,
+                                customerId: booking?.guestId || booking?.guest?.id,
+                                type: "BOOKING",
+                                items: [{ description: "Shortlet booking", quantity: nights, unitPrice: Number(price) }],
+                                subtotal: bookingTotal, tax: 0, discount: 0, total: bookingTotal,
+                                currency, dueDate: new Date().toISOString().split("T")[0],
+                            }, organizationId);
+                            invoiceId = invoice?.id || invoice?._id || invoice?.invoiceId;
+                        }
+                        if (!invoiceId) throw new Error("Booking saved, but no invoice was returned.");
+                        const payment = await initializeBookingPayment({
+                            invoiceId,
                             amount: bookingTotal,
                             currency,
                             method: paymentMethod,
-                            purpose: "BOOKING",
-                            metadata: {
-                                type: "BOOKING",
-                                bookingId,
-                                propertyId: property_id,
-                                checkIn: selected.from.toISOString(),
-                                checkOut: selected.to.toISOString(),
-                            },
                         });
                         if (!payment?.success || !payment?.checkoutUrl) {
                             toast.error(`Booking was saved but checkout could not start: ${payment?.message || "payment link unavailable"}. Contact the property team to complete payment.`, { duration: 8000 });

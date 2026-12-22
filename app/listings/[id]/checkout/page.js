@@ -74,7 +74,10 @@ export default async function ListingCheckoutPage({ params, searchParams }) {
   const organizationId = String(
     listing.organizationId ||
       listing.organization?.id ||
+      listing.organization?._id ||
       listing.property?.organizationId ||
+      listing.property?.organization?.id ||
+      listing.property?.organization?._id ||
       ""
   );
 

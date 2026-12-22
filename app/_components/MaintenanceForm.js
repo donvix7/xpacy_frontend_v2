@@ -388,16 +388,15 @@ export default function MaintenanceForm({
                     </div>
 
                     {/* Section 2: Location (Create mode only) */}
-                    {!isEditMode &&
-                        (buildingsList.length > 0 || unitsList.length > 0) && (
+                    {!isEditMode && (
                             <div className="flex flex-col gap-6">
                                 <p className="text-base font-semibold text-ink border-b border-line pb-3">
-                                    Affected Building / Unit (Optional)
+                                    Affected Unit &amp; Building
                                 </p>
 
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                                     {buildingsList.length > 0 && (
-                                        <FormInput label="Building" id="buildingId">
+                                        <FormInput label="Building (Optional)" id="buildingId">
                                             <select
                                                 {...register("buildingId")}
                                                 id="buildingId"
@@ -420,15 +419,17 @@ export default function MaintenanceForm({
                                         </FormInput>
                                     )}
 
-                                    {unitsList.length > 0 && (
-                                        <FormInput label="Unit" id="unitId">
+                                    <FormInput label="Unit *" id="unitId">
+                                        {unitsList.length > 0 ? (
                                             <select
-                                                {...register("unitId")}
+                                                {...register("unitId", {
+                                                    required: "Please select a unit",
+                                                })}
                                                 id="unitId"
                                                 className={selectClass}
                                             >
                                                 <option value="">
-                                                    None / Common area
+                                                    Select a unit
                                                 </option>
                                                 {unitsList.map((u) => (
                                                     <option
@@ -444,8 +445,23 @@ export default function MaintenanceForm({
                                                     </option>
                                                 ))}
                                             </select>
-                                        </FormInput>
-                                    )}
+                                        ) : (
+                                            <input
+                                                {...register("unitId", {
+                                                    required: "Unit ID is required",
+                                                })}
+                                                type="text"
+                                                id="unitId"
+                                                placeholder="Enter unit ID"
+                                                className={`font-mono ${inputClass(errors.unitId)}`}
+                                            />
+                                        )}
+                                        {errors.unitId && (
+                                            <span className="-mt-1 text-xs text-error">
+                                                {errors.unitId.message}
+                                            </span>
+                                        )}
+                                    </FormInput>
                                 </div>
                             </div>
                         )}

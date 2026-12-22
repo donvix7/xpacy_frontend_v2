@@ -65,7 +65,7 @@ export default async function SidebarHeader({ role = "user", isOrganizationAdmin
                         {userHasOrganization && (
                             <Link href="/admin/add-new-organization" className="xp-btn xp-btn-fill hidden text-sm lg:inline-flex">Create Organization</Link>
                         )}
-                        <Link href="/auth/proceed" className="xp-btn xp-btn-fill hidden text-sm lg:inline-flex">Switch organization</Link>
+                        <Link href="/auth/proceed" className="xp-btn xp-btn-fill hidden text-sm lg:inline-flex">Xpacy for Business</Link>
                         <div className="hidden h-10 w-px bg-line lg:block"></div>
                     </>
                 )}
@@ -78,13 +78,13 @@ export default async function SidebarHeader({ role = "user", isOrganizationAdmin
                 
                 {activeRole === "property-owner" && (
                     <>
-                        <Link href="/auth/proceed" className="xp-btn xp-btn-fill hidden text-sm lg:inline-flex">Switch organization</Link>
+                        <Link href="/auth/proceed" className="xp-btn xp-btn-fill hidden text-sm lg:inline-flex">Xpacy for Business</Link>
                         <div className="hidden h-10 w-px bg-line lg:block"></div>
                     </>
                 )}
                 {activeRole === "property-manager" && (
                     <>
-                        <Link href="/auth/proceed" className="xp-btn xp-btn-fill hidden text-sm lg:inline-flex">Switch organization</Link>
+                        <Link href="/auth/proceed" className="xp-btn xp-btn-fill hidden text-sm lg:inline-flex">Xpacy for Business</Link>
                         {canCreateOwner && (
                             <Link href={createOwnerHref("/dashboard/property-manager/overview")} className={createOwnerBtnClass}>
                                 <UserPlus size={16} aria-hidden="true" />
@@ -100,7 +100,7 @@ export default async function SidebarHeader({ role = "user", isOrganizationAdmin
                 {activeRole === "facility-manager" && (
                     <>
                         {role === "facility-manager" && <CreateOrganizationButton canCreate={canCreateOrganization} />}
-                        <Link href="/auth/proceed" className="xp-btn xp-btn-fill hidden text-sm lg:inline-flex">Switch organization</Link>
+                        <Link href="/auth/proceed" className="xp-btn xp-btn-fill hidden text-sm lg:inline-flex">Xpacy for Business</Link>
                         {canCreateOwner && (
                             <Link href={createOwnerHref("/dashboard/facility-manager/overview")} className={createOwnerBtnClass}>
                                 <UserPlus size={16} aria-hidden="true" />

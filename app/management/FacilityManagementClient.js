@@ -128,6 +128,7 @@ export default function FacilityManagementClient({
   properties = [],
 }) {
   const router = useRouter();
+  const [selectedPropertyId, setSelectedPropertyId] = useState("");
   const [selectedService, setSelectedService] = useState("");
   const [location, setLocation] = useState("");
   const [date, setDate] = useState("");
@@ -142,11 +143,26 @@ export default function FacilityManagementClient({
   const handleQuickBookSubmit = (event) => {
     event.preventDefault();
     const params = new URLSearchParams();
+    if (selectedPropertyId) params.set("propertyId", selectedPropertyId);
     if (organizationId) params.set("organizationId", organizationId);
-    if (selectedService) params.set("service", selectedService);
+    if (selectedService) {
+      params.set("category", selectedService);
+      params.set("service", selectedService);
+      params.set("title", `${selectedService} service request`);
+    }
+    params.set("priority", "LOW");
     if (location.trim()) params.set("location", location.trim());
-    if (date) params.set("date", date);
-    if (time) params.set("time", time);
+    if (date) {
+      params.set("date", date);
+      const safeTime = time || "09:00";
+      if (time) params.set("time", time);
+      const dt = new Date(`${date}T${safeTime}:00`);
+      if (!Number.isNaN(dt.getTime())) {
+        params.set("scheduledAt", dt.toISOString());
+      }
+    } else if (time) {
+      params.set("time", time);
+    }
     const qs = params.toString();
     router.push(qs ? `/book-service?${qs}` : "/book-service");
   };
@@ -232,20 +248,72 @@ export default function FacilityManagementClient({
             </div>
 
             <div className="min-w-0 flex-[1.2] border-t border-line px-3 py-1.5 md:border-l md:border-t-0">
-              <label
-                htmlFor="fm-location"
-                className="block text-[10px] font-bold uppercase tracking-wider text-ink"
-              >
-                Property Location
-              </label>
-              <input
-                id="fm-location"
-                type="text"
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                placeholder="e.g. Osapa London, Lekki Phase 1"
-                className="mt-0.5 w-full bg-transparent text-sm text-ink placeholder:text-mute focus:outline-none"
-              />
+              {Array.isArray(properties) && properties.length > 0 ? (
+                <>
+                  <label
+                    htmlFor="fm-property"
+                    className="block text-[10px] font-bold uppercase tracking-wider text-ink"
+                  >
+                    Property
+                  </label>
+                  <select
+                    id="fm-property"
+                    value={selectedPropertyId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setSelectedPropertyId(nextId);
+                      const matched = properties.find(
+                        (p) => String(p?.id || p?._id || "") === nextId
+                      );
+                      if (matched) {
+                        setLocation(
+                          [matched.address, matched.city, matched.state]
+                            .filter(Boolean)
+                            .join(", ") ||
+                            matched.name ||
+                            matched.property_name ||
+                            ""
+                        );
+                      }
+                    }}
+                    className="mt-0.5 w-full bg-card text-sm text-ink focus:outline-none"
+                  >
+                    <option value="">Select a property</option>
+                    {properties.map((prop) => {
+                      const pid = String(prop?.id || prop?._id || "");
+                      if (!pid) return null;
+                      const label =
+                        prop.name ||
+                        prop.property_name ||
+                        prop.title ||
+                        prop.address ||
+                        "Property";
+                      return (
+                        <option key={pid} value={pid}>
+                          {label}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </>
+              ) : (
+                <>
+                  <label
+                    htmlFor="fm-location"
+                    className="block text-[10px] font-bold uppercase tracking-wider text-ink"
+                  >
+                    Property Location
+                  </label>
+                  <input
+                    id="fm-location"
+                    type="text"
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    placeholder="e.g. Osapa London, Lekki Phase 1"
+                    className="mt-0.5 w-full bg-transparent text-sm text-ink placeholder:text-mute focus:outline-none"
+                  />
+                </>
+              )}
             </div>
 
             <div className="min-w-0 flex-1 border-t border-line px-3 py-1.5 md:border-l md:border-t-0">
