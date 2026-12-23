@@ -17,13 +17,14 @@ import AdminHeader from "@/app/_components/AdminHeader";
 import FormInput from "@/app/_components/FormInput";
 import MediaAttachmentField from "@/app/_components/MediaAttachmentField";
 import MediaLibraryPickerModal from "@/app/_components/MediaLibraryPickerModal";
+import SmartVideoPreview from "@/app/_components/SmartVideoPreview";
 import SpinnerMini from "@/app/_components/SpinnerMini";
 import { createMedia, updateMedia, uploadMediaFile } from "@/app/_lib/action";
 import {
     compressMediaFile,
     formatCompressionSize,
 } from "@/app/_lib/media-compression";
-import { resolveMediaUrl } from "@/app/_lib/media-url";
+import { isVideoLinkAsset, resolveMediaUrl } from "@/app/_lib/media-url";
 
 const inputClass = (hasError) =>
     `rounded-lg border px-4 py-3 focus:outline-none focus:border-primary bg-card text-ink ${
@@ -85,7 +86,7 @@ export default function MediaForm({
     const [isPending, setIsPending] = useState(false);
     const [isUploadingFile, setIsUploadingFile] = useState(false);
     const [uploadStage, setUploadStage] = useState("");
-    const [compressionProgress, setCompressionProgress] = useState(null);
+    const [uploadProgress, setUploadProgress] = useState(0);
     const [isDragging, setIsDragging] = useState(false);
     const [pickerOpen, setPickerOpen] = useState(false);
     const [selectedFile, setSelectedFile] = useState(null);
@@ -133,8 +134,12 @@ export default function MediaForm({
         const isImage = mime.startsWith("image/");
         const isVideo = mime.startsWith("video/");
 
-        if (!isImage && !isVideo) {
-            toast.error("Please select a picture or video file.");
+        if (isVideo) {
+            toast.error("Video file uploads are disabled. Please add videos using a URL link instead.");
+            return;
+        }
+        if (!isImage) {
+            toast.error("Please select an image file.");
             return;
         }
 
@@ -149,13 +154,13 @@ export default function MediaForm({
             url: nextPreviewUrl,
             fileName: file.name,
             fileSize: file.size,
-            mimeType: file.type || (isVideo ? "video/mp4" : "image/jpeg"),
-            kind: isVideo ? "VIDEO" : "IMAGE",
+            mimeType: file.type || "image/jpeg",
+            kind: "IMAGE",
         });
 
         setIsUploadingFile(true);
-        setUploadStage("compressing");
-        setCompressionProgress(isVideo ? 0 : null);
+        setUploadStage("processing");
+        setUploadProgress(20);
 
         try {
             const {
@@ -163,9 +168,7 @@ export default function MediaForm({
                 originalSize,
                 compressedSize,
                 compressed,
-            } = await compressMediaFile(file, {
-                onProgress: (pct) => setCompressionProgress(pct),
-            });
+            } = await compressMediaFile(file);
 
             setSelectedFile(readyFile);
             setPreviewMeta((prev) => ({
@@ -176,12 +179,25 @@ export default function MediaForm({
             }));
 
             setUploadStage("uploading");
-            setCompressionProgress(null);
+            setUploadProgress(50);
+
+            const progressTimer = window.setInterval(() => {
+                setUploadProgress((prev) => (prev < 90 ? Math.min(90, prev + 5) : prev));
+            }, 250);
 
             const fd = new FormData();
             fd.append("file", readyFile);
-            fd.append("kind", isVideo ? "VIDEO" : "IMAGE");
-            const res = await uploadMediaFile(fd);
+            fd.append("kind", "IMAGE");
+
+            let res;
+            try {
+                res = await uploadMediaFile(fd);
+            } finally {
+                window.clearInterval(progressTimer);
+            }
+
+            setUploadProgress(100);
+
             if (res?.success && res?.mediaId) {
                 setValue("mediaId", res.mediaId, { shouldDirty: true, shouldValidate: true });
                 setPreviewMeta((prev) => ({
@@ -194,7 +210,7 @@ export default function MediaForm({
                 }));
                 toast.success(
                     compressed
-                        ? `Uploaded (compressed ${formatCompressionSize(originalSize)} → ${formatCompressionSize(compressedSize)})`
+                        ? `Uploaded (processed ${formatCompressionSize(originalSize)} → ${formatCompressionSize(compressedSize)})`
                         : "File uploaded and Media ID populated!"
                 );
             } else {
@@ -208,7 +224,7 @@ export default function MediaForm({
         } finally {
             setIsUploadingFile(false);
             setUploadStage("");
-            setCompressionProgress(null);
+            setUploadProgress(0);
         }
     };
 
@@ -315,15 +331,27 @@ export default function MediaForm({
         // Create mode: support multiple queued items + optional comma-separated Media IDs
         const combinedItems = [];
         const seenIds = new Set();
+        const seenUrls = new Set();
 
         for (const item of mediaItems) {
             const mid = String(item?.mediaId || "").trim();
-            if (!mid || seenIds.has(mid)) continue;
-            seenIds.add(mid);
-            combinedItems.push({
-                mediaId: mid,
-                caption: item.caption?.trim() || defaultCaption,
-            });
+            const directUrl = String(item?.url || "").trim();
+            if (mid) {
+                if (seenIds.has(mid)) continue;
+                seenIds.add(mid);
+                combinedItems.push({
+                    mediaId: mid,
+                    caption: item.caption?.trim() || defaultCaption,
+                });
+            } else if (directUrl) {
+                if (seenUrls.has(directUrl)) continue;
+                seenUrls.add(directUrl);
+                combinedItems.push({
+                    url: directUrl,
+                    kind: item.kind || "VIDEO",
+                    caption: item.caption?.trim() || defaultCaption,
+                });
+            }
         }
 
         const manualIds = String(data.mediaId || "")
@@ -340,7 +368,7 @@ export default function MediaForm({
         }
 
         if (combinedItems.length === 0) {
-            toast.error("Upload files, select from Media Library, or enter at least one Media ID.");
+            toast.error("Upload files, add a video link, select from Media Library, or enter at least one Media ID.");
             return;
         }
 
@@ -348,7 +376,9 @@ export default function MediaForm({
             propertyId: targetPropertyId,
             ...(targetUnitId ? { unitId: targetUnitId } : {}),
             items: combinedItems.map((item, idx) => ({
-                mediaId: item.mediaId,
+                ...(item.mediaId
+                    ? { mediaId: item.mediaId }
+                    : { url: item.url, kind: item.kind || "VIDEO" }),
                 ...(item.caption ? { caption: item.caption } : {}),
                 sortOrder: baseSortOrder + idx,
             })),
@@ -382,10 +412,19 @@ export default function MediaForm({
     };
 
     const activePreviewUrl = objectPreviewUrl || previewMeta.url || "";
+    const activeCaption = watch("caption") || "";
     const isPreviewVideo =
         String(previewMeta.mimeType || "").startsWith("video/") ||
         previewMeta.kind === "VIDEO" ||
-        /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(String(activePreviewUrl));
+        /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(String(activePreviewUrl)) ||
+        isVideoLinkAsset({
+            url: activePreviewUrl,
+            caption: activeCaption,
+            fileName: previewMeta.fileName,
+            mimeType: previewMeta.mimeType,
+            kind: previewMeta.kind,
+            fileSize: previewMeta.fileSize,
+        });
     const isPreviewImage =
         !isPreviewVideo &&
         Boolean(activePreviewUrl) &&
@@ -516,33 +555,57 @@ export default function MediaForm({
                                         <input
                                             ref={fileInputRef}
                                             type="file"
-                                            accept="image/*,video/*"
+                                            accept="image/*"
                                             onChange={handleFileChange}
                                             className="hidden"
                                         />
-                                        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-                                            {isUploadingFile ? (
-                                                <SpinnerMini />
-                                            ) : (
-                                                <UploadCloud className="h-6 w-6" aria-hidden="true" />
-                                            )}
-                                        </div>
-                                        <div>
-                                            <p className="text-sm font-semibold text-ink">
-                                                {uploadStage === "compressing"
-                                                    ? compressionProgress !== null
-                                                        ? `Compressing video (${compressionProgress}%)…`
-                                                        : "Compressing image…"
-                                                    : isUploadingFile
-                                                      ? "Uploading file to Media Library…"
-                                                      : selectedFile
-                                                        ? selectedFile.name
-                                                        : "Drag & drop an image or video here, or click to upload from device"}
-                                            </p>
-                                            <p className="mt-1 text-xs text-mute">
-                                                Uploads the file and fills its Media ID automatically — or pick an existing file from your Media Library above.
-                                            </p>
-                                        </div>
+                                        {isUploadingFile ? (
+                                            <div className="w-full max-w-sm space-y-2 py-2">
+                                                <div className="flex items-center justify-between gap-2 text-xs">
+                                                    <span className="font-semibold text-ink">
+                                                        {uploadStage === "processing"
+                                                            ? "Processing image…"
+                                                            : "Uploading file to Media Library…"}
+                                                    </span>
+                                                    <span className="font-mono font-semibold tabular-nums text-primary">
+                                                        {uploadProgress}%
+                                                    </span>
+                                                </div>
+                                                <div
+                                                    role="progressbar"
+                                                    aria-valuenow={uploadProgress}
+                                                    aria-valuemin={0}
+                                                    aria-valuemax={100}
+                                                    aria-label={
+                                                        uploadStage === "processing"
+                                                            ? "Processing image"
+                                                            : "Uploading file"
+                                                    }
+                                                    className="h-2 w-full overflow-hidden rounded-full bg-line"
+                                                >
+                                                    <div
+                                                        className="h-full rounded-full bg-primary transition-all duration-300 ease-out"
+                                                        style={{ width: `${uploadProgress}%` }}
+                                                    />
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <>
+                                                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+                                                    <UploadCloud className="h-6 w-6" aria-hidden="true" />
+                                                </div>
+                                                <div>
+                                                    <p className="text-sm font-semibold text-ink">
+                                                        {selectedFile
+                                                            ? selectedFile.name
+                                                            : "Drag & drop an image here, or click to upload from device"}
+                                                    </p>
+                                                    <p className="mt-1 text-xs text-mute">
+                                                        Uploads the file and fills its Media ID automatically — or pick an existing file from your Media Library above.
+                                                    </p>
+                                                </div>
+                                            </>
+                                        )}
                                         {selectedFile && !isUploadingFile && (
                                             <button
                                                 type="button"
@@ -558,74 +621,6 @@ export default function MediaForm({
                                         )}
                                     </div>
                                 </div>
-
-                                {/* Preview Section + Metadata */}
-                                {(activePreviewUrl || previewMeta.fileName || previewMeta.mimeType || previewMeta.fileSize) && (
-                                    <div className="overflow-hidden rounded-xl border border-line bg-soft/40">
-                                        <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-                                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-mute">
-                                                {isPreviewVideo ? (
-                                                    <Film className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                                                ) : (
-                                                    <ImageIcon className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                                                )}
-                                                Media Preview
-                                            </span>
-                                            <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
-                                                {previewMeta.kind || "IMAGE"}
-                                            </span>
-                                        </div>
-
-                                        {activePreviewUrl && (isPreviewImage || isPreviewVideo) && (
-                                            <div className="flex items-center justify-center bg-black/5 p-4 dark:bg-black/25">
-                                                {isPreviewVideo ? (
-                                                    <video
-                                                        key={activePreviewUrl}
-                                                        src={activePreviewUrl}
-                                                        controls
-                                                        className="max-h-72 w-full rounded-lg"
-                                                    />
-                                                ) : (
-                                                    /* eslint-disable-next-line @next/next/no-img-element */
-                                                    <img
-                                                        src={activePreviewUrl}
-                                                        alt={previewMeta.fileName || "Media preview"}
-                                                        className="max-h-72 w-auto rounded-lg object-contain"
-                                                    />
-                                                )}
-                                            </div>
-                                        )}
-
-                                        <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-line p-4 text-xs">
-                                            <div className="min-w-0">
-                                                <dt className="font-semibold uppercase tracking-wider text-mute text-[10.5px]">
-                                                    File Name
-                                                </dt>
-                                                <dd className="mt-1 truncate font-mono font-medium text-ink">
-                                                    {previewMeta.fileName || "—"}
-                                                </dd>
-                                            </div>
-                                            <div className="min-w-0">
-                                                <dt className="font-semibold uppercase tracking-wider text-mute text-[10.5px]">
-                                                    MIME Type
-                                                </dt>
-                                                <dd className="mt-1 truncate font-mono font-medium text-ink">
-                                                    {previewMeta.mimeType || "—"}
-                                                </dd>
-                                            </div>
-                                            <div className="min-w-0">
-                                                <dt className="font-semibold uppercase tracking-wider text-mute text-[10.5px]">
-                                                    File Size
-                                                </dt>
-                                                <dd className="mt-1 truncate font-mono font-medium text-ink">
-                                                    {previewMeta.fileSize
-                                                        ? `${formatFileSize(previewMeta.fileSize)} (${Number(previewMeta.fileSize).toLocaleString()} B)`
-                                                        : "—"}
-                                                </dd>
-                                            </div>
-                                        </dl>
-                                    </div>
-                                )}
                             </>
                         ) : (
                             <MediaAttachmentField
@@ -635,7 +630,7 @@ export default function MediaForm({
                                 onUploadingChange={setIsUploadingBatch}
                                 disabled={isPending}
                                 heading="Upload or Select Multiple Media Assets"
-                                description="Drag & drop multiple images/videos or open the Media Selection Modal to queue multiple assets for this property or unit."
+                                description="Drag & drop images, floor plans, or documents, add videos via URL link, or open the Media Selection Modal to queue multiple assets."
                             />
                         )}
                     </div>

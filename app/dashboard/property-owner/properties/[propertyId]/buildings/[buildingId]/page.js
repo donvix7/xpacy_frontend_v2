@@ -207,6 +207,7 @@ export default async function ViewBuildingDetailsPage({ params }) {
         );
     }
 
+    const currentBuildingId = building.id || building._id || buildingId;
     const buildingName =
         building.name || `Building ${building.id?.slice(0, 8) || ""}`;
     const totalFloors =

@@ -4,9 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Film, Images, Play, X } from "lucide-react";
 import {
   DEFAULT_UNIT_IMAGE,
+  isVideoLinkAsset,
   resolveMediaUrl,
   resolvePropertyImage,
 } from "@/app/_lib/media-url";
+import SmartVideoPreview from "@/app/_components/SmartVideoPreview";
 
 function resolveItemUrl(item) {
   if (typeof item === "string") {
@@ -40,7 +42,8 @@ function isVideoItem(item, resolvedUrl) {
   return (
     mime.startsWith("video/") ||
     kind === "VIDEO" ||
-    /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(String(resolvedUrl || ""))
+    /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(String(resolvedUrl || "")) ||
+    isVideoLinkAsset({ ...item, url: resolvedUrl })
   );
 }
 
@@ -75,6 +78,9 @@ export default function ListingMediaGallery({
         key: dedupeKey,
         url: resolvedUrl,
         isVideo: isVideoItem(obj, resolvedUrl),
+        rawCaption: obj?.caption || "",
+        fileName: obj?.fileName || obj?.media?.fileName || "",
+        fileSize: obj?.fileSize ?? obj?.media?.fileSize ?? null,
         caption:
           obj?.caption ||
           obj?.fileName ||
@@ -171,11 +177,13 @@ export default function ListingMediaGallery({
                 >
                   {item.isVideo ? (
                     <>
-                      <video
-                        src={item.url}
-                        preload="metadata"
-                        muted
-                        playsInline
+                      <SmartVideoPreview
+                        url={item.url}
+                        caption={item.rawCaption}
+                        fileName={item.fileName}
+                        fileSize={item.fileSize}
+                        title={item.caption}
+                        compact
                         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
                       <span className="pointer-events-none absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-xs">
@@ -240,12 +248,13 @@ export default function ListingMediaGallery({
             {/* Media Viewport */}
             <div className="relative flex min-h-[280px] flex-1 items-center justify-center bg-black p-2 sm:p-4">
               {activeItem.isVideo ? (
-                <video
+                <SmartVideoPreview
                   key={activeItem.url}
-                  src={activeItem.url}
-                  controls
-                  autoPlay
-                  playsInline
+                  url={activeItem.url}
+                  caption={activeItem.rawCaption}
+                  fileName={activeItem.fileName}
+                  fileSize={activeItem.fileSize}
+                  title={activeItem.caption}
                   className="max-h-[72vh] w-full rounded-lg object-contain"
                 />
               ) : (

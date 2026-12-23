@@ -4,10 +4,13 @@ import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import EmptyState from "@/app/_components/EmptyState";
 import MediaPreviewModalButton from "@/app/_components/MediaPreviewModalButton";
 import DeleteMediaButton from "@/app/_components/DeleteMediaButton";
+import SmartVideoPreview from "@/app/_components/SmartVideoPreview";
 import {
   DEFAULT_UNIT_IMAGE,
+  extractVideoUrlFromText,
   formatMediaDate,
   formatMediaFileSize,
+  isVideoLinkAsset,
   resolveMediaUrl,
   resolvePropertyImage,
 } from "@/app/_lib/media-url";
@@ -55,7 +58,8 @@ function isVideoItem(item) {
   return (
     mime.startsWith("video/") ||
     kind === "VIDEO" ||
-    /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(url)
+    /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(url) ||
+    isVideoLinkAsset(item)
   );
 }
 
@@ -198,20 +202,27 @@ export default function UnitMediaSection({
                 item?.mediaId || item?.media?.id || item?.media?._id || id || ""
               ).trim();
               const itemUrl = getItemUrl(item);
-              const itemKind = getItemKind(item) || (isVideoItem(item) ? "VIDEO" : "IMAGE");
+              const captionVideoUrl = extractVideoUrlFromText(item?.caption || "");
+              const isVid = isVideoItem(item);
+              const isImg = isImageItem(item);
+              const isVideoLink = isVideoLinkAsset(item);
+              const itemKind = isVid ? "VIDEO" : (getItemKind(item) || "IMAGE");
               const itemMime = getItemMime(item);
+              const displayMime = isVideoLink ? "video/url" : itemMime;
               const itemFileName = item?.fileName || item?.media?.fileName || "";
               const itemFileSize = item?.fileSize ?? item?.media?.fileSize ?? null;
               const createdAt = item?.createdAt || item?.created_at || "";
               const updatedAt = item?.updatedAt || item?.updated_at || "";
               const uploadedById = item?.uploadedById || "";
-              const isImg = isImageItem(item);
-              const isVid = isVideoItem(item);
               const title =
-                itemFileName ||
+                (itemFileName && !itemFileName.toLowerCase().startsWith("video-link.")
+                  ? itemFileName
+                  : "") ||
+                (isVideoLink ? item?.title || "Video Link" : "") ||
                 item?.caption ||
                 item?.title ||
                 `${unitLabel} media ${idx + 1}`;
+              const effectivePreviewUrl = itemUrl || captionVideoUrl;
               const formattedDate = formatMediaDate(createdAt);
               const formattedSize = formatMediaFileSize(itemFileSize);
               const editHref =
@@ -232,13 +243,15 @@ export default function UnitMediaSection({
                         alt={title}
                         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                       />
-                    ) : isVid && itemUrl ? (
+                    ) : isVid && effectivePreviewUrl ? (
                       <>
-                        <video
-                          src={itemUrl}
-                          preload="metadata"
-                          muted
-                          playsInline
+                        <SmartVideoPreview
+                          url={effectivePreviewUrl}
+                          caption={item?.caption || ""}
+                          fileName={itemFileName}
+                          fileSize={itemFileSize}
+                          title={title}
+                          compact={false}
                           className="h-full w-full object-cover"
                         />
                         <span className="pointer-events-none absolute bottom-2.5 left-3 inline-flex items-center gap-1 rounded-full bg-black/75 px-2.5 py-0.5 text-[10px] font-semibold text-white">
@@ -256,12 +269,20 @@ export default function UnitMediaSection({
                       </div>
                     )}
 
-                    <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary shadow-sm">
+                    <span
+                      className={`absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary shadow-sm ${
+                        isVid ? "pointer-events-none" : ""
+                      }`}
+                    >
                       {titleCase(itemKind)}
                     </span>
-                    {itemMime && (
-                      <span className="absolute right-3 top-3 rounded-full bg-slate-900/75 px-2.5 py-0.5 font-mono text-[10px] font-medium text-white">
-                        {itemMime}
+                    {displayMime && (
+                      <span
+                        className={`absolute right-3 top-3 rounded-full bg-slate-900/75 px-2.5 py-0.5 font-mono text-[10px] font-medium text-white ${
+                          isVid ? "pointer-events-none" : ""
+                        }`}
+                      >
+                        {displayMime}
                       </span>
                     )}
                   </div>
@@ -290,13 +311,13 @@ export default function UnitMediaSection({
 
                     <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2.5">
                       <div>
-                        {itemUrl && (
+                        {effectivePreviewUrl && (
                           <MediaPreviewModalButton
-                            url={itemUrl}
+                            url={effectivePreviewUrl}
                             title={title}
                             caption={item?.caption || ""}
                             kind={itemKind}
-                            mimeType={itemMime}
+                            mimeType={displayMime}
                             fileName={itemFileName}
                             fileSize={itemFileSize}
                             createdAt={createdAt}

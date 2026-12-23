@@ -1,5 +1,6 @@
 import Link from "next/link";
 import {
+    Building2,
     Calendar,
     CalendarCheck,
     ChevronLeft,
@@ -17,6 +18,8 @@ import EmptyState from "@/app/_components/EmptyState";
 import HeroBand from "@/app/_components/HeroBand";
 import KeyValueDataTable from "@/app/_components/KeyValueDataTable";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
+import SmartVideoPreview from "@/app/_components/SmartVideoPreview";
+import { isVideoLinkAsset } from "@/app/_lib/media-url";
 
 const formatDateTime = (value) => {
     if (!value) return "—";
@@ -100,9 +103,32 @@ export default function DocumentDetailsView({
     const mimeType = document.mimeType || "—";
     const propertyName = document.property?.name || document.propertyName || null;
     const propertyId = document.property?.id || document.propertyId || null;
+    const orgName =
+        document.organization?.name ||
+        document.organizationName ||
+        document.organizationId ||
+        null;
+    const isVideo =
+        String(mimeType).toLowerCase().startsWith("video/") ||
+        isVideoLinkAsset(document);
     const isImage =
-        String(mimeType).startsWith("image/") ||
-        /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(String(document.url || ""));
+        !isVideo &&
+        (String(mimeType).toLowerCase().startsWith("image/") ||
+            /\.(png|jpe?g|webp|gif|svg|avif)(\?.*)?$/i.test(String(document.url || "")));
+
+    let embedSrc = document.url || "";
+    try {
+        const parsed = new URL(embedSrc);
+        if (parsed.hostname.toLowerCase() === "drive.google.com") {
+            const parts = parsed.pathname.split("/").filter(Boolean);
+            const dIdx = parts.indexOf("d");
+            if (dIdx !== -1 && parts[dIdx + 1]) {
+                embedSrc = `https://drive.google.com/file/d/${encodeURIComponent(parts[dIdx + 1])}/preview`;
+            }
+        }
+    } catch {
+        // leave embedSrc unchanged
+    }
 
     const detailRows = [
         { label: "Document Name", value: name, icon: FileText },
@@ -115,6 +141,7 @@ export default function DocumentDetailsView({
                 ? `${basePath}/properties/${encodeURIComponent(propertyId)}`
                 : null,
         },
+        ...(orgName ? [{ label: "Organization", value: orgName, icon: Building2 }] : []),
         { label: "MIME Type", value: mimeType, icon: FileCode2, mono: true },
         { label: "File Size", value: sizeText, icon: HardDrive, mono: true },
         {
@@ -197,14 +224,46 @@ export default function DocumentDetailsView({
                 <KeyValueDataTable rows={detailRows} />
             </DashboardGridItem>
 
-            {isImage && document.url && (
+            {document.url && (
                 <DashboardGridItem title="Preview">
                     <div className="overflow-hidden rounded-xl border border-line bg-canvas p-2">
-                        <img
-                            src={document.url}
-                            alt={name}
-                            className="mx-auto max-h-[520px] rounded-lg object-contain"
-                        />
+                        {isVideo ? (
+                            <SmartVideoPreview
+                                url={document.url}
+                                fileName={name}
+                                fileSize={document.fileSize}
+                                title={name}
+                                className="max-h-[460px] w-full rounded-lg"
+                            />
+                        ) : isImage ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                                src={document.url}
+                                alt={name}
+                                className="mx-auto max-h-[520px] rounded-lg object-contain"
+                            />
+                        ) : (
+                            <div className="flex flex-col overflow-hidden rounded-lg border border-line">
+                                <iframe
+                                    src={embedSrc}
+                                    title={name}
+                                    sandbox="allow-same-origin allow-scripts allow-popups"
+                                    className="h-[460px] w-full border-0 bg-card"
+                                />
+                                <p className="border-t border-line bg-soft/50 px-3 py-2 text-xs text-mute">
+                                    Some websites restrict embedded previews. Use{" "}
+                                    <a
+                                        href={document.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="font-semibold text-primary hover:underline"
+                                    >
+                                        Open in new tab
+                                    </a>{" "}
+                                    if the preview appears blank.
+                                </p>
+                            </div>
+                        )}
                     </div>
                 </DashboardGridItem>
             )}

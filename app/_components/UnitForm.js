@@ -2,13 +2,14 @@
 
 import FormInput from "@/app/_components/FormInput";
 import MediaAttachmentField from "@/app/_components/MediaAttachmentField";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import toast from "react-hot-toast";
 import SpinnerMini from "@/app/_components/SpinnerMini";
 import { createMedia, createUnit, updateUnit } from "@/app/_lib/action";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowRight } from "lucide-react";
 import AdminHeader from "@/app/_components/AdminHeader";
 
 const UNIT_TYPES = [ 
@@ -75,6 +76,8 @@ export default function UnitForm({
               : "/dashboard/property-owner/properties");
 
     const [isPending, setIsPending] = useState(false);
+    const submitModeRef = useRef("continue");
+    const [submittingMode, setSubmittingMode] = useState("continue");
     const [mediaItems, setMediaItems] = useState([]);
     const [isUploadingMedia, setIsUploadingMedia] = useState(false);
     const buildingsList = Array.isArray(buildings) ? buildings : [];
@@ -109,6 +112,10 @@ export default function UnitForm({
 
     const onSubmit = (data) => {
         if (isPending || isUploadingMedia) return;
+
+        const mode = submitModeRef.current;
+        submitModeRef.current = "continue";
+        setSubmittingMode(mode);
 
         const payload = {
             unitNumber: (data.unitNumber || "").trim(),
@@ -164,7 +171,9 @@ export default function UnitForm({
                     propertyId: targetPropId,
                     unitId: targetUnitId,
                     items: mediaItems.map((item, idx) => ({
-                        mediaId: item.mediaId,
+                        ...(item.mediaId
+                            ? { mediaId: item.mediaId }
+                            : { url: item.url, kind: item.kind || "VIDEO" }),
                         ...(item.caption?.trim()
                             ? { caption: item.caption.trim() }
                             : {}),
@@ -194,6 +203,12 @@ export default function UnitForm({
                     toast.error(
                         `${failedMediaCount} media attachment${failedMediaCount === 1 ? "" : "s"} could not be linked to this unit.`
                     );
+                }
+                if (!isEditMode && mode === "addAnother") {
+                    setTimeout(() => {
+                        window.location.reload();
+                    }, 600);
+                    return res?.message || "Unit created successfully!";
                 }
                 let nextHref = backHref;
                 if (!isEditMode) {
@@ -493,17 +508,18 @@ export default function UnitForm({
 
                     {!isReadOnly && (
                         <MediaAttachmentField
+                            allowVideoLink
                             items={mediaItems}
                             onChange={setMediaItems}
                             onUploadingChange={setIsUploadingMedia}
                             disabled={isPending}
                             heading="Unit Media (Optional)"
-                            description="Upload photos or walkthrough videos, or select from your Media Library to attach to this unit."
+                            description="Upload photos, add video links, or select from your Media Library to attach to this unit."
                         />
                     )}
 
                     {!isReadOnly && (
-                        <div className="flex items-center justify-end gap-3 pt-4 border-t border-line">
+                        <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-line">
                             <Link
                                 href={backHref}
                                 className="xp-btn px-4 py-2 font-mono text-sm"
@@ -518,15 +534,37 @@ export default function UnitForm({
                                     Skip
                                 </Link>
                             )}
+                            {!isEditMode && (
+                                <button
+                                    disabled={isPending || isUploadingMedia}
+                                    type="submit"
+                                    onClick={() => {
+                                        submitModeRef.current = "addAnother";
+                                    }}
+                                    className="xp-btn px-4 py-2 font-mono text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    <span>Create &amp; Add Another</span>
+                                    {isPending && submittingMode === "addAnother" && (
+                                        <SpinnerMini />
+                                    )}
+                                </button>
+                            )}
                             <button
                                 disabled={isPending || isUploadingMedia}
                                 type="submit"
-                                className="xp-btn xp-btn-fill px-5 py-2 font-mono text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                                onClick={() => {
+                                    submitModeRef.current = "continue";
+                                }}
+                                className="xp-btn xp-btn-fill inline-flex items-center gap-2 px-5 py-2 font-mono text-sm disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 <span>
-                                    {isEditMode ? "Save Changes" : "Create Unit"}
+                                    {isEditMode ? "Save Changes" : "Next"}
                                 </span>
-                                {isPending && <SpinnerMini />}
+                                {isPending && submittingMode !== "addAnother" ? (
+                                    <SpinnerMini />
+                                ) : !isEditMode ? (
+                                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                                ) : null}
                             </button>
                         </div>
                     )}

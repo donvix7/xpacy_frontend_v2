@@ -1089,7 +1089,7 @@ export async function getAllDocuments(options = {}) {
   }
   try {
     const response = await safeFetch(
-      `https://services.xpacy.com/api/v1/documents?page=1&limit=20&sortBy=createdAt&sortOrder=desc`,
+      `https://services.xpacy.com/api/v1/documents?${params.toString()}`,
       {
         method: "GET",
         headers: {
@@ -1101,7 +1101,6 @@ export async function getAllDocuments(options = {}) {
     );
     await ensureApiSuccess(response, "getAllDocuments");
     const payload = await response.json();
-    (payload)
     const list =
       [payload, payload?.data, payload?.documents, payload?.data?.documents].find(
         Array.isArray

@@ -3,19 +3,22 @@
 import { useEffect, useState } from "react";
 import { Check, Copy, ExternalLink, Eye, Film, Image as ImageIcon, X } from "lucide-react";
 import toast from "react-hot-toast";
+import SmartVideoPreview from "@/app/_components/SmartVideoPreview";
 import {
     formatMediaDate,
     formatMediaFileSize,
+    isVideoLinkAsset,
     resolveMediaUrl,
 } from "@/app/_lib/media-url";
 
-function detectVideo(url, kind, mimeType) {
+function detectVideo(url, kind, mimeType, caption, fileName, fileSize) {
     const mime = String(mimeType || "").toLowerCase();
     const k = String(kind || "").toUpperCase();
     return (
         mime.startsWith("video/") ||
         k === "VIDEO" ||
-        /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(String(url || ""))
+        /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(String(url || "")) ||
+        isVideoLinkAsset({ url, caption, fileName, mimeType, kind, fileSize })
     );
 }
 
@@ -49,6 +52,13 @@ export default function MediaPreviewModalButton({
 }) {
     const [open, setOpen] = useState(false);
     const [copiedField, setCopiedField] = useState("");
+    const [resolvedLinkUrl, setResolvedLinkUrl] = useState("");
+
+    const resolvedUrl = resolveMediaUrl(url || rawUrl);
+
+    useEffect(() => {
+        setResolvedLinkUrl("");
+    }, [open, resolvedUrl]);
 
     useEffect(() => {
         if (!open) return;
@@ -66,11 +76,10 @@ export default function MediaPreviewModalButton({
         };
     }, [open]);
 
-    const resolvedUrl = resolveMediaUrl(url || rawUrl);
     if (!resolvedUrl) return null;
 
-    const isVideo = detectVideo(resolvedUrl, kind, mimeType);
-    const isImage = detectImage(resolvedUrl, kind, mimeType);
+    const isVideo = detectVideo(resolvedUrl, kind, mimeType, caption, fileName, fileSize);
+    const isImage = !isVideo && detectImage(resolvedUrl, kind, mimeType);
     const displayTitle = fileName || title || "Media Preview";
     const formattedSize = formatMediaFileSize(fileSize);
     const formattedCreated = formatMediaDate(createdAt, { withTime: true });
@@ -152,7 +161,7 @@ export default function MediaPreviewModalButton({
 
                             <div className="flex shrink-0 items-center gap-2">
                                 <a
-                                    href={resolvedUrl}
+                                    href={resolvedLinkUrl || resolvedUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-primary hover:text-primary"
@@ -174,10 +183,14 @@ export default function MediaPreviewModalButton({
                         {/* Body */}
                         <div className="flex flex-1 items-center justify-center overflow-auto bg-black/90 p-4">
                             {isVideo ? (
-                                <video
-                                    src={resolvedUrl}
-                                    controls
+                                <SmartVideoPreview
+                                    url={resolvedUrl}
+                                    caption={caption}
+                                    fileName={fileName}
+                                    fileSize={fileSize}
+                                    title={displayTitle}
                                     className="max-h-[70vh] w-full rounded-lg"
+                                    onResolvedUrl={setResolvedLinkUrl}
                                 />
                             ) : isImage ? (
                                 /* eslint-disable-next-line @next/next/no-img-element */

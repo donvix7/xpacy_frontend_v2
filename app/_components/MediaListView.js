@@ -13,10 +13,11 @@ import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DataTable from "@/app/_components/DataTable";
 import DeleteMediaButton from "@/app/_components/DeleteMediaButton";
 import MediaPreviewModalButton from "@/app/_components/MediaPreviewModalButton";
+import SmartVideoPreview from "@/app/_components/SmartVideoPreview";
 import EmptyState from "@/app/_components/EmptyState";
 import HeroBand from "@/app/_components/HeroBand";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
-import { resolveMediaUrl } from "@/app/_lib/media-url";
+import { isVideoLinkAsset, resolveMediaUrl } from "@/app/_lib/media-url";
 
 const formatDate = (value) => {
     if (!value) return "—";
@@ -47,6 +48,7 @@ function formatFileSize(bytes) {
 }
 
 function isImageMedia(item) {
+    if (isVideoMedia(item)) return false;
     const mime = String(item?.mimeType || item?.media?.mimeType || "").toLowerCase();
     const kind = String(item?.kind || item?.media?.kind || item?.type || "").toUpperCase();
     const url = String(item?.url || item?.media?.url || "");
@@ -64,7 +66,8 @@ function isVideoMedia(item) {
     return (
         mime.startsWith("video/") ||
         kind === "VIDEO" ||
-        /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(url)
+        /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(url) ||
+        isVideoLinkAsset(item)
     );
 }
 
@@ -131,11 +134,13 @@ export default function MediaListView({
                                     className="h-full w-full object-cover"
                                 />
                             ) : isVid && itemUrl ? (
-                                <video
-                                    src={itemUrl}
-                                    preload="metadata"
-                                    muted
-                                    playsInline
+                                <SmartVideoPreview
+                                    url={itemUrl}
+                                    caption={item?.caption || ""}
+                                    fileName={itemFileName}
+                                    fileSize={item?.fileSize ?? item?.media?.fileSize ?? null}
+                                    title={title}
+                                    compact
                                     className="h-full w-full object-cover"
                                 />
                             ) : isVid ? (

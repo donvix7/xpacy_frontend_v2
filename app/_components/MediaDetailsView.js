@@ -15,11 +15,12 @@ import {
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DeleteMediaButton from "@/app/_components/DeleteMediaButton";
 import MediaPreviewModalButton from "@/app/_components/MediaPreviewModalButton";
+import SmartVideoPreview from "@/app/_components/SmartVideoPreview";
 import EmptyState from "@/app/_components/EmptyState";
 import HeroBand from "@/app/_components/HeroBand";
 import KeyValueDataTable from "@/app/_components/KeyValueDataTable";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
-import { resolveMediaUrl } from "@/app/_lib/media-url";
+import { isVideoLinkAsset, resolveMediaUrl } from "@/app/_lib/media-url";
 
 const formatDateTime = (value) => {
     if (!value) return "—";
@@ -115,15 +116,24 @@ export default function MediaDetailsView({
     const propertyId = media.property?.id || media.propertyId || null;
     const unitName = media.unitName || media.unit?.name || media.unit?.unitNumber || null;
 
-    const isImage =
-        String(mimeType).startsWith("image/") ||
-        String(kindValue).toUpperCase() === "IMAGE" ||
-        String(kindValue).toUpperCase() === "FLOOR_PLAN" ||
-        /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(String(resolvedUrl));
     const isVideo =
         String(mimeType).startsWith("video/") ||
         String(kindValue).toUpperCase() === "VIDEO" ||
-        /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(String(resolvedUrl));
+        /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(String(resolvedUrl)) ||
+        isVideoLinkAsset({
+            url: resolvedUrl,
+            caption: media.caption,
+            fileName: resolvedFileName,
+            mimeType,
+            kind: kindValue,
+            fileSize: rawFileSize,
+        });
+    const isImage =
+        !isVideo &&
+        (String(mimeType).startsWith("image/") ||
+            String(kindValue).toUpperCase() === "IMAGE" ||
+            String(kindValue).toUpperCase() === "FLOOR_PLAN" ||
+            /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(String(resolvedUrl)));
 
     const detailRows = [
         ...(assetMediaId
@@ -262,9 +272,12 @@ export default function MediaDetailsView({
                                 className="max-h-[460px] w-auto rounded-lg object-contain"
                             />
                         ) : (
-                            <video
-                                src={resolvedUrl}
-                                controls
+                            <SmartVideoPreview
+                                url={resolvedUrl}
+                                caption={media.caption || ""}
+                                fileName={resolvedFileName}
+                                fileSize={rawFileSize}
+                                title={title}
                                 className="max-h-[460px] w-full rounded-lg"
                             />
                         )}

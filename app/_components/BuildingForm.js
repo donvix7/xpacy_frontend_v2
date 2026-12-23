@@ -1,13 +1,14 @@
 "use client";
 
 import FormInput from "@/app/_components/FormInput";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import toast from "react-hot-toast";
 import SpinnerMini from "@/app/_components/SpinnerMini";
 import { createBuilding, updateBuilding } from "@/app/_lib/action";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowRight } from "lucide-react";
 import AdminHeader from "@/app/_components/AdminHeader";
 
 export default function BuildingForm({
@@ -46,6 +47,8 @@ export default function BuildingForm({
               : "/dashboard/property-owner/properties");
 
     const [isPending, setIsPending] = useState(false);
+    const submitModeRef = useRef("continue");
+    const [submittingMode, setSubmittingMode] = useState("continue");
 
     const {
         register,
@@ -59,6 +62,10 @@ export default function BuildingForm({
     });
 
     const onSubmit = (data) => {
+        const mode = submitModeRef.current;
+        submitModeRef.current = "continue";
+        setSubmittingMode(mode);
+
         const payload = {
             name: (data.name || "").trim(),
         };
@@ -83,6 +90,12 @@ export default function BuildingForm({
                 let nextHref = backHref;
                 if (!isEditMode) {
                     reset();
+                    if (mode === "addAnother") {
+                        setTimeout(() => {
+                            window.location.reload();
+                        }, 600);
+                        return res?.message || "Building created successfully!";
+                    }
                     const createdBuildingId = String(
                         res?.data?.id ||
                             res?.data?._id ||
@@ -177,7 +190,7 @@ export default function BuildingForm({
                     </div>
 
                     {!isReadOnly && (
-                        <div className="flex items-center justify-end gap-3 pt-4 border-t border-line">
+                        <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-line">
                             <Link
                                 href={backHref}
                                 className="xp-btn px-4 py-2 font-mono text-sm"
@@ -192,15 +205,37 @@ export default function BuildingForm({
                                     Skip
                                 </Link>
                             )}
+                            {!isEditMode && (
+                                <button
+                                    disabled={isPending}
+                                    type="submit"
+                                    onClick={() => {
+                                        submitModeRef.current = "addAnother";
+                                    }}
+                                    className="xp-btn px-4 py-2 font-mono text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    <span>Create &amp; Add Another</span>
+                                    {isPending && submittingMode === "addAnother" && (
+                                        <SpinnerMini />
+                                    )}
+                                </button>
+                            )}
                             <button
                                 disabled={isPending}
                                 type="submit"
-                                className="xp-btn xp-btn-fill px-5 py-2 font-mono text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                                onClick={() => {
+                                    submitModeRef.current = "continue";
+                                }}
+                                className="xp-btn xp-btn-fill inline-flex items-center gap-2 px-5 py-2 font-mono text-sm disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 <span>
-                                    {isEditMode ? "Save Changes" : "Create Building"}
+                                    {isEditMode ? "Save Changes" : "Next"}
                                 </span>
-                                {isPending && <SpinnerMini />}
+                                {isPending && submittingMode !== "addAnother" ? (
+                                    <SpinnerMini />
+                                ) : !isEditMode ? (
+                                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                                ) : null}
                             </button>
                         </div>
                     )}

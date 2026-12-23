@@ -8,6 +8,7 @@ import {
     AlertTriangle,
     ArrowUpRight,
     ExternalLink,
+    Eye,
     Loader2,
     Trash2,
 } from "lucide-react";
@@ -20,6 +21,7 @@ export default function DocumentOptionsMenu({
     documentName = "this document",
     documentUrl = null,
     detailHref = null,
+    onPreview = null,
     canManage = true,
 }) {
     const router = useRouter();
@@ -27,8 +29,9 @@ export default function DocumentOptionsMenu({
     const [confirmOpen, setConfirmOpen] = useState(false);
     const [isPending, setIsPending] = useState(false);
 
+    const hasPreview = typeof onPreview === "function";
     const hasDelete = Boolean(canManage && documentId);
-    if (!detailHref && !documentUrl && !hasDelete) return null;
+    if (!detailHref && !documentUrl && !hasPreview && !hasDelete) return null;
 
     const handleDelete = () => {
         if (!documentId || isPending) return;
@@ -64,7 +67,7 @@ export default function DocumentOptionsMenu({
                     >
                         <div
                             className={`flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-ink transition-colors hover:bg-soft ${
-                                documentUrl || hasDelete ? "border-b border-line/60" : ""
+                                hasPreview || documentUrl || hasDelete ? "border-b border-line/60" : ""
                             }`}
                         >
                             <ArrowUpRight className="h-4 w-4 shrink-0 text-mute" aria-hidden="true" />
@@ -73,6 +76,26 @@ export default function DocumentOptionsMenu({
                             </span>
                         </div>
                     </Link>
+                )}
+
+                {hasPreview && (
+                    <button
+                        type="button"
+                        data-close-menu="true"
+                        onClick={() => onPreview()}
+                        className="w-full cursor-pointer text-left"
+                    >
+                        <div
+                            className={`flex items-center gap-3 rounded-lg px-3.5 py-2.5 text-ink transition-colors hover:bg-soft ${
+                                documentUrl || hasDelete ? "border-b border-line/60" : ""
+                            }`}
+                        >
+                            <Eye className="h-4 w-4 shrink-0 text-mute" aria-hidden="true" />
+                            <span className="text-[13px] font-medium text-ink">
+                                Preview
+                            </span>
+                        </div>
+                    </button>
                 )}
 
                 {documentUrl && (

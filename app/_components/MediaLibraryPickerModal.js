@@ -18,8 +18,10 @@ import { compressMediaFile } from "@/app/_lib/media-compression";
 import {
   formatMediaDate,
   formatMediaFileSize,
+  isVideoLinkAsset,
   resolveMediaUrl,
 } from "@/app/_lib/media-url";
+import SmartVideoPreview from "@/app/_components/SmartVideoPreview";
 import SpinnerMini from "@/app/_components/SpinnerMini";
 
 function isImageMedia(item) {
@@ -40,7 +42,8 @@ function isVideoMedia(item) {
   return (
     mime.startsWith("video/") ||
     kind === "VIDEO" ||
-    /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(url)
+    /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(url) ||
+    isVideoLinkAsset(item)
   );
 }
 
@@ -87,6 +90,7 @@ export default function MediaLibraryPickerModal({
   const [isLoading, setIsLoading] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadStatus, setUploadStatus] = useState("");
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState(
@@ -202,42 +206,62 @@ export default function MediaLibraryPickerModal({
   };
 
   const handleModalUpload = async (fileList) => {
-    const files = Array.from(fileList || []).filter((file) => {
+    const rawList = Array.from(fileList || []);
+    const hasVideoFiles = rawList.some((file) =>
+      String(file?.type || "").toLowerCase().startsWith("video/")
+    );
+    const files = rawList.filter((file) => {
       const mime = String(file?.type || "").toLowerCase();
-      if (accept === "image") return mime.startsWith("image/");
-      if (accept === "video") return mime.startsWith("video/");
-      return mime.startsWith("image/") || mime.startsWith("video/");
+      return mime.startsWith("image/");
     });
 
     if (files.length === 0) {
       toast.error(
-        accept === "image"
-          ? "Please select image files."
-          : accept === "video"
-            ? "Please select video files."
-            : "Please select image or video files."
+        hasVideoFiles
+          ? "Video file uploads are disabled. Please add videos using a URL link instead."
+          : "Please select image files."
       );
       return;
     }
+    if (hasVideoFiles) {
+      toast.error("Skipped video files. Please add videos using a URL link instead.");
+    }
 
     setIsUploading(true);
+    setUploadProgress(5);
     const uploadedRecords = [];
 
     try {
       for (let i = 0; i < files.length; i += 1) {
         const file = files[i];
-        const mime = String(file.type || "").toLowerCase();
-        const isVid = mime.startsWith("video/");
-        setUploadStatus(`Compressing ${i + 1}/${files.length}…`);
+        setUploadStatus(`Processing ${i + 1}/${files.length}…`);
+        setUploadProgress(Math.round(((i + 0.15) / files.length) * 100));
         try {
           const { file: readyFile } = await compressMediaFile(file);
           setUploadStatus(`Uploading ${i + 1}/${files.length}…`);
+          const uploadStartPct = Math.round(((i + 0.45) / files.length) * 100);
+          const uploadCapPct = Math.round(((i + 0.88) / files.length) * 100);
+          setUploadProgress(uploadStartPct);
+
+          const progressTimer = window.setInterval(() => {
+            setUploadProgress((prev) =>
+              prev < uploadCapPct ? Math.min(uploadCapPct, prev + 4) : prev
+            );
+          }, 250);
+
           const fd = new FormData();
-          fd.append("kind", isVid ? "VIDEO" : "IMAGE");
+          fd.append("kind", "IMAGE");
           if (organizationId) fd.append("organizationId", String(organizationId).trim());
           fd.append("file", readyFile);
 
-          const res = await uploadMediaFile(fd);
+          let res;
+          try {
+            res = await uploadMediaFile(fd);
+          } finally {
+            window.clearInterval(progressTimer);
+          }
+
+          setUploadProgress(Math.round(((i + 1) / files.length) * 100));
           if (res?.success && res?.mediaId) {
             uploadedRecords.push({
               id: res.mediaId,
@@ -283,6 +307,7 @@ export default function MediaLibraryPickerModal({
     } finally {
       setIsUploading(false);
       setUploadStatus("");
+      setUploadProgress(0);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
@@ -334,19 +359,13 @@ export default function MediaLibraryPickerModal({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {allowUpload && (
+            {allowUpload && accept !== "video" && (
               <>
                 <input
                   ref={fileInputRef}
                   type="file"
                   multiple={multiple}
-                  accept={
-                    accept === "image"
-                      ? "image/*"
-                      : accept === "video"
-                        ? "video/*"
-                        : "image/*,video/*"
-                  }
+                  accept="image/*"
                   disabled={isUploading}
                   onChange={(e) => void handleModalUpload(e.target.files)}
                   className="hidden"
@@ -358,13 +377,13 @@ export default function MediaLibraryPickerModal({
                   className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-primary/90 disabled:opacity-60"
                 >
                   {isUploading ? (
-                    <SpinnerMini />
+                    <UploadCloud className="h-3.5 w-3.5 opacity-80" />
                   ) : (
                     <UploadCloud className="h-3.5 w-3.5" />
                   )}
                   <span>
                     {isUploading
-                      ? uploadStatus || "Uploading…"
+                      ? `${uploadProgress}%`
                       : multiple
                         ? "Upload files"
                         : "Upload file"}
@@ -392,6 +411,32 @@ export default function MediaLibraryPickerModal({
             </button>
           </div>
         </div>
+
+        {isUploading && (
+          <div className="border-b border-line bg-soft/40 px-5 py-2.5">
+            <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-ink">
+                {uploadStatus || "Uploading…"}
+              </span>
+              <span className="font-mono font-semibold tabular-nums text-primary">
+                {uploadProgress}%
+              </span>
+            </div>
+            <div
+              role="progressbar"
+              aria-valuenow={uploadProgress}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={uploadStatus || "Uploading"}
+              className="h-1.5 w-full overflow-hidden rounded-full bg-line"
+            >
+              <div
+                className="h-full rounded-full bg-primary transition-all duration-300 ease-out"
+                style={{ width: `${uploadProgress}%` }}
+              />
+            </div>
+          </div>
+        )}
 
         {/* Search & filter bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-soft/30 px-5 py-3">
@@ -523,11 +568,13 @@ export default function MediaLibraryPickerModal({
                           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                         />
                       ) : isVid && itemUrl ? (
-                        <video
-                          src={itemUrl}
-                          preload="metadata"
-                          muted
-                          playsInline
+                        <SmartVideoPreview
+                          url={itemUrl}
+                          caption={item?.caption || ""}
+                          fileName={item?.fileName || item?.media?.fileName || ""}
+                          fileSize={item?.fileSize ?? item?.media?.fileSize ?? null}
+                          title={label}
+                          compact
                           className="h-full w-full object-cover"
                         />
                       ) : (

@@ -2,37 +2,54 @@
 
 import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { Film, Image as ImageIcon, Layers, UploadCloud, X } from "lucide-react";
+import { Image as ImageIcon, UploadCloud } from "lucide-react";
 import MediaLibraryPickerModal from "@/app/_components/MediaLibraryPickerModal";
 import SpinnerMini from "@/app/_components/SpinnerMini";
-import { uploadMediaFile, createVideoLinkMedia } from "@/app/_lib/action";
+import UrlLinkPreviewModal, {
+  extractCleanHttpUrl,
+} from "@/app/_components/UrlLinkPreviewModal";
+import { uploadMediaFile } from "@/app/_lib/action";
 import {
   compressMediaFile,
   formatCompressionSize,
 } from "@/app/_lib/media-compression";
-import { formatMediaFileSize, resolveMediaUrl } from "@/app/_lib/media-url";
+import { resolveMediaUrl } from "@/app/_lib/media-url";
 
-function isVideoItem(item) {
-  const mime = String(item?.mimeType || "").toLowerCase();
-  const kind = String(item?.kind || "").toUpperCase();
-  const url = String(item?.url || "");
+const MEDIA_KIND_OPTIONS = [
+  { value: "AUTO", label: "Auto-detect" },
+  { value: "IMAGE", label: "Image" },
+  { value: "VIDEO", label: "Video" },
+  { value: "FLOOR_PLAN", label: "Floor Plan" },
+  { value: "DOCUMENT", label: "Document" },
+];
+
+const DOCUMENT_MIME_TYPES = new Set([
+  "application/pdf",
+  "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "text/plain",
+]);
+
+function isDocumentFile(file) {
+  const mime = String(file?.type || "").toLowerCase();
+  const name = String(file?.name || "").toLowerCase();
   return (
-    mime.startsWith("video/") ||
-    kind === "VIDEO" ||
-    /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(url)
+    DOCUMENT_MIME_TYPES.has(mime) ||
+    /\.(pdf|doc|docx|txt)$/i.test(name)
   );
 }
 
-function isImageItem(item) {
-  if (isVideoItem(item)) return false;
-  const mime = String(item?.mimeType || "").toLowerCase();
-  const kind = String(item?.kind || "").toUpperCase();
-  const url = String(item?.url || "");
-  return (
-    mime.startsWith("image/") ||
-    kind === "IMAGE" ||
-    /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(url)
-  );
+function getAcceptForKind(kind) {
+  switch (kind) {
+    case "IMAGE":
+      return "image/*";
+    case "FLOOR_PLAN":
+      return "image/*,application/pdf";
+    case "DOCUMENT":
+      return "application/pdf,.doc,.docx,.txt";
+    default:
+      return "image/*,application/pdf,.doc,.docx,.txt";
+  }
 }
 
 export default function MediaAttachmentField({
@@ -43,7 +60,7 @@ export default function MediaAttachmentField({
   organizationId = "",
   allowVideoLink = false,
   heading = "Media (Optional)",
-  description = "Upload photos or walkthrough videos, or choose existing assets from your Media Library.",
+  description = "Upload photos, floor plans, or documents, or choose existing assets from your Media Library.",
 }) {
   const fileInputRef = useRef(null);
   const itemsRef = useRef(Array.isArray(items) ? items : []);
@@ -57,29 +74,52 @@ export default function MediaAttachmentField({
   const [uploadStage, setUploadStage] = useState("");
   const [uploadIndex, setUploadIndex] = useState(0);
   const [uploadTotal, setUploadTotal] = useState(0);
-  const [compressionProgress, setCompressionProgress] = useState(null);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [videoUrl, setVideoUrl] = useState("");
+  const [pendingVideoUrl, setPendingVideoUrl] = useState("");
+  const [selectedKind, setSelectedKind] = useState("AUTO");
+  const kindOptions = allowVideoLink
+    ? MEDIA_KIND_OPTIONS
+    : MEDIA_KIND_OPTIONS.filter((opt) => opt.value !== "VIDEO");
+  const isVideoKindSelected = allowVideoLink && selectedKind === "VIDEO";
 
-  const addVideoLink = async () => {
+  const openVideoLinkPreview = () => {
     if (disabled || isUploading || !videoUrl.trim()) return;
-    setUploadingState(true);
-    try {
-      const result = await createVideoLinkMedia(videoUrl, organizationId);
-      if (!result?.success || !result.mediaId) {
-        toast.error(result?.message || "Could not save video link.");
-        return;
-      }
-      const next = [...itemsRef.current, {
-        mediaId: result.mediaId, url: result.url, kind: "VIDEO",
-        fileName: "Video link", caption: "",
-      }];
-      itemsRef.current = next;
-      onChange?.(next);
-      setVideoUrl("");
-      toast.success("Video link added.");
-    } finally {
-      setUploadingState(false);
+    const cleanUrl = extractCleanHttpUrl(videoUrl);
+    if (!cleanUrl) {
+      toast.error("Enter a valid HTTP or HTTPS video link.");
+      return;
     }
+    setPendingVideoUrl(cleanUrl);
+  };
+
+  const confirmAddVideoLink = () => {
+    if (disabled || isUploading || !pendingVideoUrl) return;
+    const cleanUrl = String(pendingVideoUrl).trim();
+    const alreadyQueued = itemsRef.current.some(
+      (existing) => !existing?.mediaId && String(existing?.url || "").trim() === cleanUrl
+    );
+    if (alreadyQueued) {
+      setVideoUrl("");
+      setPendingVideoUrl("");
+      toast("This video link is already queued.");
+      return;
+    }
+    const next = [
+      ...itemsRef.current,
+      {
+        mediaId: "",
+        url: cleanUrl,
+        kind: "VIDEO",
+        fileName: "",
+        caption: "",
+      },
+    ];
+    itemsRef.current = next;
+    onChange?.(next);
+    setVideoUrl("");
+    setPendingVideoUrl("");
+    toast.success("Video link added. Click Save Media to attach it.");
   };
 
   const setUploadingState = (val) => {
@@ -91,21 +131,34 @@ export default function MediaAttachmentField({
     const files = Array.from(fileList || []);
     if (!files.length || disabled || isUploading) return;
 
+    const hasVideoFiles = files.some((file) =>
+      String(file?.type || "").toLowerCase().startsWith("video/")
+    );
     const validFiles = files.filter((file) => {
       const mime = String(file?.type || "").toLowerCase();
-      return mime.startsWith("image/") || mime.startsWith("video/");
+      if (mime.startsWith("video/")) return false;
+      return mime.startsWith("image/") || isDocumentFile(file);
     });
 
     if (validFiles.length === 0) {
-      toast.error("Please select image or video files.");
+      toast.error(
+        hasVideoFiles
+          ? "Video file uploads are disabled. Please add videos using a URL link instead."
+          : "Please select image or document files."
+      );
       return;
     }
     if (validFiles.length < files.length) {
-      toast.error("Skipped unsupported files. Only images and videos are supported.");
+      toast.error(
+        hasVideoFiles
+          ? "Skipped video files. Please add videos using a URL link instead."
+          : "Skipped unsupported files. Only images and documents are supported."
+      );
     }
 
     setUploadingState(true);
     setUploadTotal(validFiles.length);
+    setUploadProgress(5);
 
     let nextList = [...itemsRef.current];
     let addedCount = 0;
@@ -114,33 +167,59 @@ export default function MediaAttachmentField({
       for (let i = 0; i < validFiles.length; i += 1) {
         const file = validFiles[i];
         const mime = String(file.type || "").toLowerCase();
-        const isVid = mime.startsWith("video/");
+        const isImg = mime.startsWith("image/");
+        const isDoc = isDocumentFile(file);
+        const resolvedKind =
+          selectedKind !== "AUTO"
+            ? selectedKind
+            : isDoc
+              ? "DOCUMENT"
+              : "IMAGE";
 
         setUploadIndex(i + 1);
-        setUploadStage("compressing");
-        setCompressionProgress(isVid ? 0 : null);
+        let readyFile = file;
+        let originalSize = file.size;
+        let compressedSize = file.size;
+        let compressed = false;
 
         try {
-          const {
-            file: readyFile,
-            originalSize,
-            compressedSize,
-            compressed,
-          } = await compressMediaFile(file, {
-            onProgress: (pct) => setCompressionProgress(pct),
-          });
+          if (isImg) {
+            setUploadStage("processing");
+            setUploadProgress(Math.round(((i + 0.15) / validFiles.length) * 100));
+            const result = await compressMediaFile(file);
+            readyFile = result.file;
+            originalSize = result.originalSize;
+            compressedSize = result.compressedSize;
+            compressed = result.compressed;
+          }
 
           setUploadStage("uploading");
-          setCompressionProgress(null);
+          const uploadStartPct = Math.round(((i + 0.45) / validFiles.length) * 100);
+          const uploadCapPct = Math.round(((i + 0.88) / validFiles.length) * 100);
+          setUploadProgress(uploadStartPct);
+
+          const progressTimer = window.setInterval(() => {
+            setUploadProgress((prev) =>
+              prev < uploadCapPct ? Math.min(uploadCapPct, prev + 4) : prev
+            );
+          }, 250);
 
           const fd = new FormData();
-          fd.append("kind", isVid ? "VIDEO" : "IMAGE");
+          fd.append("kind", resolvedKind);
           if (organizationId) {
             fd.append("organizationId", String(organizationId).trim());
           }
           fd.append("file", readyFile);
 
-          const res = await uploadMediaFile(fd);
+          let res;
+          try {
+            res = await uploadMediaFile(fd);
+          } finally {
+            window.clearInterval(progressTimer);
+          }
+
+          setUploadProgress(Math.round(((i + 1) / validFiles.length) * 100));
+
           if (res?.success && res?.mediaId) {
             const cleanId = String(res.mediaId).trim();
             if (!nextList.some((existing) => existing.mediaId === cleanId)) {
@@ -152,7 +231,7 @@ export default function MediaAttachmentField({
                   fileName: res.fileName || readyFile.name || "",
                   fileSize: res.fileSize ?? readyFile.size ?? null,
                   mimeType: res.mimeType || readyFile.type || "",
-                  kind: res.kind || (isVid ? "VIDEO" : "IMAGE"),
+                  kind: res.kind || resolvedKind,
                   caption: "",
                 },
               ];
@@ -163,7 +242,7 @@ export default function MediaAttachmentField({
             if (validFiles.length === 1) {
               toast.success(
                 compressed
-                  ? `Uploaded (compressed ${formatCompressionSize(originalSize)} → ${formatCompressionSize(compressedSize)})`
+                  ? `Uploaded (processed ${formatCompressionSize(originalSize)} → ${formatCompressionSize(compressedSize)})`
                   : "Media uploaded and queued!"
               );
             }
@@ -185,7 +264,7 @@ export default function MediaAttachmentField({
       setUploadStage("");
       setUploadIndex(0);
       setUploadTotal(0);
-      setCompressionProgress(null);
+      setUploadProgress(0);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
@@ -229,28 +308,12 @@ export default function MediaAttachmentField({
     }
   };
 
-  const handleCaptionChange = (mediaId, value) => {
-    const nextList = itemsRef.current.map((item) =>
-      item.mediaId === mediaId ? { ...item, caption: value } : item
-    );
-    itemsRef.current = nextList;
-    onChange?.(nextList);
-  };
-
-  const handleRemove = (mediaId) => {
-    const nextList = itemsRef.current.filter((item) => item.mediaId !== mediaId);
-    itemsRef.current = nextList;
-    onChange?.(nextList);
-  };
-
   const statusText =
-    uploadStage === "compressing"
-      ? compressionProgress !== null
-        ? `Compressing video ${uploadIndex}/${uploadTotal} (${compressionProgress}%)…`
-        : `Compressing image ${uploadIndex}/${uploadTotal}…`
+    uploadStage === "processing"
+      ? `Processing image ${uploadIndex}/${uploadTotal}…`
       : isUploading
         ? `Uploading file ${uploadIndex} of ${uploadTotal}…`
-        : "Drag & drop images or videos here, or click to select";
+        : "Drag & drop images, floor plans, or documents here, or click to select";
 
   return (
     <div className="flex flex-col gap-5">
@@ -272,31 +335,53 @@ export default function MediaAttachmentField({
       </div>
 
       {!disabled && (
-        allowVideoLink && (
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-            <label className="flex flex-1 flex-col gap-1.5 text-sm font-medium text-ink">
-              Video link
-              <input
-                type="url"
-                value={videoUrl}
-                onChange={(event) => setVideoUrl(event.target.value)}
-                placeholder="https://..."
-                className="rounded-lg border border-line bg-card px-3 py-2 text-sm text-ink"
-              />
-            </label>
-            <button
-              type="button"
-              disabled={isUploading || !videoUrl.trim()}
-              onClick={addVideoLink}
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+        <div className="flex flex-col gap-3">
+          <label className="flex max-w-xs flex-col gap-1.5 text-sm font-medium text-ink">
+            Media Kind
+            <select
+              value={selectedKind}
+              disabled={isUploading}
+              onChange={(event) => setSelectedKind(event.target.value)}
+              className="rounded-lg border border-line bg-card px-3 py-2 text-sm text-ink outline-none focus:border-primary disabled:opacity-50"
             >
-              Add video link
-            </button>
-          </div>
-        )
+              {kindOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          {isVideoKindSelected && (
+            <div className="flex flex-col gap-2 rounded-xl border border-line bg-soft/30 p-4">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                <label className="flex flex-1 flex-col gap-1.5 text-sm font-medium text-ink">
+                  Video link
+                  <input
+                    type="url"
+                    value={videoUrl}
+                    onChange={(event) => setVideoUrl(event.target.value)}
+                    placeholder="https://youtube.com/... or https://vimeo.com/..."
+                    className="rounded-lg border border-line bg-card px-3 py-2 text-sm text-ink outline-none focus:border-primary"
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={isUploading || !videoUrl.trim()}
+                  onClick={openVideoLinkPreview}
+                  className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                >
+                  Add video link
+                </button>
+              </div>
+              <p className="text-xs text-mute">
+                Videos are added via URL link (YouTube, Vimeo, or direct video URL). You&apos;ll preview it before saving.
+              </p>
+            </div>
+          )}
+        </div>
       )}
 
-      {!disabled && (
+      {!disabled && !isVideoKindSelected && (
         <div
           role="button"
           tabIndex={0}
@@ -330,117 +415,57 @@ export default function MediaAttachmentField({
             ref={fileInputRef}
             type="file"
             multiple
-            accept="image/*,video/*"
+            accept={getAcceptForKind(selectedKind)}
             disabled={isUploading || disabled}
             onChange={(e) => void handleFilesSelected(e.target.files)}
             className="hidden"
           />
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
-            {isUploading ? (
-              <SpinnerMini />
-            ) : (
-              <UploadCloud className="h-5 w-5" aria-hidden="true" />
-            )}
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-ink">{statusText}</p>
-            <p className="mt-0.5 text-xs text-mute">
-              Files are compressed, uploaded, and attached automatically when you save.
-            </p>
-          </div>
-          {!isUploading && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setPickerOpen(true);
-              }}
-              className="mt-1 inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-primary/30 bg-card px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
-            >
-              <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
-              Open Media Selection Modal
-            </button>
-          )}
-        </div>
-      )}
-
-      {items.length > 0 && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {items.map((item, idx) => {
-            const isImg = isImageItem(item);
-            const isVid = isVideoItem(item);
-            const title = item.fileName || `Media ${idx + 1}`;
-            const sizeText = formatMediaFileSize(item.fileSize);
-
-            return (
-              <div
-                key={item.mediaId || idx}
-                className="flex flex-col overflow-hidden rounded-xl border border-line bg-soft/30"
-              >
-                <div className="relative aspect-[16/9] w-full overflow-hidden bg-soft">
-                  {isImg && item.url ? (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
-                      src={item.url}
-                      alt={title}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : isVid && item.url ? (
-                    <video
-                      src={item.url}
-                      preload="metadata"
-                      controls
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center text-mute">
-                      {isVid ? (
-                        <Film className="h-8 w-8" />
-                      ) : (
-                        <Layers className="h-8 w-8" />
-                      )}
-                    </div>
-                  )}
-
-                  <span className="absolute left-2.5 top-2.5 rounded-full bg-white/95 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary shadow-xs">
-                    #{idx + 1} · {String(item.kind || "IMAGE").toUpperCase()}
-                  </span>
-
-                  {!disabled && (
-                    <button
-                      type="button"
-                      onClick={() => handleRemove(item.mediaId)}
-                      aria-label={`Remove ${title}`}
-                      className="absolute right-2.5 top-2.5 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-black/70 text-white transition-colors hover:bg-red-600"
-                    >
-                      <X className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex flex-col gap-2 p-3">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="truncate font-semibold text-ink" title={title}>
-                      {title}
-                    </span>
-                    {sizeText !== "—" && (
-                      <span className="shrink-0 font-mono text-[11px] text-mute">
-                        {sizeText}
-                      </span>
-                    )}
-                  </div>
-                  <input
-                    type="text"
-                    disabled={disabled}
-                    value={item.caption || ""}
-                    onChange={(e) => handleCaptionChange(item.mediaId, e.target.value)}
-                    placeholder="Optional caption"
-                    className="w-full rounded-lg border border-line bg-card px-3 py-1.5 text-xs text-ink outline-none focus:border-primary"
-                  />
-                </div>
+          {isUploading ? (
+            <div className="w-full max-w-sm space-y-2 py-1">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-ink">{statusText}</span>
+                <span className="font-mono font-semibold tabular-nums text-primary">
+                  {uploadProgress}%
+                </span>
               </div>
-            );
-          })}
+              <div
+                role="progressbar"
+                aria-valuenow={uploadProgress}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label={statusText}
+                className="h-2 w-full overflow-hidden rounded-full bg-line"
+              >
+                <div
+                  className="h-full rounded-full bg-primary transition-all duration-300 ease-out"
+                  style={{ width: `${uploadProgress}%` }}
+                />
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <UploadCloud className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-ink">{statusText}</p>
+                <p className="mt-0.5 text-xs text-mute">
+                  Files are processed, uploaded, and attached automatically when you save.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setPickerOpen(true);
+                }}
+                className="mt-1 inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-primary/30 bg-card px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10"
+              >
+                <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                Open Media Selection Modal
+              </button>
+            </>
+          )}
         </div>
       )}
 
@@ -454,6 +479,20 @@ export default function MediaAttachmentField({
         accept="all"
         title="Select or Upload Media"
         onSelectMany={handlePickerSelectMany}
+      />
+
+      <UrlLinkPreviewModal
+        open={Boolean(pendingVideoUrl)}
+        onClose={() => {
+          if (!isUploading) setPendingVideoUrl("");
+        }}
+        onContinue={confirmAddVideoLink}
+        url={pendingVideoUrl}
+        title="Preview Video Link"
+        subtitle="Confirm this is the right video before adding the link."
+        isSubmitting={isUploading}
+        continueLabel="Continue"
+        submittingLabel="Adding..."
       />
     </div>
   );

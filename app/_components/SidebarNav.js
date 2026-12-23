@@ -42,11 +42,7 @@ export default function SidebarNav({
             link: "/dashboard/user/notifications",
             icon: <FiBell />
         },
-        {
-            text: "My Properties",
-            link: "/dashboard/user/my-properties",
-            icon: <BiBuildingHouse />
-        },
+   
         {
             text: "Saved Properties",
             link: "/dashboard/user/saved-properties",

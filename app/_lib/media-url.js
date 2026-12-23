@@ -160,3 +160,44 @@ export function formatMediaDate(value, { withTime = false } = {}) {
     year: "numeric",
   });
 }
+
+const EXTERNAL_VIDEO_URL_PATTERN =
+  /https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?[^\s"'<>]*v=[^\s"'<>]+|shorts\/[^\s"'<>]+|embed\/[^\s"'<>]+)|youtu\.be\/[^\s"'<>]+|youtube-nocookie\.com\/embed\/[^\s"'<>]+|vimeo\.com\/(?:video\/)?\d+[^\s"'<>]*|drive\.google\.com\/file\/d\/[^\s"'<>]+)/i;
+
+const DIRECT_VIDEO_FILE_URL_PATTERN =
+  /https?:\/\/[^\s"'<>]+\.(?:mp4|webm|mov|m4v|ogg|avi|mkv)(?:\?[^\s"'<>]*)?/i;
+
+export function extractVideoUrlFromText(text) {
+  const value = String(text || "").trim();
+  if (!value) return "";
+  const externalMatch = value.match(EXTERNAL_VIDEO_URL_PATTERN);
+  if (externalMatch) return externalMatch[0];
+  const fileMatch = value.match(DIRECT_VIDEO_FILE_URL_PATTERN);
+  if (fileMatch) return fileMatch[0];
+  return "";
+}
+
+export function isVideoLinkAsset(input) {
+  if (!input || typeof input !== "object") return false;
+  const url = String(input?.url || input?.media?.url || "").trim();
+  const caption = String(input?.caption || "").trim();
+  const fileName = String(input?.fileName || input?.media?.fileName || "").trim();
+  const mimeType = String(input?.mimeType || input?.media?.mimeType || "").trim().toLowerCase();
+  const fileSize = input?.fileSize ?? input?.media?.fileSize;
+
+  if (extractVideoUrlFromText(url) || extractVideoUrlFromText(caption)) {
+    return true;
+  }
+  if (fileName.toLowerCase().startsWith("video-link.")) {
+    return true;
+  }
+  const hasSmallOrUnknownSize =
+    fileSize === null ||
+    fileSize === undefined ||
+    fileSize === "" ||
+    (Number.isFinite(Number(fileSize)) && Number(fileSize) > 0 && Number(fileSize) <= 4096);
+  if (hasSmallOrUnknownSize && (mimeType === "text/plain" || /\.txt(\?.*)?$/i.test(url))) {
+    return true;
+  }
+  return false;
+}

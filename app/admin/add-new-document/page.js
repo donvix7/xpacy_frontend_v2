@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { cookies } from "next/headers";
 import DocumentForm from "@/app/_components/DocumentForm";
 import {
+    getAllOrganization,
     getManagedProperties,
     getMyProperties,
 } from "@/app/_lib/data-services";
@@ -10,6 +11,14 @@ export const metadata = {
     title: "Add New Document | Xpacy",
     description: "Upload or link a new property or organization document.",
 };
+
+function unwrapOrganizations(payload) {
+    if (Array.isArray(payload)) return payload;
+    if (Array.isArray(payload?.organizations)) return payload.organizations;
+    if (Array.isArray(payload?.data?.organizations)) return payload.data.organizations;
+    if (Array.isArray(payload?.data)) return payload.data;
+    return [];
+}
 
 export default async function AddNewDocumentPage({ searchParams }) {
     const resolved = (await searchParams) || {};
@@ -33,9 +42,10 @@ export default async function AddNewDocumentPage({ searchParams }) {
         "";
     const organizationId = String(queryOrgId || cookieOrganizationId || "").trim();
 
-    const [ownedRes, managedRes] = await Promise.allSettled([
+    const [ownedRes, managedRes, orgsRes] = await Promise.allSettled([
         getMyProperties().catch(() => []),
         getManagedProperties().catch(() => []),
+        getAllOrganization().catch(() => []),
     ]);
 
     const unwrap = (r) =>
@@ -52,10 +62,21 @@ export default async function AddNewDocumentPage({ searchParams }) {
         }
     );
 
+    const seenOrgIds = new Set();
+    const organizations = unwrapOrganizations(
+        orgsRes.status === "fulfilled" ? orgsRes.value : []
+    ).filter((org) => {
+        const key = String(org?.id || org?._id || "").trim();
+        if (!key || seenOrgIds.has(key)) return false;
+        seenOrgIds.add(key);
+        return true;
+    });
+
     return (
         <Suspense fallback={null}>
             <DocumentForm
                 properties={properties}
+                organizations={organizations}
                 defaultPropertyId={typeof propertyId === "string" ? propertyId.trim() : ""}
                 organizationId={organizationId}
                 defaultReturnTo={returnTo}

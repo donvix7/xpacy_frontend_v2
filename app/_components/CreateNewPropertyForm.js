@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Autocomplete, TextField } from "@mui/material";
-import { Building2 } from "lucide-react";
+import { ArrowRight, Building2, Plus } from "lucide-react";
 import toast from "react-hot-toast";
 import FormInput from "@/app/_components/FormInput";
 import SpinnerMini from "@/app/_components/SpinnerMini";
@@ -125,6 +125,8 @@ export default function CreateNewPropertyForm({
     return defaultOwnerId ? [defaultOwnerId] : [];
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitModeRef = useRef("continue");
+  const [submittingMode, setSubmittingMode] = useState("continue");
 
   // Auto-select current owner if set or updated
   useEffect(() => {
@@ -235,11 +237,16 @@ export default function CreateNewPropertyForm({
     event?.preventDefault?.();
     if (isSubmitting) return;
 
+    const mode = submitModeRef.current;
+    submitModeRef.current = "continue";
+
     const error = validateForm();
     if (error) {
       toast.error(error);
       return;
     }
+
+    setSubmittingMode(mode);
 
     const ownersPayload = selectedOwners
       .map((id) => String(id).trim())
@@ -330,6 +337,14 @@ export default function CreateNewPropertyForm({
 
       setForm({ ...initialForm, organizationId });
       setSelectedOwners(defaultOwnerId ? [defaultOwnerId] : []);
+
+      if (mode === "addAnother") {
+        setTimeout(() => {
+          window.location.reload();
+        }, 600);
+        return;
+      }
+
       router.refresh();
 
       const nextParams = new URLSearchParams();
@@ -662,32 +677,59 @@ export default function CreateNewPropertyForm({
       </div>
 
       {/* Actions */}
-      <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-3 border-t border-line pt-6">
+      <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap items-center justify-end gap-3 border-t border-line pt-6">
         <Link
           href={backHref}
           className="w-full sm:w-auto text-center rounded-lg border border-line px-6 py-3 font-mono text-sm font-medium text-ink hover:bg-canvas transition-colors"
         >
           Cancel
         </Link>
+        {!isEditMode && (
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            onClick={() => {
+              submitModeRef.current = "addAnother";
+            }}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg border border-primary/40 bg-card px-6 py-3 font-mono text-sm font-semibold text-primary hover:bg-primary/5 disabled:opacity-60 transition-colors cursor-pointer"
+          >
+            {isSubmitting && submittingMode === "addAnother" ? (
+              <SpinnerMini />
+            ) : (
+              <Plus className="h-4 w-4" aria-hidden="true" />
+            )}
+            <span>
+              {isSubmitting && submittingMode === "addAnother"
+                ? "Creating..."
+                : "Create & Add Another"}
+            </span>
+          </button>
+        )}
         <button
           type="submit"
           disabled={isSubmitting}
+          onClick={() => {
+            submitModeRef.current = "continue";
+          }}
           className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg bg-primary px-8 py-3 font-mono text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-60 transition-colors cursor-pointer"
         >
-          {isSubmitting ? (
+          {isSubmitting && submittingMode !== "addAnother" ? (
             <SpinnerMini />
-          ) : (
+          ) : isEditMode ? (
             <Building2 className="h-4 w-4" aria-hidden="true" />
-          )}
+          ) : null}
           <span>
-            {isSubmitting
+            {isSubmitting && submittingMode !== "addAnother"
               ? isEditMode
                 ? "Saving..."
                 : "Creating..."
               : isEditMode
                 ? "Save Changes"
-                : "Create Property"}
+                : "Next"}
           </span>
+          {!isEditMode && !(isSubmitting && submittingMode !== "addAnother") && (
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          )}
         </button>
       </div>
     </form>

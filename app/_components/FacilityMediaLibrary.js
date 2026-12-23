@@ -23,11 +23,13 @@ import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import EmptyState from "@/app/_components/EmptyState";
 import DeleteMediaButton from "@/app/_components/DeleteMediaButton";
 import MediaAttachmentField from "@/app/_components/MediaAttachmentField";
+import SmartVideoPreview from "@/app/_components/SmartVideoPreview";
 import SpinnerMini from "@/app/_components/SpinnerMini";
 import { createMedia, getPropertyUnitsAction } from "@/app/_lib/action";
 import {
   formatMediaDate,
   formatMediaFileSize,
+  isVideoLinkAsset,
   resolveMediaUrl,
 } from "@/app/_lib/media-url";
 
@@ -46,6 +48,7 @@ function getMediaKind(item) {
 }
 
 function isImageMedia(item) {
+  if (isVideoMedia(item)) return false;
   const mime = getMediaMime(item);
   const kind = getMediaKind(item);
   const url = getMediaUrl(item);
@@ -63,7 +66,8 @@ function isVideoMedia(item) {
   return (
     mime.startsWith("video/") ||
     kind === "VIDEO" ||
-    /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(url)
+    /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(url) ||
+    isVideoLinkAsset(item)
   );
 }
 
@@ -94,6 +98,7 @@ export default function FacilityMediaLibrary({
   const router = useRouter();
 
   const [previewItem, setPreviewItem] = useState(null);
+  const [previewResolvedUrl, setPreviewResolvedUrl] = useState("");
   const [kindFilter, setKindFilter] = useState("ALL");
   const [propertyFilter, setPropertyFilter] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
@@ -158,15 +163,27 @@ export default function FacilityMediaLibrary({
     const baseSortOrder = Number(sortOrder) || 0;
     const combinedItems = [];
     const seenIds = new Set();
+    const seenUrls = new Set();
 
     for (const item of mediaItems) {
       const mid = String(item?.mediaId || "").trim();
-      if (!mid || seenIds.has(mid)) continue;
-      seenIds.add(mid);
-      combinedItems.push({
-        mediaId: mid,
-        caption: item.caption?.trim() || defaultCaption,
-      });
+      const directUrl = String(item?.url || "").trim();
+      if (mid) {
+        if (seenIds.has(mid)) continue;
+        seenIds.add(mid);
+        combinedItems.push({
+          mediaId: mid,
+          caption: item.caption?.trim() || defaultCaption,
+        });
+      } else if (directUrl) {
+        if (seenUrls.has(directUrl)) continue;
+        seenUrls.add(directUrl);
+        combinedItems.push({
+          url: directUrl,
+          kind: item.kind || "VIDEO",
+          caption: item.caption?.trim() || defaultCaption,
+        });
+      }
     }
 
     const manualIds = String(mediaId || "")
@@ -183,15 +200,18 @@ export default function FacilityMediaLibrary({
     }
 
     if (combinedItems.length === 0) {
-      toast.error("Upload files, choose from the Media Selection Modal, or enter a Media ID.");
+      toast.error("Upload files, add a video link, choose from the Media Selection Modal, or enter a Media ID.");
       return;
     }
 
     const batchPayload = {
       propertyId: targetPropId,
+      ...(activePropOrgId ? { organizationId: activePropOrgId } : {}),
       ...(unitId.trim() ? { unitId: unitId.trim() } : {}),
       items: combinedItems.map((item, idx) => ({
-        mediaId: item.mediaId,
+        ...(item.mediaId
+          ? { mediaId: item.mediaId }
+          : { url: item.url, kind: item.kind || "VIDEO" }),
         ...(item.caption ? { caption: item.caption } : {}),
         sortOrder: baseSortOrder + idx,
       })),
@@ -283,6 +303,7 @@ export default function FacilityMediaLibrary({
   }, [initialMedia, kindFilter, propertyFilter, searchQuery]);
 
   useEffect(() => {
+    setPreviewResolvedUrl("");
     if (!previewItem) return;
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -440,7 +461,7 @@ export default function FacilityMediaLibrary({
             disabled={isSubmitting}
             organizationId={activePropOrgId}
             heading="Upload or Select Multiple Media Assets"
-            description="Drag & drop multiple images/videos or open the Media Selection Modal to pick existing assets."
+            description="Drag & drop images, floor plans, or documents, add videos via URL link, or open the Media Selection Modal."
           />
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -624,11 +645,13 @@ export default function FacilityMediaLibrary({
                     />
                   ) : isVid && itemUrl ? (
                     <>
-                      <video
-                        src={itemUrl}
-                        preload="metadata"
-                        muted
-                        playsInline
+                      <SmartVideoPreview
+                        url={itemUrl}
+                        caption={item?.caption || ""}
+                        fileName={itemFileName}
+                        fileSize={item?.fileSize ?? item?.media?.fileSize ?? null}
+                        title={title}
+                        compact
                         className="h-full w-full object-cover"
                       />
                       <span className="pointer-events-none absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-white backdrop-blur-xs">
@@ -724,7 +747,7 @@ export default function FacilityMediaLibrary({
                   <div className="flex shrink-0 items-center gap-2">
                     {itemUrl && (
                       <a
-                        href={itemUrl}
+                        href={previewResolvedUrl || itemUrl}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-primary hover:text-primary"
@@ -747,10 +770,14 @@ export default function FacilityMediaLibrary({
                 {/* Body */}
                 <div className="flex flex-1 items-center justify-center overflow-auto bg-black/90 p-4">
                   {isVid && itemUrl ? (
-                    <video
-                      src={itemUrl}
-                      controls
+                    <SmartVideoPreview
+                      url={itemUrl}
+                      caption={captionText}
+                      fileName={itemFileName}
+                      fileSize={itemFileSize}
+                      title={title}
                       className="max-h-[68vh] w-full rounded-lg"
+                      onResolvedUrl={setPreviewResolvedUrl}
                     />
                   ) : isImg && itemUrl ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
