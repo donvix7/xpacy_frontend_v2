@@ -13,11 +13,10 @@ import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DataTable from "@/app/_components/DataTable";
 import DeleteMediaButton from "@/app/_components/DeleteMediaButton";
 import MediaPreviewModalButton from "@/app/_components/MediaPreviewModalButton";
-import SmartVideoPreview from "@/app/_components/SmartVideoPreview";
 import EmptyState from "@/app/_components/EmptyState";
 import HeroBand from "@/app/_components/HeroBand";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
-import { isVideoLinkAsset, resolveMediaUrl } from "@/app/_lib/media-url";
+import { resolveMediaUrl } from "@/app/_lib/media-url";
 
 const formatDate = (value) => {
     if (!value) return "—";
@@ -66,8 +65,7 @@ function isVideoMedia(item) {
     return (
         mime.startsWith("video/") ||
         kind === "VIDEO" ||
-        /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(url) ||
-        isVideoLinkAsset(item)
+        /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(url)
     );
 }
 
@@ -134,13 +132,11 @@ export default function MediaListView({
                                     className="h-full w-full object-cover"
                                 />
                             ) : isVid && itemUrl ? (
-                                <SmartVideoPreview
-                                    url={itemUrl}
-                                    caption={item?.caption || ""}
-                                    fileName={itemFileName}
-                                    fileSize={item?.fileSize ?? item?.media?.fileSize ?? null}
-                                    title={title}
-                                    compact
+                                <video
+                                    src={itemUrl}
+                                    muted
+                                    playsInline
+                                    preload="metadata"
                                     className="h-full w-full object-cover"
                                 />
                             ) : isVid ? (

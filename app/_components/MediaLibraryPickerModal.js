@@ -18,10 +18,8 @@ import { compressMediaFile } from "@/app/_lib/media-compression";
 import {
   formatMediaDate,
   formatMediaFileSize,
-  isVideoLinkAsset,
   resolveMediaUrl,
 } from "@/app/_lib/media-url";
-import SmartVideoPreview from "@/app/_components/SmartVideoPreview";
 import SpinnerMini from "@/app/_components/SpinnerMini";
 
 function isImageMedia(item) {
@@ -42,8 +40,7 @@ function isVideoMedia(item) {
   return (
     mime.startsWith("video/") ||
     kind === "VIDEO" ||
-    /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(url) ||
-    isVideoLinkAsset(item)
+    /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(url)
   );
 }
 
@@ -207,24 +204,14 @@ export default function MediaLibraryPickerModal({
 
   const handleModalUpload = async (fileList) => {
     const rawList = Array.from(fileList || []);
-    const hasVideoFiles = rawList.some((file) =>
-      String(file?.type || "").toLowerCase().startsWith("video/")
-    );
     const files = rawList.filter((file) => {
       const mime = String(file?.type || "").toLowerCase();
       return mime.startsWith("image/");
     });
 
     if (files.length === 0) {
-      toast.error(
-        hasVideoFiles
-          ? "Video file uploads are disabled. Please add videos using a URL link instead."
-          : "Please select image files."
-      );
+      toast.error("Please select image files.");
       return;
-    }
-    if (hasVideoFiles) {
-      toast.error("Skipped video files. Please add videos using a URL link instead.");
     }
 
     setIsUploading(true);
@@ -568,13 +555,11 @@ export default function MediaLibraryPickerModal({
                           className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                         />
                       ) : isVid && itemUrl ? (
-                        <SmartVideoPreview
-                          url={itemUrl}
-                          caption={item?.caption || ""}
-                          fileName={item?.fileName || item?.media?.fileName || ""}
-                          fileSize={item?.fileSize ?? item?.media?.fileSize ?? null}
-                          title={label}
-                          compact
+                        <video
+                          src={itemUrl}
+                          muted
+                          playsInline
+                          preload="metadata"
                           className="h-full w-full object-cover"
                         />
                       ) : (

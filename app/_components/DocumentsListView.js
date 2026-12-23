@@ -17,7 +17,6 @@ import EmptyState from "@/app/_components/EmptyState";
 import HeroBand from "@/app/_components/HeroBand";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import UrlLinkPreviewModal from "@/app/_components/UrlLinkPreviewModal";
-import { isVideoLinkAsset } from "@/app/_lib/media-url";
 
 const DOCUMENT_TYPE_OPTIONS = [
     { value: "ALL", label: "All" },
@@ -61,7 +60,10 @@ function formatFileSize(bytes) {
 
 function isVideoDoc(doc) {
     const mime = String(doc?.mimeType || "").toLowerCase();
-    return mime.startsWith("video/") || isVideoLinkAsset(doc);
+    return (
+        mime.startsWith("video/") ||
+        /\.(mp4|webm|mov|m4v|ogg)(\?.*)?$/i.test(String(doc?.url || ""))
+    );
 }
 
 function isImageDoc(doc) {

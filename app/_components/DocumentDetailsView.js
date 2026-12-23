@@ -18,8 +18,6 @@ import EmptyState from "@/app/_components/EmptyState";
 import HeroBand from "@/app/_components/HeroBand";
 import KeyValueDataTable from "@/app/_components/KeyValueDataTable";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
-import SmartVideoPreview from "@/app/_components/SmartVideoPreview";
-import { isVideoLinkAsset } from "@/app/_lib/media-url";
 
 const formatDateTime = (value) => {
     if (!value) return "—";
@@ -110,7 +108,7 @@ export default function DocumentDetailsView({
         null;
     const isVideo =
         String(mimeType).toLowerCase().startsWith("video/") ||
-        isVideoLinkAsset(document);
+        /\.(mp4|webm|mov|m4v|ogg)(\?.*)?$/i.test(String(document.url || ""));
     const isImage =
         !isVideo &&
         (String(mimeType).toLowerCase().startsWith("image/") ||
@@ -228,12 +226,11 @@ export default function DocumentDetailsView({
                 <DashboardGridItem title="Preview">
                     <div className="overflow-hidden rounded-xl border border-line bg-canvas p-2">
                         {isVideo ? (
-                            <SmartVideoPreview
-                                url={document.url}
-                                fileName={name}
-                                fileSize={document.fileSize}
-                                title={name}
-                                className="max-h-[460px] w-full rounded-lg"
+                            <video
+                                src={document.url}
+                                controls
+                                playsInline
+                                className="max-h-[460px] w-full rounded-lg bg-black"
                             />
                         ) : isImage ? (
                             /* eslint-disable-next-line @next/next/no-img-element */

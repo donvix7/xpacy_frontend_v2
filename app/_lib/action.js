@@ -2336,306 +2336,7 @@ function normalizeMediaKind(value, fallback = "IMAGE") {
   return MEDIA_KIND_ENUM.has(aliased) ? aliased : fallback;
 }
 
-function normalizeVideoLinkInput(rawInput) {
-  const text = String(rawInput || "").trim();
-  if (!text) {
-    throw new Error("Enter a video link URL.");
-  }
-  const urlMatch = text.match(/https?:\/\/[^\s]+/i);
-  const candidate = (urlMatch ? urlMatch[0] : text).replace(/[.,;!?)\]]+$/, "");
-
-  let parsed;
-  try {
-    parsed = new globalThis.URL(candidate);
-  } catch {
-    throw new Error("Enter a valid HTTP or HTTPS video link.");
-  }
-  if (!["https:", "http:"].includes(parsed.protocol)) {
-    throw new Error("Enter a valid HTTP or HTTPS video link.");
-  }
-
-  let fallbackWatchUrl = "";
-  const hostname = parsed.hostname.toLowerCase();
-  const pathParts = parsed.pathname.split("/").filter(Boolean);
-  if (hostname === "youtu.be" && pathParts[0]) {
-    fallbackWatchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(pathParts[0])}`;
-  } else if (
-    (hostname === "youtube.com" ||
-      hostname === "www.youtube.com" ||
-      hostname === "m.youtube.com") &&
-    pathParts[0] === "shorts" &&
-    pathParts[1]
-  ) {
-    fallbackWatchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(pathParts[1])}`;
-  }
-
-  return {
-    primaryUrl: parsed.href,
-    fallbackWatchUrl,
-  };
-}
-
-const VIDEO_WEBPAGE_DOMAINS = [
-  "youtube.com",
-  "youtu.be",
-  "youtube-nocookie.com",
-  "vimeo.com",
-  "instagram.com",
-  "instagr.am",
-  "tiktok.com",
-  "facebook.com",
-  "fb.watch",
-  "x.com",
-  "twitter.com",
-  "dailymotion.com",
-  "dai.ly",
-  "loom.com",
-  "streamable.com",
-  "drive.google.com",
-  "snapchat.com",
-  "threads.net",
-  "threads.com",
-  "linkedin.com",
-  "twitch.tv",
-];
-
-function isKnownVideoWebpageHost(hostname) {
-  const host = String(hostname || "").toLowerCase();
-  return VIDEO_WEBPAGE_DOMAINS.some(
-    (domain) => host === domain || host.endsWith(`.${domain}`)
-  );
-}
-
-const MAX_REMOTE_VIDEO_BYTES = 100 * 1024 * 1024;
-
-async function buildFilePartForVideoLink(candidateUrl) {
-  try {
-    const parsed = new URL(candidateUrl);
-    if (isKnownVideoWebpageHost(parsed.hostname)) {
-      return { blob: null, fileName: "", isRealVideo: false };
-    }
-
-    const res = await fetch(candidateUrl, {
-      method: "GET",
-      signal: AbortSignal.timeout(10000),
-    });
-    if (!res.ok) {
-      return { blob: null, fileName: "", isRealVideo: false };
-    }
-
-    const contentType = String(res.headers.get("content-type") || "")
-      .split(";")[0]
-      .trim()
-      .toLowerCase();
-    if (!contentType.startsWith("video/")) {
-      return { blob: null, fileName: "", isRealVideo: false };
-    }
-
-    const contentLength = Number(res.headers.get("content-length") || 0);
-    if (contentLength > MAX_REMOTE_VIDEO_BYTES) {
-      return { blob: null, fileName: "", isRealVideo: false };
-    }
-
-    const buffer = await res.arrayBuffer();
-    if (!buffer || buffer.byteLength === 0 || buffer.byteLength > MAX_REMOTE_VIDEO_BYTES) {
-      return { blob: null, fileName: "", isRealVideo: false };
-    }
-
-    const extFromPath = parsed.pathname.split("/").pop() || "";
-    const fileName = /\.(mp4|webm|mov|m4v|ogg)$/i.test(extFromPath)
-      ? extFromPath
-      : `video.${contentType.split("/")[1] || "mp4"}`;
-
-    return {
-      blob: new Blob([buffer], { type: contentType }),
-      fileName,
-      isRealVideo: true,
-    };
-  } catch {
-    return { blob: null, fileName: "", isRealVideo: false };
-  }
-}
-
-const VIDEO_LINK_PLACEHOLDER_PNG = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
-  "base64"
-);
-
-export async function createVideoLinkMedia(
-  url,
-  organizationId = "",
-  kind = "VIDEO",
-  options = {}
-) {
-  const preferImagePlaceholder = Boolean(options?.preferImagePlaceholder);
-  let primaryUrl = "";
-  let fallbackWatchUrl = "";
-  try {
-    ({ primaryUrl, fallbackWatchUrl } = normalizeVideoLinkInput(url));
-  } catch (err) {
-    return {
-      success: false,
-      message: err?.message || "Enter a valid HTTP or HTTPS video link.",
-    };
-  }
-
-  try {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("token")?.value;
-    if (!token) return { success: false, message: "Please log in to add media." };
-
-    const resolvedKind = normalizeMediaKind(kind, "VIDEO");
-    const orgId =
-      String(organizationId || "").trim() ||
-      cookieStore.get("organizationId")?.value ||
-      "";
-
-    const candidates = [primaryUrl];
-    if (fallbackWatchUrl && fallbackWatchUrl !== primaryUrl) {
-      candidates.push(fallbackWatchUrl);
-    }
-
-    let lastMessage = "The video link could not be saved.";
-    for (const candidateUrl of candidates) {
-      const attempts = preferImagePlaceholder
-        ? [
-            {
-              kind: "IMAGE",
-              blob: new Blob([VIDEO_LINK_PLACEHOLDER_PNG], { type: "image/png" }),
-              fileName: "video-link.png",
-              isRealVideo: false,
-            },
-          ]
-        : await (async () => {
-            const fetched = await buildFilePartForVideoLink(candidateUrl);
-            return fetched.isRealVideo
-              ? [
-                  {
-                    kind: resolvedKind,
-                    blob: fetched.blob,
-                    fileName: fetched.fileName,
-                    isRealVideo: true,
-                  },
-                ]
-              : [
-                  {
-                    kind: resolvedKind,
-                    blob: new Blob([candidateUrl], { type: "video/mp4" }),
-                    fileName: "video-link.mp4",
-                    isRealVideo: false,
-                  },
-                  {
-                    kind: "DOCUMENT",
-                    blob: new Blob([candidateUrl], { type: "text/plain" }),
-                    fileName: "video-link.txt",
-                    isRealVideo: false,
-                  },
-                  {
-                    kind: "IMAGE",
-                    blob: new Blob([VIDEO_LINK_PLACEHOLDER_PNG], { type: "image/png" }),
-                    fileName: "video-link.png",
-                    isRealVideo: false,
-                  },
-                ];
-          })();
-
-      for (const attempt of attempts) {
-        const endpoint = `https://services.xpacy.com/api/v1/media?kind=${encodeURIComponent(attempt.kind)}`;
-        const formBody = new FormData();
-        // Append scalar fields before file so multipart parsers see them first
-        formBody.append("kind", attempt.kind);
-        if (orgId) formBody.append("organizationId", orgId);
-        formBody.append("url", candidateUrl);
-        formBody.append("file", attempt.blob, attempt.fileName);
-
-        const response = await safeFetch(endpoint, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-            Accept: "application/json",
-          },
-          body: formBody,
-        });
-        const result = await response.json().catch(() => ({}));
-        const record = result?.data?.media || result?.data || result?.media || result;
-        const mediaId = String(record?.id || record?._id || record?.mediaId || "").trim();
-
-        if (response.ok && result?.success !== false && mediaId) {
-          revalidatePath("/dashboard/facility-manager/media");
-          revalidatePath("/dashboard/property-owner/media");
-          revalidatePath("/dashboard/property-manager/media");
-          return {
-            success: true,
-            mediaId,
-            url: attempt.isRealVideo
-              ? resolveMediaUrl(record?.url || "") || candidateUrl
-              : candidateUrl,
-            rawUrl: record?.url || candidateUrl,
-            kind: record?.kind || attempt.kind,
-          };
-        }
-
-        const message = Array.isArray(result?.message)
-          ? result.message.join(", ")
-          : result?.message || result?.error;
-        if (message) lastMessage = message;
-      }
-    }
-
-    return { success: false, message: lastMessage };
-  } catch {
-    return {
-      success: false,
-      message: "Could not save the video link. Check the URL and try again.",
-    };
-  }
-}
-
-const ALLOWED_MEDIA_LINK_HOSTS = new Set(["services.xpacy.com", "app.xpacy.com"]);
-
-export async function resolveStoredVideoLinkAction(mediaUrl) {
-  try {
-    const parsed = new URL(String(mediaUrl || "").trim());
-    if (
-      !["https:", "http:"].includes(parsed.protocol) ||
-      !ALLOWED_MEDIA_LINK_HOSTS.has(parsed.hostname.toLowerCase())
-    ) {
-      return { success: false, url: "" };
-    }
-
-    const cookieStore = await cookies();
-    const token = cookieStore.get("token")?.value;
-
-    const res = await fetch(parsed.href, {
-      method: "GET",
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      signal: AbortSignal.timeout(6000),
-      cache: "no-store",
-    });
-
-    if (!res.ok) {
-      return { success: false, url: "" };
-    }
-
-    const contentLength = Number(res.headers.get("content-length") || 0);
-    if (contentLength > 4096) {
-      return { success: false, url: "" };
-    }
-
-    const text = await res.text();
-    if (!text || text.length > 4096) {
-      return { success: false, url: "" };
-    }
-
-    const { primaryUrl } = normalizeVideoLinkInput(text);
-    return { success: true, url: primaryUrl };
-  } catch {
-    return { success: false, url: "" };
-  }
-}
-
 export async function uploadMediaFile(formData) {
-  console.log(formData)
   try {
     const cookieStore = await cookies();
     const tokenVal = cookieStore.get("token")?.value;
@@ -2656,23 +2357,6 @@ export async function uploadMediaFile(formData) {
     }
 
     const rawKind = normalizeMediaKind(formData.get("kind"), "");
-    const hasVideoFile = files.some((f) =>
-      String(f?.type || "").toLowerCase().startsWith("video/")
-    );
-    if (hasVideoFile || rawKind === "VIDEO") {
-      return {
-        success: false,
-        items: [],
-        failed: files.map((f) => ({
-          fileName: f.name || "file",
-          message: "Video file uploads are disabled. Please add videos using a URL link instead.",
-          status: 400,
-        })),
-        message: "Video file uploads are disabled. Please add videos using a URL link instead.",
-        status: 400,
-      };
-    }
-
     const orgId =
       String(formData.get("organizationId") || "").trim() ||
       cookieStore.get("organizationId")?.value ||
@@ -2711,7 +2395,6 @@ export async function uploadMediaFile(formData) {
         },
         body: uploadBody,
       });
-      console.log("response",response)
 
       const resData = await response.json().catch(() => ({}));
       if (response.ok) {
@@ -2860,10 +2543,7 @@ export async function createMedia(data) {
           : {
               propertyId: String(item?.propertyId || basePropId).trim(),
               unitId: String(item?.unitId ?? baseUnitId).trim(),
-              organizationId: String(item?.organizationId || data?.organizationId || "").trim(),
               mediaId: String(item?.mediaId || item?.id || "").trim(),
-              url: String(item?.url || "").trim(),
-              kind: item?.kind || "",
               caption: item?.caption ?? data?.caption ?? "",
               sortOrder: parseSortOrder(item?.sortOrder, baseSortOrder + idx),
             }
@@ -2887,10 +2567,7 @@ export async function createMedia(data) {
     const payloads = rawItems.map((entry, idx) => ({
       propertyId: String(entry?.propertyId || "").trim(),
       unitId: String(entry?.unitId || "").trim(),
-      organizationId: String(entry?.organizationId || data?.organizationId || "").trim(),
       mediaId: String(entry?.mediaId || "").trim(),
-      url: String(entry?.url || "").trim(),
-      kind: entry?.kind ? normalizeMediaKind(entry.kind, "VIDEO") : "",
       caption: String(entry?.caption || "").trim(),
       sortOrder: parseSortOrder(entry?.sortOrder, idx),
     }));
@@ -2916,13 +2593,13 @@ export async function createMedia(data) {
       };
     }
 
-    const validPayloads = payloads.filter((p) => Boolean(p.mediaId || p.url));
+    const validPayloads = payloads.filter((p) => Boolean(p.mediaId));
     if (validPayloads.length === 0) {
       return {
         success: false,
         items: [],
         failed: [],
-        message: "Media ID or URL is required. Upload a file, add a video link, or select an existing media asset first.",
+        message: "Media ID is required. Select an uploaded media asset or upload a file first.",
         status: 400,
       };
     }
@@ -2933,7 +2610,15 @@ export async function createMedia(data) {
     const touchedPropertyIds = new Set();
     const touchedUnitPairs = [];
 
-    const postPropertyMedia = async (bodyPayload) => {
+    for (const item of validPayloads) {
+      const payload = {
+        propertyId: item.propertyId,
+        ...(item.unitId ? { unitId: item.unitId } : {}),
+        mediaId: item.mediaId,
+        ...(item.caption ? { caption: item.caption } : {}),
+        sortOrder: item.sortOrder,
+      };
+
       const response = await safeFetch(
         "https://services.xpacy.com/api/v1/property-media",
         {
@@ -2943,7 +2628,7 @@ export async function createMedia(data) {
             "Content-Type": "application/json",
             Accept: "application/json",
           },
-          body: JSON.stringify(bodyPayload),
+          body: JSON.stringify(payload),
         }
       );
 
@@ -2952,84 +2637,6 @@ export async function createMedia(data) {
         resData = await response.json();
       } catch {
         resData = { message: response.statusText };
-      }
-
-      return { response, resData };
-    };
-
-    for (const item of validPayloads) {
-      let payload;
-      let resolvedPrimaryUrl = "";
-      const isVideoUrlOnly = !item.mediaId && Boolean(item.url);
-
-      if (item.mediaId) {
-        payload = {
-          propertyId: item.propertyId,
-          ...(item.unitId ? { unitId: item.unitId } : {}),
-          mediaId: item.mediaId,
-          ...(item.caption ? { caption: item.caption } : {}),
-          sortOrder: item.sortOrder,
-        };
-      } else {
-        try {
-          ({ primaryUrl: resolvedPrimaryUrl } = normalizeVideoLinkInput(item.url));
-        } catch (err) {
-          failed.push({
-            url: item.url,
-            message: err?.message || "Enter a valid HTTP or HTTPS video link.",
-            status: 400,
-          });
-          continue;
-        }
-
-        const stage1 = await createVideoLinkMedia(
-          resolvedPrimaryUrl,
-          item.organizationId || "",
-          item.kind || "VIDEO",
-          { preferImagePlaceholder: Boolean(item.unitId) }
-        );
-        if (!stage1?.success || !stage1?.mediaId) {
-          failed.push({
-            url: item.url,
-            message: stage1?.message || "Could not upload video link.",
-            status: 400,
-          });
-          continue;
-        }
-
-        const resolvedCaption = item.caption
-          ? /https?:\/\//i.test(item.caption)
-            ? item.caption
-            : `${item.caption} ${resolvedPrimaryUrl}`
-          : resolvedPrimaryUrl;
-
-        payload = {
-          propertyId: item.propertyId,
-          ...(item.unitId ? { unitId: item.unitId } : {}),
-          mediaId: stage1.mediaId,
-          caption: resolvedCaption,
-          sortOrder: item.sortOrder,
-        };
-      }
-
-      let { response, resData } = await postPropertyMedia(payload);
-
-      if (!response.ok && isVideoUrlOnly && !item.unitId) {
-        const errText = Array.isArray(resData?.message)
-          ? resData.message.join(", ")
-          : String(resData?.message || resData?.error || "");
-        if (/only image/i.test(errText)) {
-          const retryStage1 = await createVideoLinkMedia(
-            resolvedPrimaryUrl,
-            item.organizationId || "",
-            item.kind || "VIDEO",
-            { preferImagePlaceholder: true }
-          );
-          if (retryStage1?.success && retryStage1?.mediaId) {
-            payload = { ...payload, mediaId: retryStage1.mediaId };
-            ({ response, resData } = await postPropertyMedia(payload));
-          }
-        }
       }
 
       if (response.ok) {
@@ -3053,7 +2660,7 @@ export async function createMedia(data) {
             resData?.error ||
             `Failed to add media (${response.status}).`;
         failed.push({
-          ...(item.mediaId ? { mediaId: item.mediaId } : { url: item.url }),
+          mediaId: item.mediaId,
           message: errorMessage,
           status: response.status,
         });

@@ -17,14 +17,13 @@ import AdminHeader from "@/app/_components/AdminHeader";
 import FormInput from "@/app/_components/FormInput";
 import MediaAttachmentField from "@/app/_components/MediaAttachmentField";
 import MediaLibraryPickerModal from "@/app/_components/MediaLibraryPickerModal";
-import SmartVideoPreview from "@/app/_components/SmartVideoPreview";
 import SpinnerMini from "@/app/_components/SpinnerMini";
 import { createMedia, updateMedia, uploadMediaFile } from "@/app/_lib/action";
 import {
     compressMediaFile,
     formatCompressionSize,
 } from "@/app/_lib/media-compression";
-import { isVideoLinkAsset, resolveMediaUrl } from "@/app/_lib/media-url";
+import { resolveMediaUrl } from "@/app/_lib/media-url";
 
 const inputClass = (hasError) =>
     `rounded-lg border px-4 py-3 focus:outline-none focus:border-primary bg-card text-ink ${
@@ -132,12 +131,7 @@ export default function MediaForm({
         if (!file) return;
         const mime = String(file.type || "").toLowerCase();
         const isImage = mime.startsWith("image/");
-        const isVideo = mime.startsWith("video/");
 
-        if (isVideo) {
-            toast.error("Video file uploads are disabled. Please add videos using a URL link instead.");
-            return;
-        }
         if (!isImage) {
             toast.error("Please select an image file.");
             return;
@@ -331,27 +325,15 @@ export default function MediaForm({
         // Create mode: support multiple queued items + optional comma-separated Media IDs
         const combinedItems = [];
         const seenIds = new Set();
-        const seenUrls = new Set();
 
         for (const item of mediaItems) {
             const mid = String(item?.mediaId || "").trim();
-            const directUrl = String(item?.url || "").trim();
-            if (mid) {
-                if (seenIds.has(mid)) continue;
-                seenIds.add(mid);
-                combinedItems.push({
-                    mediaId: mid,
-                    caption: item.caption?.trim() || defaultCaption,
-                });
-            } else if (directUrl) {
-                if (seenUrls.has(directUrl)) continue;
-                seenUrls.add(directUrl);
-                combinedItems.push({
-                    url: directUrl,
-                    kind: item.kind || "VIDEO",
-                    caption: item.caption?.trim() || defaultCaption,
-                });
-            }
+            if (!mid || seenIds.has(mid)) continue;
+            seenIds.add(mid);
+            combinedItems.push({
+                mediaId: mid,
+                caption: item.caption?.trim() || defaultCaption,
+            });
         }
 
         const manualIds = String(data.mediaId || "")
@@ -368,7 +350,7 @@ export default function MediaForm({
         }
 
         if (combinedItems.length === 0) {
-            toast.error("Upload files, add a video link, select from Media Library, or enter at least one Media ID.");
+            toast.error("Upload files, select from Media Library, or enter at least one Media ID.");
             return;
         }
 
@@ -376,9 +358,7 @@ export default function MediaForm({
             propertyId: targetPropertyId,
             ...(targetUnitId ? { unitId: targetUnitId } : {}),
             items: combinedItems.map((item, idx) => ({
-                ...(item.mediaId
-                    ? { mediaId: item.mediaId }
-                    : { url: item.url, kind: item.kind || "VIDEO" }),
+                mediaId: item.mediaId,
                 ...(item.caption ? { caption: item.caption } : {}),
                 sortOrder: baseSortOrder + idx,
             })),
@@ -416,15 +396,7 @@ export default function MediaForm({
     const isPreviewVideo =
         String(previewMeta.mimeType || "").startsWith("video/") ||
         previewMeta.kind === "VIDEO" ||
-        /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(String(activePreviewUrl)) ||
-        isVideoLinkAsset({
-            url: activePreviewUrl,
-            caption: activeCaption,
-            fileName: previewMeta.fileName,
-            mimeType: previewMeta.mimeType,
-            kind: previewMeta.kind,
-            fileSize: previewMeta.fileSize,
-        });
+        /\.(mp4|webm|mov|m4v)(\?.*)?$/i.test(String(activePreviewUrl));
     const isPreviewImage =
         !isPreviewVideo &&
         Boolean(activePreviewUrl) &&
@@ -621,16 +593,71 @@ export default function MediaForm({
                                         )}
                                     </div>
                                 </div>
+
+                                {(activePreviewUrl ||
+                                    previewMeta.fileName ||
+                                    previewMeta.mimeType ||
+                                    previewMeta.fileSize) && (
+                                    <div className="overflow-hidden rounded-xl border border-line bg-soft/30">
+                                        {(isPreviewVideo || isPreviewImage) && activePreviewUrl && (
+                                            <div className="flex items-center justify-center bg-black/5 p-4 dark:bg-black/25">
+                                                {isPreviewVideo ? (
+                                                    <video
+                                                        key={activePreviewUrl}
+                                                        src={activePreviewUrl}
+                                                        controls
+                                                        className="max-h-72 w-full rounded-lg"
+                                                    />
+                                                ) : (
+                                                    /* eslint-disable-next-line @next/next/no-img-element */
+                                                    <img
+                                                        src={activePreviewUrl}
+                                                        alt={previewMeta.fileName || "Media preview"}
+                                                        className="max-h-72 w-auto rounded-lg object-contain"
+                                                    />
+                                                )}
+                                            </div>
+                                        )}
+
+                                        <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-line p-4 text-xs">
+                                            <div className="min-w-0">
+                                                <dt className="font-semibold uppercase tracking-wider text-mute text-[10.5px]">
+                                                    File Name
+                                                </dt>
+                                                <dd className="mt-1 truncate font-mono font-medium text-ink">
+                                                    {previewMeta.fileName || "—"}
+                                                </dd>
+                                            </div>
+                                            <div className="min-w-0">
+                                                <dt className="font-semibold uppercase tracking-wider text-mute text-[10.5px]">
+                                                    MIME Type
+                                                </dt>
+                                                <dd className="mt-1 truncate font-mono font-medium text-ink">
+                                                    {previewMeta.mimeType || "—"}
+                                                </dd>
+                                            </div>
+                                            <div className="min-w-0">
+                                                <dt className="font-semibold uppercase tracking-wider text-mute text-[10.5px]">
+                                                    File Size
+                                                </dt>
+                                                <dd className="mt-1 truncate font-mono font-medium text-ink">
+                                                    {previewMeta.fileSize
+                                                        ? `${formatFileSize(previewMeta.fileSize)} (${Number(previewMeta.fileSize).toLocaleString()} B)`
+                                                        : "—"}
+                                                </dd>
+                                            </div>
+                                        </dl>
+                                    </div>
+                                )}
                             </>
                         ) : (
                             <MediaAttachmentField
-                                allowVideoLink
                                 items={mediaItems}
                                 onChange={setMediaItems}
                                 onUploadingChange={setIsUploadingBatch}
                                 disabled={isPending}
                                 heading="Upload or Select Multiple Media Assets"
-                                description="Drag & drop images, floor plans, or documents, add videos via URL link, or open the Media Selection Modal to queue multiple assets."
+                                description="Drag & drop images, floor plans, or documents, or open the Media Selection Modal to queue multiple assets."
                             />
                         )}
                     </div>

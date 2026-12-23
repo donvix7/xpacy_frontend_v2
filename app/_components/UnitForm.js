@@ -171,9 +171,7 @@ export default function UnitForm({
                     propertyId: targetPropId,
                     unitId: targetUnitId,
                     items: mediaItems.map((item, idx) => ({
-                        ...(item.mediaId
-                            ? { mediaId: item.mediaId }
-                            : { url: item.url, kind: item.kind || "VIDEO" }),
+                        mediaId: item.mediaId,
                         ...(item.caption?.trim()
                             ? { caption: item.caption.trim() }
                             : {}),
@@ -508,13 +506,12 @@ export default function UnitForm({
 
                     {!isReadOnly && (
                         <MediaAttachmentField
-                            allowVideoLink
                             items={mediaItems}
                             onChange={setMediaItems}
                             onUploadingChange={setIsUploadingMedia}
                             disabled={isPending}
                             heading="Unit Media (Optional)"
-                            description="Upload photos, add video links, or select from your Media Library to attach to this unit."
+                            description="Upload photos or select from your Media Library to attach to this unit."
                         />
                     )}
 
