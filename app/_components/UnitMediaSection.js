@@ -90,7 +90,9 @@ export default function UnitMediaSection({
   unitLabel = "this unit",
   baseHref = "",
   canManage = true,
+  allowAdd = undefined,
 }) {
+  const canAdd = allowAdd ?? canManage;
   const rawList = Array.isArray(media) ? media : [];
   const seen = new Set();
   const items = [];
@@ -143,7 +145,7 @@ export default function UnitMediaSection({
             <p className="text-xs font-medium text-mute">
               Showing default preview image · No custom media uploaded yet
             </p>
-            {canManage && propertyId && (
+            {canAdd && propertyId && (
               <Link
                 href={addHref}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary/90"
@@ -170,7 +172,7 @@ export default function UnitMediaSection({
                   Default unit image
                 </p>
                 <p className="mt-0.5 text-[11px] text-mute">
-                  {canManage
+                  {canAdd
                     ? `Upload custom photos, walkthrough videos, or floor plans for ${unitLabel}.`
                     : `No custom media uploaded for ${unitLabel} yet.`}
                 </p>
@@ -184,7 +186,7 @@ export default function UnitMediaSection({
             <p className="text-xs font-medium text-mute">
               {countParts.join(" · ") || `${items.length} media assets`}
             </p>
-            {canManage && propertyId && (
+            {canAdd && propertyId && (
               <Link
                 href={addHref}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-primary/90"

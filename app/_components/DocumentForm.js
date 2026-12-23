@@ -50,11 +50,32 @@ function inferMimeTypeFromUrl(rawUrl) {
     const parsed = new URL(cleanUrl);
     const host = parsed.hostname.toLowerCase();
     const path = parsed.pathname.toLowerCase();
+    const baseHost = host.replace(/^(?:www|m)\./, "");
     if (
-      host === "youtu.be" ||
-      host.includes("youtube.com") ||
-      host.includes("youtube-nocookie.com") ||
-      host.includes("vimeo.com")
+      baseHost === "youtu.be" ||
+      baseHost === "youtube.com" ||
+      baseHost === "youtube-nocookie.com" ||
+      baseHost === "vimeo.com" ||
+      host === "player.vimeo.com" ||
+      baseHost === "instagram.com" ||
+      baseHost === "instagr.am" ||
+      baseHost === "tiktok.com" ||
+      host.endsWith(".tiktok.com") ||
+      baseHost === "facebook.com" ||
+      host.endsWith(".facebook.com") ||
+      baseHost === "fb.watch" ||
+      baseHost === "x.com" ||
+      baseHost === "twitter.com" ||
+      baseHost === "dailymotion.com" ||
+      baseHost === "dai.ly" ||
+      baseHost === "loom.com" ||
+      baseHost === "streamable.com" ||
+      baseHost === "snapchat.com" ||
+      host.endsWith(".snapchat.com") ||
+      baseHost === "threads.net" ||
+      baseHost === "threads.com" ||
+      baseHost === "twitch.tv" ||
+      host.endsWith(".twitch.tv")
     ) {
       return "video/url";
     }

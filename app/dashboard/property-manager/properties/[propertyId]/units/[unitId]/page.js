@@ -16,6 +16,7 @@ import {
     Sofa,
     Layers,
     FileText,
+    ImagePlus,
     Pencil,
     ArrowUpRight,
 } from "lucide-react";
@@ -289,10 +290,17 @@ export default async function ViewUnitDetailsPage({ params }) {
                 value !== undefined && value !== null && value !== "" && value !== "—"
         );
 
+    const currentUnitId = unit.id || unitId;
+    const returnTo = `${baseHref}/units/${encodeURIComponent(currentUnitId)}`;
+    const addMediaHref = `/admin/add-new-media?propertyId=${encodeURIComponent(
+        id
+    )}&unitId=${encodeURIComponent(currentUnitId)}&returnTo=${encodeURIComponent(
+        returnTo
+    )}`;
     const editHref = `/admin/add-new-unit?unitId=${encodeURIComponent(
-        unit.id || unitId
+        currentUnitId
     )}&propertyId=${encodeURIComponent(id)}&returnTo=${encodeURIComponent(
-        `${baseHref}/units/${unit.id || unitId}`
+        returnTo
     )}`;
 
     return (
@@ -319,6 +327,13 @@ export default async function ViewUnitDetailsPage({ params }) {
                 backgroundImage={heroImage}
                 actions={
                     <>
+                        <Link
+                            href={addMediaHref}
+                            className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-[12.5px] font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20"
+                        >
+                            <ImagePlus className="h-3.5 w-3.5" aria-hidden="true" />
+                            Add media
+                        </Link>
                         <Link
                             href={editHref}
                             className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-3.5 py-2 text-[12.5px] font-semibold text-side transition-colors hover:bg-white"

@@ -2342,7 +2342,7 @@ function normalizeVideoLinkInput(rawInput) {
     throw new Error("Enter a video link URL.");
   }
   const urlMatch = text.match(/https?:\/\/[^\s]+/i);
-  const candidate = urlMatch ? urlMatch[0] : text;
+  const candidate = (urlMatch ? urlMatch[0] : text).replace(/[.,;!?)\]]+$/, "");
 
   let parsed;
   try {
@@ -2375,23 +2375,43 @@ function normalizeVideoLinkInput(rawInput) {
   };
 }
 
-const VIDEO_WEBPAGE_HOSTS = new Set([
+const VIDEO_WEBPAGE_DOMAINS = [
   "youtube.com",
-  "www.youtube.com",
-  "m.youtube.com",
   "youtu.be",
   "youtube-nocookie.com",
-  "www.youtube-nocookie.com",
   "vimeo.com",
-  "www.vimeo.com",
-]);
+  "instagram.com",
+  "instagr.am",
+  "tiktok.com",
+  "facebook.com",
+  "fb.watch",
+  "x.com",
+  "twitter.com",
+  "dailymotion.com",
+  "dai.ly",
+  "loom.com",
+  "streamable.com",
+  "drive.google.com",
+  "snapchat.com",
+  "threads.net",
+  "threads.com",
+  "linkedin.com",
+  "twitch.tv",
+];
+
+function isKnownVideoWebpageHost(hostname) {
+  const host = String(hostname || "").toLowerCase();
+  return VIDEO_WEBPAGE_DOMAINS.some(
+    (domain) => host === domain || host.endsWith(`.${domain}`)
+  );
+}
 
 const MAX_REMOTE_VIDEO_BYTES = 100 * 1024 * 1024;
 
 async function buildFilePartForVideoLink(candidateUrl) {
   try {
     const parsed = new URL(candidateUrl);
-    if (VIDEO_WEBPAGE_HOSTS.has(parsed.hostname.toLowerCase())) {
+    if (isKnownVideoWebpageHost(parsed.hostname)) {
       return { blob: null, fileName: "", isRealVideo: false };
     }
 

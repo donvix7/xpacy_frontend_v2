@@ -357,10 +357,11 @@ export default function MediaAttachmentField({
                 <label className="flex flex-1 flex-col gap-1.5 text-sm font-medium text-ink">
                   Video link
                   <input
-                    type="url"
+                    type="text"
+                    inputMode="url"
                     value={videoUrl}
                     onChange={(event) => setVideoUrl(event.target.value)}
-                    placeholder="https://youtube.com/... or https://vimeo.com/..."
+                    placeholder="https://youtube.com/..., https://instagram.com/reel/..., https://tiktok.com/..."
                     className="rounded-lg border border-line bg-card px-3 py-2 text-sm text-ink outline-none focus:border-primary"
                   />
                 </label>
@@ -374,7 +375,7 @@ export default function MediaAttachmentField({
                 </button>
               </div>
               <p className="text-xs text-mute">
-                Videos are added via URL link (YouTube, Vimeo, or direct video URL). You&apos;ll preview it before saving.
+                Videos are added via URL link (YouTube, Instagram, TikTok, Facebook, Vimeo, X, or direct video URL). You&apos;ll preview it before saving.
               </p>
             </div>
           )}

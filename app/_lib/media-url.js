@@ -162,18 +162,22 @@ export function formatMediaDate(value, { withTime = false } = {}) {
 }
 
 const EXTERNAL_VIDEO_URL_PATTERN =
-  /https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?[^\s"'<>]*v=[^\s"'<>]+|shorts\/[^\s"'<>]+|embed\/[^\s"'<>]+)|youtu\.be\/[^\s"'<>]+|youtube-nocookie\.com\/embed\/[^\s"'<>]+|vimeo\.com\/(?:video\/)?\d+[^\s"'<>]*|drive\.google\.com\/file\/d\/[^\s"'<>]+)/i;
+  /https?:\/\/(?:(?:www|m|player|vm|vt|clips)\.)?(?:youtube\.com\/(?:watch\?[^\s"'<>]*v=[^\s"'<>]+|shorts\/[^\s"'<>]+|embed\/[^\s"'<>]+|live\/[^\s"'<>]+)|youtu\.be\/[^\s"'<>]+|youtube-nocookie\.com\/embed\/[^\s"'<>]+|vimeo\.com\/(?:video\/)?\d+[^\s"'<>]*|player\.vimeo\.com\/video\/\d+[^\s"'<>]*|instagram\.com\/(?:reel|reels|p|tv)\/[^\s"'<>]+|instagr\.am\/(?:reel|reels|p|tv)\/[^\s"'<>]+|tiktok\.com\/[^\s"'<>]+|vm\.tiktok\.com\/[^\s"'<>]+|vt\.tiktok\.com\/[^\s"'<>]+|facebook\.com\/(?:reel|reels|watch|videos|share\/[rv]|[^/\s"'<>]+\/videos)[^\s"'<>]*|fb\.watch\/[^\s"'<>]+|(?:x|twitter)\.com\/(?:i\/(?:status|videos)|[^/\s"'<>]+\/status)\/[^\s"'<>]+|drive\.google\.com\/file\/d\/[^\s"'<>]+|dailymotion\.com\/video\/[^\s"'<>]+|dai\.ly\/[^\s"'<>]+|loom\.com\/(?:share|embed)\/[^\s"'<>]+|streamable\.com\/[^\s"'<>]+|snapchat\.com\/(?:spotlight|t|p|add)\/[^\s"'<>]+|threads\.(?:net|com)\/[^\s"'<>]+|linkedin\.com\/(?:posts|feed\/update|embed)\/[^\s"'<>]+|twitch\.tv\/[^\s"'<>]+|clips\.twitch\.tv\/[^\s"'<>]+)/i;
 
 const DIRECT_VIDEO_FILE_URL_PATTERN =
   /https?:\/\/[^\s"'<>]+\.(?:mp4|webm|mov|m4v|ogg|avi|mkv)(?:\?[^\s"'<>]*)?/i;
+
+function stripTrailingPunctuation(raw) {
+  return String(raw || "").replace(/[.,;!?)\]]+$/, "");
+}
 
 export function extractVideoUrlFromText(text) {
   const value = String(text || "").trim();
   if (!value) return "";
   const externalMatch = value.match(EXTERNAL_VIDEO_URL_PATTERN);
-  if (externalMatch) return externalMatch[0];
+  if (externalMatch) return stripTrailingPunctuation(externalMatch[0]);
   const fileMatch = value.match(DIRECT_VIDEO_FILE_URL_PATTERN);
-  if (fileMatch) return fileMatch[0];
+  if (fileMatch) return stripTrailingPunctuation(fileMatch[0]);
   return "";
 }
 
