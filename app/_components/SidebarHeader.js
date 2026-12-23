@@ -4,7 +4,7 @@ import SearchInput from "./SearchInput";
 import ProfileDisplay from "./ProfileDisplay";
 import DashboardHeading from "./DashboardHeading";
 import MobileProfileMenu from "./MobileProfileMenu";
-import { getAllOrganization, getPropertyOwnerProfile, getUserProfile } from "../_lib/data-services";
+import { getPropertyOwnerProfile, getUserProfile } from "../_lib/data-services";
 import { cookies } from "next/headers";
 import MobileNav from "./MobileNav";
 import { UserPlus } from "lucide-react";
@@ -26,22 +26,6 @@ export default async function SidebarHeader({ role = "user", isOrganizationAdmin
     const canCreateOrganization = role === "facility-manager"
         ? await hasActiveAccountSubscription()
         : false;
-    let userHasOrganization = false;
-    if (activeRole === "user") {
-        const rawOrgs = await getAllOrganization().catch(() => []);
-        const orgList = Array.isArray(rawOrgs)
-            ? rawOrgs
-            : Array.isArray(rawOrgs?.organizations)
-              ? rawOrgs.organizations
-              : Array.isArray(rawOrgs?.data?.organizations)
-                ? rawOrgs.data.organizations
-                : Array.isArray(rawOrgs?.items)
-                  ? rawOrgs.items
-                  : Array.isArray(rawOrgs?.data)
-                    ? rawOrgs.data
-                    : [];
-        userHasOrganization = orgList.length > 0;
-    }
     const canCreateOwner = !["admin", "administrator", "superadmin", "superadministrator"].includes(normalizeOrganizationRole(cookieStore.get("userRole")?.value))
         && ["property-manager", "facility-manager"].includes(role)
         && ["property-manager", "facility-manager"].includes(activeRole)
@@ -62,9 +46,6 @@ export default async function SidebarHeader({ role = "user", isOrganizationAdmin
                 {/* Static Navigations hoisted out of Suspense to ensure they always load instantly */}
                 {activeRole === "user" && (
                     <>
-                        {userHasOrganization && (
-                            <Link href="/admin/add-new-organization" className="xp-btn xp-btn-fill hidden text-sm lg:inline-flex">Create Organization</Link>
-                        )}
                         <Link href="/auth/proceed" className="xp-btn xp-btn-fill hidden text-sm lg:inline-flex">Xpacy for Business</Link>
                         <div className="hidden h-10 w-px bg-line lg:block"></div>
                     </>
@@ -100,7 +81,9 @@ export default async function SidebarHeader({ role = "user", isOrganizationAdmin
                 {activeRole === "facility-manager" && (
                     <>
                         {role === "facility-manager" && <CreateOrganizationButton canCreate={canCreateOrganization} />}
-                        <Link href="/auth/proceed" className="xp-btn xp-btn-fill hidden text-sm lg:inline-flex">Xpacy for Business</Link>
+                        <Link href="/auth/proceed" className="xp-btn xp-btn-fill hidden text-sm lg:inline-flex">
+                            {role === "facility-manager" ? "Switch organization" : "Xpacy for Business"}
+                        </Link>
                         {canCreateOwner && (
                             <Link href={createOwnerHref("/dashboard/facility-manager/overview")} className={createOwnerBtnClass}>
                                 <UserPlus size={16} aria-hidden="true" />

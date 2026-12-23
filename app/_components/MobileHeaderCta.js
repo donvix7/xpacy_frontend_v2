@@ -24,11 +24,6 @@ const MobileHeaderCta = async () => {
                             <Image unoptimized src={profile?.display_picture ? `https://app.xpacy.com/src/upload/display_img/${profile?.display_picture}` : "/avatar.png"} alt="avatar" fill className="rounded-full object-cover" />
                         </div>
                     </li>
-                    {dashboardRole === "user" && (
-                        <li className="p-3.5 text-sm font-semibold text-side-active hover:bg-soft transition-colors">
-                            <Link href="/admin/add-new-organization">Create Organization</Link>
-                        </li>
-                    )}
                 </>
             ) : (
                 <li className="p-3">
