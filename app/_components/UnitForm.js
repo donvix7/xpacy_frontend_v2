@@ -2,6 +2,8 @@
 
 import FormInput from "@/app/_components/FormInput";
 import MediaAttachmentField from "@/app/_components/MediaAttachmentField";
+import VideoLinkPreview from "@/app/_components/VideoLinkPreview";
+import { parseVideoUrl } from "@/app/_lib/video-preview";
 import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import toast from "react-hot-toast";
@@ -85,6 +87,7 @@ export default function UnitForm({
     const {
         register,
         handleSubmit,
+        watch,
         formState: { errors },
         reset,
     } = useForm({
@@ -107,8 +110,10 @@ export default function UnitForm({
             salePrice: effectiveData?.salePrice ?? "",
             shortletPrice: effectiveData?.shortletPrice ?? "",
             */description: effectiveData?.description || "",
+            videoUrl: effectiveData?.videoUrl || "",
         },
     });
+    const watchedVideoUrl = watch("videoUrl");
 
     const onSubmit = (data) => {
         if (isPending || isUploadingMedia) return;
@@ -117,6 +122,7 @@ export default function UnitForm({
         submitModeRef.current = "continue";
         setSubmittingMode(mode);
 
+        const trimmedVideoUrl = (data.videoUrl || "").trim();
         const payload = {
             unitNumber: (data.unitNumber || "").trim(),
             buildingId: (data.buildingId || "").trim(),
@@ -132,6 +138,11 @@ export default function UnitForm({
             salePrice: data.salePrice,
             shortletPrice: data.shortletPrice,
             description: (data.description || "").trim(),
+            ...(trimmedVideoUrl
+                ? { videoUrl: trimmedVideoUrl }
+                : isEditMode && effectiveData?.videoUrl
+                  ? { videoUrl: null }
+                  : {}),
         };
 
         const runSave = async () => {
@@ -501,6 +512,46 @@ export default function UnitForm({
                                 className="rounded-lg border px-4 py-3 resize-none focus:outline-none border-line bg-card text-ink"
                                 placeholder="Enter a short description of the unit..."
                             />
+                        </div>
+
+                        <div className="space-y-3">
+                            <FormInput label="Video URL (optional)" id="videoUrl">
+                                <input
+                                    disabled={isReadOnly}
+                                    {...register("videoUrl", {
+                                        validate: (value) => {
+                                            const trimmed = String(value || "").trim();
+                                            if (!trimmed) return true;
+                                            return (
+                                                parseVideoUrl(trimmed).isValid ||
+                                                "Enter a valid http:// or https:// video URL"
+                                            );
+                                        },
+                                    })}
+                                    type="url"
+                                    id="videoUrl"
+                                    placeholder="https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+                                    className={inputClass(errors.videoUrl)}
+                                />
+                                {errors.videoUrl && (
+                                    <span className="-mt-2 text-xs text-error">
+                                        {errors.videoUrl.message}
+                                    </span>
+                                )}
+                            </FormInput>
+
+                            {watchedVideoUrl?.trim() &&
+                                parseVideoUrl(watchedVideoUrl).isValid && (
+                                    <div className="rounded-xl border border-line bg-canvas/50 p-3">
+                                        <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-mute">
+                                            Video Preview
+                                        </p>
+                                        <VideoLinkPreview
+                                            url={watchedVideoUrl}
+                                            title="Unit video preview"
+                                        />
+                                    </div>
+                                )}
                         </div>
                     </div>
 

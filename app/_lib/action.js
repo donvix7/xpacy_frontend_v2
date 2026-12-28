@@ -5146,6 +5146,7 @@ export async function createUnit(data, propertyId) {
     const securityDeposit = numOrUndef(data?.securityDeposit);
     const buildingId = String(data?.buildingId || "").trim();
     const description = String(data?.description || "").trim();
+    const videoUrl = String(data?.videoUrl || "").trim();
 
     const payload = {
       unitNumber: String(data?.unitNumber || "").trim(),
@@ -5161,6 +5162,7 @@ export async function createUnit(data, propertyId) {
       ...(shortletPrice !== undefined ? { shortletPrice } : {}),
       ...(securityDeposit !== undefined ? { securityDeposit } : {}),
       ...(description ? { description } : {}),
+      ...(videoUrl ? { videoUrl } : {}),
     };
 
     const cookieStore = await cookies();
@@ -5270,6 +5272,11 @@ export async function updateUnit(id, data, propertyId = null) {
       ...(data?.description?.trim()
         ? { description: String(data.description).trim() }
         : {}),
+      ...(data?.videoUrl === null
+        ? { videoUrl: null }
+        : typeof data?.videoUrl === "string" && data.videoUrl.trim()
+          ? { videoUrl: data.videoUrl.trim() }
+          : {}),
     };
 
     const cookieStore = await cookies();
@@ -5312,11 +5319,15 @@ export async function updateUnit(id, data, propertyId = null) {
     }
 
     if (propertyId) {
-      revalidatePath(`/dashboard/property-owner/properties/${propertyId}`);
-      revalidatePath(`/dashboard/property-owner/properties/${propertyId}/units`);
-      revalidatePath(
-        `/dashboard/property-owner/properties/${propertyId}/units/${id}`
-      );
+      for (const base of [
+        "/dashboard/property-owner",
+        "/dashboard/facility-manager",
+        "/dashboard/property-manager",
+      ]) {
+        revalidatePath(`${base}/properties/${propertyId}`);
+        revalidatePath(`${base}/properties/${propertyId}/units`);
+        revalidatePath(`${base}/properties/${propertyId}/units/${id}`);
+      }
     }
 
     return {

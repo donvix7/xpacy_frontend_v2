@@ -14,11 +14,10 @@ import DataTable from "@/app/_components/DataTable";
 import EmptyState from "@/app/_components/EmptyState";
 import StatusChips from "@/app/_components/StatusChips";
 import ListingGradientCard from "@/app/_components/ListingGradientCard";
-import { getAllMedia, getListingById, getPropertyById } from "@/app/_lib/data-services";
+import { fetchAllDashboardListings } from "@/app/_lib/dashboard-listings";
 import { DEFAULT_PROPERTY_IMAGE, getEntityImageUrl } from "@/app/_lib/media-url";
 import { formatCurrency } from "@/app/_lib/utils";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
-import { getSettledErrorMessages } from "@/app/_lib/api-error";
 
 const headers = [
     { heading: "Listing" },
@@ -99,28 +98,23 @@ export default async function UserListingsPage({ params, searchParams }) {
 
     const cookieStore = await cookies();
     const token = cookieStore.get("token")?.value;
+    const organizationId = String(
+        cookieStore.get("organizationId")?.value ||
+            cookieStore.get("organization_id")?.value ||
+            ""
+    ).trim();
 
-    const results = await Promise.allSettled([
-        getListingById(id, token),
-        id ? getAllMedia(id).catch(() => []) : Promise.resolve([]),
-        id ? getPropertyById(id).catch(() => null) : Promise.resolve(null),
-    ]);
-    const dataErrorMessages = getSettledErrorMessages(results.slice(0, 1));
-    const listings =
-        results[0].status === "fulfilled" ? results[0].value : [];
-    const propertyMedia =
-        results[1].status === "fulfilled" && Array.isArray(results[1].value)
-            ? results[1].value
-            : [];
-    const rawProp = results[2].status === "fulfilled" ? results[2].value : null;
-    const property = rawProp?.data ?? rawProp?.property ?? rawProp ?? null;
-    const allRawList = Array.isArray(listings)
-        ? listings
-        : listings && typeof listings === "object"
-            ? [listings]
-            : [];
-    const rawList = unitId
-        ? allRawList.filter(
+    const {
+        listings: allListings,
+        propertyCount,
+        errorMessages: dataErrorMessages,
+    } = await fetchAllDashboardListings({
+        fallbackPropertyId: id,
+        organizationId,
+        token,
+    });
+    const list = unitId
+        ? allListings.filter(
               (listing) =>
                   String(
                       listing?.unitId ||
@@ -129,47 +123,8 @@ export default async function UserListingsPage({ params, searchParams }) {
                           ""
                   ).trim() === unitId
           )
-        : allRawList;
-    const list = rawList.map((listing) => {
-        const listingUnitId = String(
-            listing?.unitId || listing?.unit?.id || listing?.unit?._id || ""
-        ).trim();
-        const unitSpecificMedia = listingUnitId
-            ? propertyMedia.filter(
-                  (m) => String(m?.unitId || m?.unit?.id || "").trim() === listingUnitId
-              )
-            : [];
-        const otherPropertyMedia = listingUnitId
-            ? propertyMedia.filter(
-                  (m) => String(m?.unitId || m?.unit?.id || "").trim() !== listingUnitId
-              )
-            : propertyMedia;
-        return {
-            ...listing,
-            media: [
-                ...unitSpecificMedia,
-                ...(Array.isArray(listing?.media) ? listing.media : []),
-                ...(Array.isArray(listing?.unit?.media) ? listing.unit.media : []),
-                ...otherPropertyMedia,
-            ],
-            property: {
-                ...(property && typeof property === "object" ? property : {}),
-                ...(listing?.property &&
-                typeof listing.property === "object" &&
-                !Array.isArray(listing.property)
-                    ? listing.property
-                    : {}),
-                media: [
-                    ...(Array.isArray(listing?.property?.media) ? listing.property.media : []),
-                    ...(Array.isArray(property?.media) ? property.media : []),
-                    ...propertyMedia,
-                ],
-            },
-        };
-    });
-    const heroImage =
-        getEntityImageUrl({ ...(property || {}), media: propertyMedia }, "") ||
-        getEntityImageUrl(list[0], DEFAULT_PROPERTY_IMAGE);
+        : allListings;
+    const heroImage = getEntityImageUrl(list[0], DEFAULT_PROPERTY_IMAGE);
 
     const normalizedStatus = (listing) => statusOf(listing).toLowerCase();
 
@@ -202,7 +157,7 @@ export default async function UserListingsPage({ params, searchParams }) {
         {
             label: "All listings",
             value: list.length,
-            hint: "Total records",
+            hint: `Across ${propertyCount} propert${propertyCount === 1 ? "y" : "ies"}`,
         },
         {
             label: "Active",
@@ -230,7 +185,13 @@ export default async function UserListingsPage({ params, searchParams }) {
 
     const renderRow = (listing, index) => {
         const listingId = listing.id || listing._id;
-        const detailsHref = `${baseHref}/listings/${listingId}`;
+        const listingPropertyId = String(
+            listing?.propertyId ||
+                listing?.property?.id ||
+                listing?.property?._id ||
+                id
+        ).trim();
+        const detailsHref = `/dashboard/facility-manager/properties/${listingPropertyId}/listings/${listingId}`;
         const thumbUrl = getEntityImageUrl(listing, DEFAULT_PROPERTY_IMAGE);
 
         return (
@@ -287,7 +248,13 @@ export default async function UserListingsPage({ params, searchParams }) {
 
     const renderMobileCard = (listing, index) => {
         const listingId = listing.id || listing._id;
-        const detailsHref = `/dashboard/facility-manager/properties/${id}/listings/${listingId}`;
+        const listingPropertyId = String(
+            listing?.propertyId ||
+                listing?.property?.id ||
+                listing?.property?._id ||
+                id
+        ).trim();
+        const detailsHref = `/dashboard/facility-manager/properties/${listingPropertyId}/listings/${listingId}`;
 
         return (
             <ListingGradientCard
@@ -359,7 +326,7 @@ export default async function UserListingsPage({ params, searchParams }) {
                                 My Listings
                             </h1>
                             <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-side-mute">
-                                View and manage listing associated with this property.
+                                View and manage listings across all your properties.
                             </p>
                         </div>
 
@@ -408,7 +375,7 @@ export default async function UserListingsPage({ params, searchParams }) {
                         message={
                             unitId
                                 ? "No listings found for this unit."
-                                : "No listings found for this property."
+                                : "No listings found across your properties."
                         }
                         cta="Back to property"
                         link={baseHref}

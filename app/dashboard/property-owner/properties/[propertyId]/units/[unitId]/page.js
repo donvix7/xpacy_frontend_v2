@@ -29,6 +29,8 @@ import StatusChips from "@/app/_components/StatusChips";
 import UnitMediaSection from "@/app/_components/UnitMediaSection";
 import UnitInventorySection from "@/app/_components/UnitInventorySection";
 import UnitHeroModals from "@/app/_components/UnitHeroModals";
+import UnitVideoModalButton from "@/app/_components/UnitVideoModalButton";
+import UnitVideoSection from "@/app/_components/UnitVideoSection";
 import { getAllMedia, getUnitById, getPropertyById, getUnitInventory, getUnitUtilityReadings, getListingById } from "@/app/_lib/data-services";
 import { DEFAULT_UNIT_IMAGE, getEntityImageUrl } from "@/app/_lib/media-url";
 import { formatCurrency } from "@/app/_lib/utils";
@@ -389,6 +391,12 @@ export default async function ViewUnitDetailsPage({ params }) {
                             <Tag className="h-3.5 w-3.5" aria-hidden="true" />
                             View listing
                         </Link>
+                        <UnitVideoModalButton
+                            unitId={currentUnitId}
+                            propertyId={id}
+                            unitLabel={unitLabel}
+                            initialVideoUrl={unit.videoUrl || ""}
+                        />
                         <Link
                             href={addMediaHref}
                             className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-[12.5px] font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20"
@@ -443,6 +451,12 @@ export default async function ViewUnitDetailsPage({ params }) {
                     </p>
                 )}
             </DashboardGridItem>
+
+            {/* Video Tour */}
+            <UnitVideoSection
+                videoUrl={unit.videoUrl || ""}
+                unitLabel={unitLabel}
+            />
 
             {/* Media */}
             <UnitMediaSection
