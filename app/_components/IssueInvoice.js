@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { toPng } from "html-to-image";
 import { saveAs } from "file-saver";
 import toast from "react-hot-toast";
@@ -63,6 +64,20 @@ function getDefaultDueDate() {
   return date.toISOString().split("T")[0];
 }
 
+function extractInvoiceId(record) {
+  return String(
+    record?.id ||
+      record?._id ||
+      record?.invoiceId ||
+      record?.invoice?.id ||
+      record?.invoice?._id ||
+      record?.data?.id ||
+      record?.data?._id ||
+      record?.data?.invoice?.id ||
+      ""
+  ).trim();
+}
+
 export default function IssueInvoice({
   token,
   users = [],
@@ -70,7 +85,9 @@ export default function IssueInvoice({
   service = null,
   properties = [],
   existingInvoice = null,
+  redirectAfterIssue = "",
 }) {
+  const router = useRouter();
   const targetRef = useRef(null);
   const [mounted, setMounted] = useState(false);
 
@@ -418,23 +435,35 @@ export default function IssueInvoice({
       setLoadingAction("save");
       if (savedInvoiceId) {
         const updated = await updateInvoiceAction(savedInvoiceId, dto);
-        const nextStatus = updated?.status || invoice.status;
+        if (updated?.success === false) {
+          toast.error(updated.message || "Failed to update invoice.");
+          return;
+        }
+        const nextStatus = updated?.status || updated?.data?.status || invoice.status;
         setInvoice((prev) => ({
           ...prev,
           status: nextStatus,
-          invoiceNumber: updated?.invoiceNumber || prev.invoiceNumber,
+          invoiceNumber:
+            updated?.invoiceNumber ||
+            updated?.data?.invoiceNumber ||
+            prev.invoiceNumber,
         }));
         toast.success("Invoice updated successfully");
       } else {
         const created = await createInvoice(dto, selectedOrganizationId || undefined);
-        const createdId = String(
-          created?.id || created?._id || created?.invoiceId || ""
-        ).trim();
+        if (created?.success === false) {
+          toast.error(created.message || "Failed to create invoice.");
+          return;
+        }
+        const createdId = extractInvoiceId(created);
         if (createdId) setSavedInvoiceId(createdId);
         setInvoice((prev) => ({
           ...prev,
-          status: created?.status || "DRAFT",
-          invoiceNumber: created?.invoiceNumber || prev.invoiceNumber,
+          status: created?.status || created?.data?.status || "DRAFT",
+          invoiceNumber:
+            created?.invoiceNumber ||
+            created?.data?.invoiceNumber ||
+            prev.invoiceNumber,
         }));
         toast.success("Invoice draft created successfully");
       }
@@ -456,27 +485,60 @@ export default function IssueInvoice({
         const dto = buildInvoiceDto();
         if (!dto) return;
         const created = await createInvoice(dto, selectedOrganizationId || undefined);
-        targetId = String(
-          created?.id || created?._id || created?.invoiceId || ""
-        ).trim();
+        if (created?.success === false) {
+          toast.error(created.message || "Failed to create invoice.");
+          return;
+        }
+        targetId = extractInvoiceId(created);
         if (!targetId) {
-          throw new Error("Invoice was created, but no invoice ID was returned.");
+          toast.error("Invoice was created, but no invoice ID was returned.");
+          return;
         }
         setSavedInvoiceId(targetId);
+        const createdStatus = String(
+          created?.status || created?.data?.status || ""
+        ).toUpperCase();
         setInvoice((prev) => ({
           ...prev,
-          invoiceNumber: created?.invoiceNumber || prev.invoiceNumber,
+          invoiceNumber:
+            created?.invoiceNumber ||
+            created?.data?.invoiceNumber ||
+            prev.invoiceNumber,
         }));
+        if (createdStatus === "ISSUED") {
+          setIsIssued(true);
+          setInvoice((prev) => ({
+            ...prev,
+            status: "ISSUED",
+          }));
+          toast.success("Invoice issued successfully");
+          if (redirectAfterIssue) {
+            router.push(redirectAfterIssue);
+            router.refresh();
+          }
+          return;
+        }
       }
 
       const issued = await issueInvoiceAction(targetId);
+      if (issued?.success === false) {
+        toast.error(issued.message || "Failed to issue invoice.");
+        return;
+      }
       setIsIssued(true);
       setInvoice((prev) => ({
         ...prev,
-        status: issued?.status || "ISSUED",
-        invoiceNumber: issued?.invoiceNumber || prev.invoiceNumber,
+        status: issued?.status || issued?.data?.status || "ISSUED",
+        invoiceNumber:
+          issued?.invoiceNumber ||
+          issued?.data?.invoiceNumber ||
+          prev.invoiceNumber,
       }));
       toast.success("Invoice issued successfully");
+      if (redirectAfterIssue) {
+        router.push(redirectAfterIssue);
+        router.refresh();
+      }
     } catch (err) {
       toast.error(err?.message || "Failed to issue invoice.");
     } finally {

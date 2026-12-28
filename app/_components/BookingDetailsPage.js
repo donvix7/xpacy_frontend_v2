@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, Calendar, Clock, Home, Users, Receipt, Tag, Wallet } from "lucide-react";
 import { getBookingDetails, getBookingNames } from "@/app/_lib/booking-details";
+import { getInvoiceList } from "@/app/_lib/data-services";
+import { attachInvoicesToBookings } from "@/app/_lib/booking-invoices";
 import { formatCurrency } from "@/app/_lib/utils";
 import StatusChips from "./StatusChips";
 import HeroBand from "./HeroBand";
@@ -50,13 +52,37 @@ function DetailsTable({ rows }) {
 export default async function BookingDetailsPage({ id, role }) {
   const booking = await getBookingDetails(id);
   if (!booking) notFound();
-  const names = await getBookingNames(booking);
+  const [names, invoices] = await Promise.all([
+    getBookingNames(booking),
+    role === "user" ? getInvoiceList().catch(() => []) : Promise.resolve([]),
+  ]);
+  const enrichedBooking =
+    role === "user"
+      ? attachInvoicesToBookings([booking], invoices)[0] || booking
+      : booking;
   const currency = booking.currency || "NGN";
   const money = (value) => value == null ? "—" : formatCurrency(value, currency);
   const property = booking.property || {};
   const unit = booking.unit || {};
   const listing = booking.listing || {};
   const total = booking.total ?? booking.amount;
+  const invoiceId = String(
+    enrichedBooking.resolvedInvoiceId ||
+      enrichedBooking.invoiceId ||
+      enrichedBooking.invoice?.id ||
+      enrichedBooking.invoice?._id ||
+      ""
+  ).trim();
+  const payableAmount = Number(
+    enrichedBooking.resolvedInvoiceAmount ??
+      total ??
+      booking.subtotal ??
+      booking.subTotal ??
+      0
+  );
+  const payableCurrency = enrichedBooking.resolvedInvoiceCurrency || currency;
+  const paymentStatus =
+    booking.paymentStatus || booking.payment_status || "UNPAID";
   const stayRows = [
     { label: "Property", value: property.name || names.property, icon: Home },
     { label: "Unit", value: unit.unitNumber ? `Unit ${unit.unitNumber}` : names.unit, icon: Home },
@@ -89,8 +115,16 @@ export default async function BookingDetailsPage({ id, role }) {
         title={property.name || names.property || "Booking details"}
         description={[listing.title || names.listing, property.address].filter(Boolean).join(" · ") || "Reservation overview"}
         badge={<StatusChips status={booking.status || "PENDING"} />}
-        actions={["admin", "property-owner", "property-manager", "facility-manager"].includes(role) ? (
-          <BookingHeroActions id={id} status={booking.status} />
+        actions={["user", "admin", "property-owner", "property-manager", "facility-manager"].includes(role) ? (
+          <BookingHeroActions
+            id={id}
+            status={booking.status}
+            role={role}
+            invoiceId={invoiceId}
+            amount={payableAmount}
+            currency={payableCurrency}
+            paymentStatus={paymentStatus}
+          />
         ) : null}
         stats={[
           { label: "Listing type", value: titleCase(listing.listingType || booking.listingType) },

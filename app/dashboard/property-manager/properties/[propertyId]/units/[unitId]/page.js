@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import {
     ChevronLeft,
     DoorOpen,
@@ -27,7 +28,9 @@ import HeroBand from "@/app/_components/HeroBand";
 import DeleteUnitButton from "@/app/_components/DeleteUnitButton";
 import StatusChips from "@/app/_components/StatusChips";
 import UnitMediaSection from "@/app/_components/UnitMediaSection";
-import { getAllMedia, getUnitById, getPropertyById } from "@/app/_lib/data-services";
+import UnitInventorySection from "@/app/_components/UnitInventorySection";
+import UnitHeroModals from "@/app/_components/UnitHeroModals";
+import { getAllMedia, getUnitById, getPropertyById, getUnitInventory, getUnitUtilityReadings, getListingById } from "@/app/_lib/data-services";
 import { DEFAULT_UNIT_IMAGE, getEntityImageUrl } from "@/app/_lib/media-url";
 import { formatCurrency } from "@/app/_lib/utils";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
@@ -140,16 +143,23 @@ export default async function ViewUnitDetailsPage({ params }) {
     const id = resolved?.propertyId || resolved?.id;
     const unitId = resolved?.unitId;
     const baseHref = `/dashboard/property-manager/properties/${id}`;
+    const token = (await cookies()).get("token")?.value;
 
     const dataErrorMessages = [];
     let unit = null;
     let property = null;
     let fetchedUnitMedia = [];
+    let unitInventory = [];
+    let utilityReadings = [];
+    let propertyListings = [];
 
-    const [unitRes, propertyRes, mediaRes] = await Promise.allSettled([
+    const [unitRes, propertyRes, mediaRes, inventoryRes, readingsRes, listingsRes] = await Promise.allSettled([
         fetchUnitData(unitId),
         id ? getPropertyById(id) : Promise.resolve(null),
         id && unitId ? getAllMedia(id, unitId).catch(() => []) : Promise.resolve([]),
+        unitId ? getUnitInventory(unitId).catch(() => []) : Promise.resolve([]),
+        unitId ? getUnitUtilityReadings(unitId).catch(() => []) : Promise.resolve([]),
+        id ? getListingById(id, token).catch(() => []) : Promise.resolve([]),
     ]);
 
     if (unitRes.status === "fulfilled") {
@@ -165,6 +175,23 @@ export default async function ViewUnitDetailsPage({ params }) {
 
     if (mediaRes.status === "fulfilled" && Array.isArray(mediaRes.value)) {
         fetchedUnitMedia = mediaRes.value;
+    }
+
+    if (inventoryRes.status === "fulfilled" && Array.isArray(inventoryRes.value)) {
+        unitInventory = inventoryRes.value;
+    }
+
+    if (readingsRes.status === "fulfilled" && Array.isArray(readingsRes.value)) {
+        utilityReadings = readingsRes.value;
+    }
+
+    if (listingsRes.status === "fulfilled") {
+        const rawListings = listingsRes.value;
+        propertyListings = Array.isArray(rawListings)
+            ? rawListings
+            : rawListings && typeof rawListings === "object"
+              ? [rawListings]
+              : [];
     }
 
     if (!unit) {
@@ -291,6 +318,28 @@ export default async function ViewUnitDetailsPage({ params }) {
         );
 
     const currentUnitId = unit.id || unitId;
+    const matchedListingsMap = new Map();
+    const embeddedListings = [
+        ...(Array.isArray(unit.listings) ? unit.listings : []),
+        ...(unit.listing && typeof unit.listing === "object" ? [unit.listing] : []),
+    ];
+    for (const item of [...embeddedListings, ...propertyListings]) {
+        if (!item || typeof item !== "object") continue;
+        const itemUnitId = String(
+            item?.unitId || item?.unit?.id || item?.unit?._id || ""
+        ).trim();
+        const isEmbedded = embeddedListings.includes(item);
+        if (!isEmbedded && itemUnitId !== String(currentUnitId).trim()) continue;
+        const listingId = String(item?.id || item?._id || "").trim();
+        if (listingId && !matchedListingsMap.has(listingId)) {
+            matchedListingsMap.set(listingId, item);
+        }
+    }
+    const matchedListingIds = Array.from(matchedListingsMap.keys());
+    const viewListingHref =
+        matchedListingIds.length === 1
+            ? `${baseHref}/listings/${encodeURIComponent(matchedListingIds[0])}`
+            : `${baseHref}/listings?unitId=${encodeURIComponent(currentUnitId)}`;
     const returnTo = `${baseHref}/units/${encodeURIComponent(currentUnitId)}`;
     const addMediaHref = `/admin/add-new-media?propertyId=${encodeURIComponent(
         id
@@ -327,6 +376,20 @@ export default async function ViewUnitDetailsPage({ params }) {
                 backgroundImage={heroImage}
                 actions={
                     <>
+                        <UnitHeroModals
+                            unitId={currentUnitId}
+                            unitLabel={unitLabel}
+                            revalidateTarget={returnTo}
+                            initialReadings={utilityReadings}
+                            canManage
+                        />
+                        <Link
+                            href={viewListingHref}
+                            className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-[12.5px] font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20"
+                        >
+                            <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+                            View listing
+                        </Link>
                         <Link
                             href={addMediaHref}
                             className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-[12.5px] font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20"
@@ -395,6 +458,15 @@ export default async function ViewUnitDetailsPage({ params }) {
                 unitId={unit.id || unitId}
                 unitLabel={unitLabel}
                 baseHref={baseHref}
+                canManage
+            />
+
+            {/* Inventory */}
+            <UnitInventorySection
+                items={unitInventory}
+                unitId={currentUnitId}
+                unitLabel={unitLabel}
+                revalidateTarget={returnTo}
                 canManage
             />
 

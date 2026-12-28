@@ -4,7 +4,7 @@ import { NextResponse } from "next/server";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers"
 import { revalidatePath, revalidateTag } from "next/cache";
-import { getAllOrganization, getOrganizationMembers, getAccountSubscriptions, getOrganizationSubscription, getOrganizationMedia, getAllBuildings, getAllUnits, getAllMedia, getInvoiceById, getUserOverview, getUserProfile, getSingleListing, getPublicListingsForProperty, getPropertyById } from "./data-services";
+import { getAllOrganization, getOrganizationMembers, getAccountSubscriptions, getOrganizationSubscription, getOrganizationMedia, getAllBuildings, getAllUnits, getAllMedia, getInvoiceById, getUserOverview, getUserProfile, getSingleListing, getPublicListingsForProperty, getPropertyById, getUnitUtilityReadings, getUnitBlockedDates } from "./data-services";
 import { hasActiveAccountSubscription } from "./organization-creation";
 import { findCurrentUserOrganizationRole, getOrganizationMemberRole, normalizeOrganizationMembers } from "./organization-members";
 import { getDashboardPath, getDashboardRole, parseUserFlags, resolveProceedRoleConfig } from "./role-routing";
@@ -1282,14 +1282,25 @@ function normalizeInvoiceDueDate(rawDate) {
   return str;
 }
 
+function unwrapInvoiceRecord(result) {
+  return result?.data?.invoice || result?.invoice || result?.data || result;
+}
+
 export async function createInvoice(invoice, organisationId) {
   const cookieStore = await cookies();
   const token = cookieStore.get("token")?.value;
   const currentUserId = String(cookieStore.get("userId")?.value || "").trim();
-  if (!token) throw new Error("Please log in to create an invoice.");
+  if (!token) {
+    return { success: false, message: "Please log in to create an invoice." };
+  }
 
   const propertyId = String(invoice?.propertyId || "").trim();
-  if (!propertyId) throw new Error("Property ID is required to create an invoice.");
+  if (!propertyId) {
+    return {
+      success: false,
+      message: "Property ID is required to create an invoice.",
+    };
+  }
 
   let organizationId = String(
     organisationId || invoice?.organizationId || ""
@@ -1312,7 +1323,12 @@ export async function createInvoice(invoice, organisationId) {
   if (!organizationId) {
     organizationId = String(cookieStore.get("organizationId")?.value || "").trim();
   }
-  if (!organizationId) throw new Error("Organization ID is required to create an invoice.");
+  if (!organizationId) {
+    return {
+      success: false,
+      message: "Organization ID is required to create an invoice.",
+    };
+  }
 
   const rawItems = Array.isArray(invoice?.items)
     ? invoice.items
@@ -1333,7 +1349,10 @@ export async function createInvoice(invoice, organisationId) {
   }));
 
   if (!items.length) {
-    throw new Error("At least one invoice item is required.");
+    return {
+      success: false,
+      message: "At least one invoice item is required.",
+    };
   }
   if (
     items.some(
@@ -1345,9 +1364,11 @@ export async function createInvoice(invoice, organisationId) {
         item.unitPrice < 0
     )
   ) {
-    throw new Error(
-      "Invoice items need a description, positive quantity, and non-negative unit price."
-    );
+    return {
+      success: false,
+      message:
+        "Invoice items need a description, positive quantity, and non-negative unit price.",
+    };
   }
 
   const computedSubtotal = items.reduce(
@@ -1374,10 +1395,16 @@ export async function createInvoice(invoice, organisationId) {
       : Math.max(0, subtotal + tax - discount);
 
   if (![subtotal, tax, discount, total].every(Number.isFinite)) {
-    throw new Error("Invoice subtotal, tax, discount, and total must be valid numbers.");
+    return {
+      success: false,
+      message: "Invoice subtotal, tax, discount, and total must be valid numbers.",
+    };
   }
   if (subtotal < 0 || tax < 0 || discount < 0 || total < 0) {
-    throw new Error("Invoice amounts cannot be negative.");
+    return {
+      success: false,
+      message: "Invoice amounts cannot be negative.",
+    };
   }
 
   const type = normalizeInvoiceType(invoice?.type || invoice?.invoiceReason);
@@ -1392,15 +1419,22 @@ export async function createInvoice(invoice, organisationId) {
   const dueDate = normalizeInvoiceDueDate(invoice?.dueDate);
 
   if (!customerId) {
-    throw new Error("Customer ID is required to create an invoice.");
+    return {
+      success: false,
+      message: "Customer ID is required to create an invoice.",
+    };
   }
   if (!INVOICE_TYPE_ENUM.includes(type)) {
-    throw new Error(
-      `Invoice type must be one of: ${INVOICE_TYPE_ENUM.join(", ")}.`
-    );
+    return {
+      success: false,
+      message: `Invoice type must be one of: ${INVOICE_TYPE_ENUM.join(", ")}.`,
+    };
   }
   if (!dueDate) {
-    throw new Error("Due date is required to create an invoice.");
+    return {
+      success: false,
+      message: "Due date is required to create an invoice.",
+    };
   }
 
   const payload = {
@@ -1417,34 +1451,50 @@ export async function createInvoice(invoice, organisationId) {
     dueDate,
   };
 
-  const endpoint = new globalThis.URL("https://services.xpacy.com/api/v1/invoices");
-  endpoint.searchParams.set("organizationId", organizationId);
-  const response = await safeFetch(endpoint.toString(), {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-      Accept: "application/json",
-    },
-    body: JSON.stringify(payload),
-    cache: "no-store",
-  });
-  const result = await response.json().catch(() => ({}));
+  try {
+    const endpoint = new globalThis.URL("https://services.xpacy.com/api/v1/invoices");
+    endpoint.searchParams.set("organizationId", organizationId);
+    const response = await safeFetch(endpoint.toString(), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload),
+      cache: "no-store",
+    });
+    const result = await response.json().catch(() => ({}));
 
-  if (!response.ok || result?.success === false || result?.error) {
-    const message = Array.isArray(result?.message)
-      ? result.message.join(", ")
-      : result?.message || result?.error;
-    throw new Error(message || `Invoice creation failed (${response.status}).`);
+    if (!response.ok || result?.success === false || result?.error) {
+      const message = Array.isArray(result?.message)
+        ? result.message.join(", ")
+        : result?.message || result?.error;
+      return {
+        success: false,
+        message: message || `Invoice creation failed (${response.status}).`,
+      };
+    }
+
+    revalidatePath("/dashboard/admin/payments");
+    revalidatePath("/dashboard/user/payments");
+    revalidatePath("/dashboard/facility-manager/invoices");
+    revalidatePath("/dashboard/facility-manager/payments");
+    revalidatePath("/dashboard/property-owner/payments");
+    revalidatePath("/dashboard/property-manager/payments");
+
+    const record = unwrapInvoiceRecord(result);
+    return {
+      ...(record && typeof record === "object" ? record : {}),
+      success: true,
+      data: record,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      message: err?.message || "Invoice creation failed.",
+    };
   }
-
-  revalidatePath("/dashboard/admin/payments");
-  revalidatePath("/dashboard/user/payments");
-  revalidatePath("/dashboard/facility-manager/payments");
-  revalidatePath("/dashboard/property-owner/payments");
-  revalidatePath("/dashboard/property-manager/payments");
-
-  return result?.data ?? result;
 }
 
 export async function submitInvoiceAction(invoice, organisationId) {
@@ -1696,6 +1746,19 @@ export async function verifyBookingPaymentAndCreateInvoice(reference) {
         pendingDraft.organizationId || undefined
       );
 
+      if (invRes?.success === false) {
+        return {
+          status: "paid",
+          invoiceId: "",
+          bookingId: String(pendingDraft.bookingId || ""),
+          invoiceError:
+            invRes.message || "Invoice could not be created automatically.",
+          message:
+            invRes.message ||
+            "Your Nomba payment was verified, but we could not create the invoice automatically. Please contact support or check your bookings.",
+        };
+      }
+
       const createdInvoiceId = String(
         invRes?.id ||
           invRes?._id ||
@@ -1898,11 +1961,18 @@ export async function deleteServiceProvider(id) {
 
 export async function updateInvoice(invoiceId, invoiceData) {
   const cleanId = String(invoiceId || "").trim();
-  if (!cleanId) throw new Error("Invoice ID is required to update an invoice.");
+  if (!cleanId) {
+    return {
+      success: false,
+      message: "Invoice ID is required to update an invoice.",
+    };
+  }
 
   const cookieStore = await cookies();
   const token = cookieStore.get("token")?.value;
-  if (!token) throw new Error("Please log in to update an invoice.");
+  if (!token) {
+    return { success: false, message: "Please log in to update an invoice." };
+  }
 
   const payload = {};
   if (invoiceData?.propertyId !== undefined && String(invoiceData.propertyId).trim()) {
@@ -1917,7 +1987,10 @@ export async function updateInvoice(invoiceId, invoiceData) {
   if (invoiceData?.type !== undefined && String(invoiceData.type).trim()) {
     const normalizedType = normalizeInvoiceType(invoiceData.type);
     if (!INVOICE_TYPE_ENUM.includes(normalizedType)) {
-      throw new Error(`Invoice type must be one of: ${INVOICE_TYPE_ENUM.join(", ")}.`);
+      return {
+        success: false,
+        message: `Invoice type must be one of: ${INVOICE_TYPE_ENUM.join(", ")}.`,
+      };
     }
     payload.type = normalizedType;
   }
@@ -1938,9 +2011,11 @@ export async function updateInvoice(invoiceId, invoiceData) {
           item.unitPrice < 0
       )
     ) {
-      throw new Error(
-        "Invoice items need a description, positive quantity, and non-negative unit price."
-      );
+      return {
+        success: false,
+        message:
+          "Invoice items need a description, positive quantity, and non-negative unit price.",
+      };
     }
     payload.items = items;
   }
@@ -1967,35 +2042,51 @@ export async function updateInvoice(invoiceId, invoiceData) {
     payload.status = String(invoiceData.status).trim().toUpperCase();
   }
 
-  const response = await safeFetch(
-    `https://services.xpacy.com/api/v1/invoices/${encodeURIComponent(cleanId)}`,
-    {
-      method: "PATCH",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify(payload),
-      cache: "no-store",
+  try {
+    const response = await safeFetch(
+      `https://services.xpacy.com/api/v1/invoices/${encodeURIComponent(cleanId)}`,
+      {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(payload),
+        cache: "no-store",
+      }
+    );
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result?.success === false || result?.error) {
+      const message = Array.isArray(result?.message)
+        ? result.message.join(", ")
+        : result?.message || result?.error;
+      return {
+        success: false,
+        message: message || `Invoice update failed (${response.status}).`,
+      };
     }
-  );
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok || result?.success === false || result?.error) {
-    const message = Array.isArray(result?.message)
-      ? result.message.join(", ")
-      : result?.message || result?.error;
-    throw new Error(message || `Invoice update failed (${response.status}).`);
+
+    revalidatePath(`/invoice/${cleanId}`);
+    revalidatePath("/dashboard/admin/payments");
+    revalidatePath("/dashboard/user/payments");
+    revalidatePath("/dashboard/facility-manager/invoices");
+    revalidatePath("/dashboard/facility-manager/payments");
+    revalidatePath("/dashboard/property-owner/payments");
+    revalidatePath("/dashboard/property-manager/payments");
+
+    const record = unwrapInvoiceRecord(result);
+    return {
+      ...(record && typeof record === "object" ? record : {}),
+      success: true,
+      data: record,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      message: err?.message || "Invoice update failed.",
+    };
   }
-
-  revalidatePath(`/invoice/${cleanId}`);
-  revalidatePath("/dashboard/admin/payments");
-  revalidatePath("/dashboard/user/payments");
-  revalidatePath("/dashboard/facility-manager/payments");
-  revalidatePath("/dashboard/property-owner/payments");
-  revalidatePath("/dashboard/property-manager/payments");
-
-  return result?.data ?? result;
 }
 
 export async function deleteInvoice(id) {
@@ -2013,41 +2104,64 @@ export async function deleteInvoice(id) {
 
 export async function issueInvoice(id) {
   const cleanId = String(id || "").trim();
-  if (!cleanId) throw new Error("Invoice ID is required to issue an invoice.");
+  if (!cleanId) {
+    return {
+      success: false,
+      message: "Invoice ID is required to issue an invoice.",
+    };
+  }
 
   const cookieStore = await cookies();
   const token = cookieStore.get("token")?.value;
-  if (!token) throw new Error("Please log in to issue an invoice.");
-
-  const response = await safeFetch(
-    `https://services.xpacy.com/api/v1/invoices/${encodeURIComponent(cleanId)}/issue`,
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify({}),
-      cache: "no-store",
-    }
-  );
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok || result?.success === false || result?.error) {
-    const message = Array.isArray(result?.message)
-      ? result.message.join(", ")
-      : result?.message || result?.error;
-    throw new Error(message || `Failed to issue invoice (${response.status}).`);
+  if (!token) {
+    return { success: false, message: "Please log in to issue an invoice." };
   }
 
-  revalidatePath(`/invoice/${cleanId}`);
-  revalidatePath("/dashboard/admin/payments");
-  revalidatePath("/dashboard/user/payments");
-  revalidatePath("/dashboard/facility-manager/payments");
-  revalidatePath("/dashboard/property-owner/payments");
-  revalidatePath("/dashboard/property-manager/payments");
+  try {
+    const response = await safeFetch(
+      `https://services.xpacy.com/api/v1/invoices/${encodeURIComponent(cleanId)}/issue`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({}),
+        cache: "no-store",
+      }
+    );
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result?.success === false || result?.error) {
+      const message = Array.isArray(result?.message)
+        ? result.message.join(", ")
+        : result?.message || result?.error;
+      return {
+        success: false,
+        message: message || `Failed to issue invoice (${response.status}).`,
+      };
+    }
 
-  return result?.data ?? result;
+    revalidatePath(`/invoice/${cleanId}`);
+    revalidatePath("/dashboard/admin/payments");
+    revalidatePath("/dashboard/user/payments");
+    revalidatePath("/dashboard/facility-manager/invoices");
+    revalidatePath("/dashboard/facility-manager/payments");
+    revalidatePath("/dashboard/property-owner/payments");
+    revalidatePath("/dashboard/property-manager/payments");
+
+    const record = unwrapInvoiceRecord(result);
+    return {
+      ...(record && typeof record === "object" ? record : {}),
+      success: true,
+      data: record,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      message: err?.message || "Failed to issue invoice.",
+    };
+  }
 }
 
 export async function canceleInvoice(id) {
@@ -2082,6 +2196,7 @@ export async function canceleInvoice(id) {
   revalidatePath(`/invoice/${cleanId}`);
   revalidatePath("/dashboard/admin/payments");
   revalidatePath("/dashboard/user/payments");
+  revalidatePath("/dashboard/facility-manager/invoices");
   revalidatePath("/dashboard/facility-manager/payments");
   revalidatePath("/dashboard/property-owner/payments");
   revalidatePath("/dashboard/property-manager/payments");
@@ -7584,4 +7699,557 @@ export async function fundWalletViaNombaWebhook({
   });
 
   return initResult;
+}
+
+const INVENTORY_CONDITION_ENUM = ["GOOD", "FAIR", "POOR", "NEEDS_REPAIR"];
+const UTILITY_TYPE_ENUM = ["ELECTRICITY", "WATER", "GAS", "INTERNET", "OTHER"];
+
+export async function createUnitInventoryItem(unitId, dto, revalidateTarget = "") {
+  const cookieStore = await cookies();
+  const token = cookieStore.get("token")?.value;
+  if (!token) {
+    return { success: false, message: "Please log in to add an inventory item." };
+  }
+
+  const cleanUnitId = String(unitId || "").trim();
+  if (!cleanUnitId) {
+    return { success: false, message: "Unit ID is required." };
+  }
+
+  const name = String(dto?.name || "").trim();
+  if (!name) {
+    return { success: false, message: "Item name is required." };
+  }
+
+  const rawQuantity =
+    dto?.quantity !== undefined && dto?.quantity !== null && dto?.quantity !== ""
+      ? Number(dto.quantity)
+      : 1;
+  if (!Number.isFinite(rawQuantity) || rawQuantity < 1) {
+    return { success: false, message: "Quantity must be a number of at least 1." };
+  }
+
+  const condition = String(dto?.condition || "FAIR").trim().toUpperCase();
+  if (!INVENTORY_CONDITION_ENUM.includes(condition)) {
+    return {
+      success: false,
+      message: `Condition must be one of: ${INVENTORY_CONDITION_ENUM.join(", ")}.`,
+    };
+  }
+
+  const hasValue =
+    dto?.value !== undefined && dto?.value !== null && dto?.value !== "";
+  const parsedValue = hasValue ? Number(dto.value) : undefined;
+  if (hasValue && (!Number.isFinite(parsedValue) || parsedValue < 0)) {
+    return { success: false, message: "Value must be a non-negative number." };
+  }
+
+  const notes = String(dto?.notes || "").trim();
+
+  const payload = {
+    name,
+    quantity: Math.floor(rawQuantity),
+    condition,
+    ...(hasValue ? { value: parsedValue } : {}),
+    ...(notes ? { notes } : {}),
+  };
+
+  try {
+    const response = await safeFetch(
+      `https://services.xpacy.com/api/v1/units/${encodeURIComponent(cleanUnitId)}/inventory`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        },
+        body: JSON.stringify(payload),
+        cache: "no-store",
+      }
+    );
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result?.success === false || result?.error) {
+      const message = Array.isArray(result?.message)
+        ? result.message.join(", ")
+        : result?.message || result?.error;
+      return {
+        success: false,
+        message: message || `Failed to create inventory item (${response.status}).`,
+      };
+    }
+
+    if (revalidateTarget) revalidatePath(revalidateTarget);
+    const record = result?.data?.item || result?.data || result;
+    return { success: true, data: record };
+  } catch (err) {
+    return {
+      success: false,
+      message: err?.message || "Failed to create inventory item.",
+    };
+  }
+}
+
+export async function updateUnitInventoryItem(
+  unitId,
+  itemId,
+  dto,
+  revalidateTarget = ""
+) {
+  const cookieStore = await cookies();
+  const token = cookieStore.get("token")?.value;
+  if (!token) {
+    return { success: false, message: "Please log in to update an inventory item." };
+  }
+
+  const cleanUnitId = String(unitId || "").trim();
+  const cleanItemId = String(itemId || "").trim();
+  if (!cleanItemId) {
+    return { success: false, message: "Inventory item ID is required." };
+  }
+
+  const name = String(dto?.name || "").trim();
+  if (!name) {
+    return { success: false, message: "Item name is required." };
+  }
+
+  const rawQuantity =
+    dto?.quantity !== undefined && dto?.quantity !== null && dto?.quantity !== ""
+      ? Number(dto.quantity)
+      : 1;
+  if (!Number.isFinite(rawQuantity) || rawQuantity < 1) {
+    return { success: false, message: "Quantity must be a number of at least 1." };
+  }
+
+  const condition = String(dto?.condition || "FAIR").trim().toUpperCase();
+  if (!INVENTORY_CONDITION_ENUM.includes(condition)) {
+    return {
+      success: false,
+      message: `Condition must be one of: ${INVENTORY_CONDITION_ENUM.join(", ")}.`,
+    };
+  }
+
+  const hasValue =
+    dto?.value !== undefined && dto?.value !== null && dto?.value !== "";
+  const parsedValue = hasValue ? Number(dto.value) : undefined;
+  if (hasValue && (!Number.isFinite(parsedValue) || parsedValue < 0)) {
+    return { success: false, message: "Value must be a non-negative number." };
+  }
+
+  const notes = String(dto?.notes || "").trim();
+
+  const payload = {
+    name,
+    quantity: Math.floor(rawQuantity),
+    condition,
+    ...(hasValue ? { value: parsedValue } : {}),
+    ...(notes ? { notes } : {}),
+  };
+
+  const fetchOptions = {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+    },
+    body: JSON.stringify(payload),
+    cache: "no-store",
+  };
+
+  try {
+    const nestedUrl = cleanUnitId
+      ? `https://services.xpacy.com/api/v1/units/${encodeURIComponent(cleanUnitId)}/inventory/${encodeURIComponent(cleanItemId)}`
+      : "";
+    const flatUrl = `https://services.xpacy.com/api/v1/inventory/${encodeURIComponent(cleanItemId)}`;
+
+    let response = await safeFetch(nestedUrl || flatUrl, fetchOptions);
+    if (nestedUrl && (response.status === 404 || response.status === 405)) {
+      response = await safeFetch(flatUrl, fetchOptions);
+    }
+
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result?.success === false || result?.error) {
+      const message = Array.isArray(result?.message)
+        ? result.message.join(", ")
+        : result?.message || result?.error;
+      return {
+        success: false,
+        message: message || `Failed to update inventory item (${response.status}).`,
+      };
+    }
+
+    if (revalidateTarget) revalidatePath(revalidateTarget);
+    const record = result?.data?.item || result?.data || result;
+    return { success: true, data: record };
+  } catch (err) {
+    return {
+      success: false,
+      message: err?.message || "Failed to update inventory item.",
+    };
+  }
+}
+
+export async function deleteUnitInventoryItem(
+  unitId,
+  itemId,
+  revalidateTarget = ""
+) {
+  const cookieStore = await cookies();
+  const token = cookieStore.get("token")?.value;
+  if (!token) {
+    return { success: false, message: "Please log in to delete an inventory item." };
+  }
+
+  const cleanUnitId = String(unitId || "").trim();
+  const cleanItemId = String(itemId || "").trim();
+  if (!cleanItemId) {
+    return { success: false, message: "Inventory item ID is required." };
+  }
+
+  const fetchOptions = {
+    method: "DELETE",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+    },
+    cache: "no-store",
+  };
+
+  try {
+    const nestedUrl = cleanUnitId
+      ? `https://services.xpacy.com/api/v1/units/${encodeURIComponent(cleanUnitId)}/inventory/${encodeURIComponent(cleanItemId)}`
+      : "";
+    const flatUrl = `https://services.xpacy.com/api/v1/inventory/${encodeURIComponent(cleanItemId)}`;
+
+    let response = await safeFetch(nestedUrl || flatUrl, fetchOptions);
+    if (nestedUrl && (response.status === 404 || response.status === 405)) {
+      response = await safeFetch(flatUrl, fetchOptions);
+    }
+
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result?.success === false || result?.error) {
+      const message = Array.isArray(result?.message)
+        ? result.message.join(", ")
+        : result?.message || result?.error;
+      return {
+        success: false,
+        message: message || `Failed to delete inventory item (${response.status}).`,
+      };
+    }
+
+    if (revalidateTarget) revalidatePath(revalidateTarget);
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      message: err?.message || "Failed to delete inventory item.",
+    };
+  }
+}
+
+export async function fetchUnitUtilityReadingsAction(unitId, options = {}) {
+  try {
+    const readings = await getUnitUtilityReadings(unitId, options);
+    return { success: true, readings: Array.isArray(readings) ? readings : [] };
+  } catch (err) {
+    return {
+      success: false,
+      message: err?.message || "Failed to load utility readings.",
+      readings: [],
+    };
+  }
+}
+
+export async function createUnitUtilityReading(unitId, dto, revalidateTarget = "") {
+  const cookieStore = await cookies();
+  const token = cookieStore.get("token")?.value;
+  if (!token) {
+    return { success: false, message: "Please log in to record a utility reading." };
+  }
+
+  const cleanUnitId = String(unitId || "").trim();
+  if (!cleanUnitId) {
+    return { success: false, message: "Unit ID is required." };
+  }
+
+  const utilityType = String(dto?.utilityType || "").trim().toUpperCase();
+  if (!UTILITY_TYPE_ENUM.includes(utilityType)) {
+    return {
+      success: false,
+      message: `Utility type must be one of: ${UTILITY_TYPE_ENUM.join(", ")}.`,
+    };
+  }
+
+  const hasReading =
+    dto?.reading !== undefined && dto?.reading !== null && dto?.reading !== "";
+  const reading = hasReading ? Number(dto.reading) : NaN;
+  if (!Number.isFinite(reading)) {
+    return { success: false, message: "A valid numeric meter reading is required." };
+  }
+
+  const readAt = String(dto?.readAt || "").trim();
+  if (!readAt) {
+    return { success: false, message: "Read date is required." };
+  }
+
+  const notes = String(dto?.notes || "").trim();
+
+  const payload = {
+    utilityType,
+    reading,
+    readAt,
+    ...(notes ? { notes } : {}),
+  };
+
+  try {
+    const response = await safeFetch(
+      `https://services.xpacy.com/api/v1/units/${encodeURIComponent(cleanUnitId)}/utility-readings`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        },
+        body: JSON.stringify(payload),
+        cache: "no-store",
+      }
+    );
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result?.success === false || result?.error) {
+      const message = Array.isArray(result?.message)
+        ? result.message.join(", ")
+        : result?.message || result?.error;
+      return {
+        success: false,
+        message: message || `Failed to record utility reading (${response.status}).`,
+      };
+    }
+
+    if (revalidateTarget) revalidatePath(revalidateTarget);
+    const record = result?.data?.reading || result?.data || result;
+    return { success: true, data: record };
+  } catch (err) {
+    return {
+      success: false,
+      message: err?.message || "Failed to record utility reading.",
+    };
+  }
+}
+
+export async function deleteUnitUtilityReading(
+  unitId,
+  readingId,
+  revalidateTarget = ""
+) {
+  const cookieStore = await cookies();
+  const token = cookieStore.get("token")?.value;
+  if (!token) {
+    return { success: false, message: "Please log in to delete a utility reading." };
+  }
+
+  const cleanUnitId = String(unitId || "").trim();
+  const cleanReadingId = String(readingId || "").trim();
+  if (!cleanReadingId) {
+    return { success: false, message: "Utility reading ID is required." };
+  }
+
+  const fetchOptions = {
+    method: "DELETE",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+    },
+    cache: "no-store",
+  };
+
+  try {
+    const nestedUrl = cleanUnitId
+      ? `https://services.xpacy.com/api/v1/units/${encodeURIComponent(cleanUnitId)}/utility-readings/${encodeURIComponent(cleanReadingId)}`
+      : "";
+    const flatUrl = `https://services.xpacy.com/api/v1/utility-readings/${encodeURIComponent(cleanReadingId)}`;
+
+    let response = await safeFetch(nestedUrl || flatUrl, fetchOptions);
+    if (nestedUrl && (response.status === 404 || response.status === 405)) {
+      response = await safeFetch(flatUrl, fetchOptions);
+    }
+
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result?.success === false || result?.error) {
+      const message = Array.isArray(result?.message)
+        ? result.message.join(", ")
+        : result?.message || result?.error;
+      return {
+        success: false,
+        message: message || `Failed to delete utility reading (${response.status}).`,
+      };
+    }
+
+    if (revalidateTarget) revalidatePath(revalidateTarget);
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      message: err?.message || "Failed to delete utility reading.",
+    };
+  }
+}
+
+export async function createUnitBlockedDate(
+  unitId,
+  dto,
+  revalidateTarget = ""
+) {
+  const cookieStore = await cookies();
+  const token = cookieStore.get("token")?.value;
+  if (!token) {
+    return { success: false, message: "Please log in to reserve dates." };
+  }
+
+  const cleanUnitId = String(unitId || "").trim();
+  if (!cleanUnitId) {
+    return { success: false, message: "Unit ID is required." };
+  }
+
+  const startDate = String(dto?.startDate || "").trim();
+  const endDate = String(dto?.endDate || "").trim();
+  const reason = String(dto?.reason || "").trim();
+
+  if (!startDate) {
+    return { success: false, message: "Start date is required." };
+  }
+  if (!endDate) {
+    return { success: false, message: "End date is required." };
+  }
+
+  const startMs = new Date(`${startDate}T00:00:00Z`).getTime();
+  const endMs = new Date(`${endDate}T00:00:00Z`).getTime();
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) {
+    return { success: false, message: "Please enter valid dates." };
+  }
+  if (endMs <= startMs) {
+    return {
+      success: false,
+      message: "End date must be after start date.",
+    };
+  }
+
+  const payload = {
+    startDate,
+    endDate,
+    ...(reason ? { reason } : {}),
+  };
+
+  try {
+    const response = await safeFetch(
+      `https://services.xpacy.com/api/v1/units/${encodeURIComponent(cleanUnitId)}/blocked-dates`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        },
+        body: JSON.stringify(payload),
+        cache: "no-store",
+      }
+    );
+
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result?.success === false || result?.error) {
+      const message = Array.isArray(result?.message)
+        ? result.message.join(", ")
+        : result?.message || result?.error;
+      return {
+        success: false,
+        message: message || `Failed to reserve dates (${response.status}).`,
+      };
+    }
+
+    if (revalidateTarget) revalidatePath(revalidateTarget);
+    revalidatePath("/listings");
+    const record = result?.data?.blockedDate || result?.data || result;
+    return { success: true, data: record };
+  } catch (err) {
+    return {
+      success: false,
+      message: err?.message || "Failed to reserve dates.",
+    };
+  }
+}
+
+export async function fetchUnitBlockedDatesAction(unitId, options = {}) {
+  try {
+    const blockedDates = await getUnitBlockedDates(unitId, options);
+    return {
+      success: true,
+      blockedDates: Array.isArray(blockedDates) ? blockedDates : [],
+    };
+  } catch (err) {
+    return {
+      success: false,
+      message: err?.message || "Failed to load booked dates.",
+      blockedDates: [],
+    };
+  }
+}
+
+export async function deleteUnitBlockedDate(
+  unitId,
+  blockedDateId,
+  revalidateTarget = ""
+) {
+  const cookieStore = await cookies();
+  const token = cookieStore.get("token")?.value;
+  if (!token) {
+    return { success: false, message: "Please log in to remove blocked dates." };
+  }
+
+  const cleanUnitId = String(unitId || "").trim();
+  const cleanId = String(blockedDateId || "").trim();
+  if (!cleanId) {
+    return { success: false, message: "Blocked date ID is required." };
+  }
+
+  const fetchOptions = {
+    method: "DELETE",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+    },
+    cache: "no-store",
+  };
+
+  try {
+    const nestedUrl = cleanUnitId
+      ? `https://services.xpacy.com/api/v1/units/${encodeURIComponent(cleanUnitId)}/blocked-dates/${encodeURIComponent(cleanId)}`
+      : "";
+    const flatUrl = `https://services.xpacy.com/api/v1/blocked-dates/${encodeURIComponent(cleanId)}`;
+
+    let response = await safeFetch(nestedUrl || flatUrl, fetchOptions);
+    if (nestedUrl && (response.status === 404 || response.status === 405)) {
+      response = await safeFetch(flatUrl, fetchOptions);
+    }
+
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result?.success === false || result?.error) {
+      const message = Array.isArray(result?.message)
+        ? result.message.join(", ")
+        : result?.message || result?.error;
+      return {
+        success: false,
+        message: message || `Failed to remove blocked dates (${response.status}).`,
+      };
+    }
+
+    if (revalidateTarget) revalidatePath(revalidateTarget);
+    revalidatePath("/listings");
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      message: err?.message || "Failed to remove blocked dates.",
+    };
+  }
 }

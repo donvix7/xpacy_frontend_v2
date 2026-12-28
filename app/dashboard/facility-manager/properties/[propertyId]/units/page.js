@@ -14,7 +14,7 @@ import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DataTable from "@/app/_components/DataTable";
 import EmptyState from "@/app/_components/EmptyState";
 import StatusChips from "@/app/_components/StatusChips";
-import { getAllUnits } from "@/app/_lib/data-services";
+import { getAllUnits, getBuildingById } from "@/app/_lib/data-services";
 import { formatCurrency } from "@/app/_lib/utils";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
@@ -46,19 +46,63 @@ const unitRent = (unit) =>
 
 const unitStatus = (unit) => unit.status || "Unknown";
 
-export default async function PropertyUnitsPage({ params }) {
+export default async function PropertyUnitsPage({ params, searchParams }) {
     const resolved = await params;
+    const resolvedSearch = (await searchParams) || {};
     const id = resolved?.propertyId || resolved?.id;
-    const baseHref = `/dashboard/property-owner/properties/${id}`;
+    const rawBuildingId = Array.isArray(resolvedSearch?.buildingId)
+        ? resolvedSearch.buildingId[0]
+        : resolvedSearch?.buildingId;
+    const buildingId = String(rawBuildingId || "").trim();
+    const baseHref = `/dashboard/facility-manager/properties/${id}`;
+    const addUnitHref = buildingId
+        ? `/admin/add-new-unit?propertyId=${encodeURIComponent(id)}&buildingId=${encodeURIComponent(buildingId)}&returnTo=${encodeURIComponent(`${baseHref}/units?buildingId=${buildingId}`)}`
+        : `/admin/add-new-unit?propertyId=${encodeURIComponent(id)}&returnTo=${encodeURIComponent(`${baseHref}/units`)}`;
 
-    const results = await Promise.allSettled([getAllUnits(id)]);
-    const dataErrorMessages = getSettledErrorMessages(results);
+    const results = await Promise.allSettled([
+        getAllUnits(id),
+        buildingId ? getBuildingById(buildingId) : Promise.resolve(null),
+    ]);
+    const dataErrorMessages = getSettledErrorMessages(results.slice(0, 1));
     const units = results[0].status === "fulfilled" ? results[0].value : [];
-    const list = Array.isArray(units)
+    const allUnits = Array.isArray(units)
         ? units
         : units && typeof units === "object"
             ? [units]
             : [];
+    const rawBuilding =
+        results[1]?.status === "fulfilled" ? results[1].value : null;
+    const selectedBuilding =
+        rawBuilding?.data?.building ||
+        rawBuilding?.building ||
+        rawBuilding?.data ||
+        rawBuilding ||
+        null;
+    const filteredUnits = buildingId
+        ? allUnits.filter(
+              (unit) =>
+                  String(
+                      unit?.buildingId ||
+                          unit?.building?.id ||
+                          unit?.building?._id ||
+                          ""
+                  ).trim() === buildingId
+          )
+        : allUnits;
+    const list =
+        buildingId &&
+        filteredUnits.length === 0 &&
+        Array.isArray(selectedBuilding?.units)
+            ? selectedBuilding.units.map((u) => ({
+                  ...u,
+                  buildingName:
+                      u.buildingName || u.building?.name || selectedBuilding?.name,
+              }))
+            : filteredUnits;
+    const headingTitle =
+        buildingId && selectedBuilding?.name
+            ? `${selectedBuilding.name} · Units`
+            : "Units";
 
     const normalizedStatus = (unit) =>
         String(unit.status || "").toLowerCase();
@@ -117,33 +161,32 @@ export default async function PropertyUnitsPage({ params }) {
             label: "Occupancy rate",
             value: `${occupancyRate}%`,
             hint: `${occupiedCount} of ${list.length} units occupied`,
-            icon: <TrendingUp className="h-4 w-4 text-white" />,
-            iconBg: "bg-emerald-600",
-            accent: "from-emerald-600 to-emerald-400",
+            icon: <TrendingUp className="h-4 w-4" aria-hidden="true" />,
+            badgeClass:
+                "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
         },
         {
             label: "Monthly rent",
             value: formatCurrency(totalMonthlyRent),
             hint: "Total across all units",
-            icon: <Wallet className="h-4 w-4 text-white" />,
-            iconBg: "bg-primary-600",
-            accent: "from-primary-600 to-primary-400",
+            icon: <Wallet className="h-4 w-4" aria-hidden="true" />,
+            badgeClass: "bg-primary/10 text-primary dark:bg-primary/20",
         },
         {
             label: "Avg. rent / unit",
             value: formatCurrency(avgMonthlyRent),
             hint: rents.length > 0 ? `Across ${rents.length} priced units` : "No priced units",
-            icon: <DoorOpen className="h-4 w-4 text-white" />,
-            iconBg: "bg-violet-600",
-            accent: "from-violet-600 to-violet-400",
+            icon: <DoorOpen className="h-4 w-4" aria-hidden="true" />,
+            badgeClass:
+                "bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300",
         },
         {
             label: "Maintenance",
             value: maintenanceCount,
             hint: maintenanceCount > 0 ? "Units needing attention" : "All units clear",
-            icon: <Wrench className="h-4 w-4 text-white" />,
-            iconBg: "bg-amber-500",
-            accent: "from-amber-500 to-amber-300",
+            icon: <Wrench className="h-4 w-4" aria-hidden="true" />,
+            badgeClass:
+                "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300",
         },
     ];
 
@@ -156,7 +199,7 @@ export default async function PropertyUnitsPage({ params }) {
 
     const renderRow = (unit, index) => {
         const unitId = unit.id || unit._id;
-        const detailsHref = `/dashboard/property-owner/properties/${id}/units/${unitId}`;
+        const detailsHref = `${baseHref}/units/${unitId}`;
 
         return (
             <tr
@@ -197,7 +240,7 @@ export default async function PropertyUnitsPage({ params }) {
 
     const renderMobileCard = (unit, index) => {
         const unitId = unit.id || unit._id;
-        const detailsHref = `/dashboard/property-owner/properties/${id}/units/${unitId}`;
+        const detailsHref = `${baseHref}/units/${unitId}`;
 
         return (
             <article
@@ -254,13 +297,23 @@ export default async function PropertyUnitsPage({ params }) {
             ) : null}
 
             {/* ---------- Hero ---------- */}
-            <Link
-                                href={`/dashboard/property-owner/properties/${id}`}
-                                className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.2em] text-gray-500 transition-colors hover:text-primary"
-                            >
-                                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                                Back to property
-                            </Link>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <Link
+                    href={baseHref}
+                    className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.2em] text-gray-500 transition-colors hover:text-primary"
+                >
+                    <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    Back to property
+                </Link>
+                {buildingId && (
+                    <Link
+                        href={`${baseHref}/units`}
+                        className="text-[11px] font-medium uppercase tracking-[0.2em] text-primary transition-opacity hover:opacity-80"
+                    >
+                        View all units
+                    </Link>
+                )}
+            </div>
 
             <section className="relative overflow-hidden rounded-2xl border border-line bg-side text-side-ink">
                 <div className="relative z-10 flex flex-col gap-6 p-5 sm:p-7">
@@ -271,7 +324,7 @@ export default async function PropertyUnitsPage({ params }) {
                                 Units console · {today}
                             </p>
                             <h1 className="mt-2 font-sans text-[26px] font-semibold leading-tight text-white sm:text-[30px]">
-                                Units
+                                {headingTitle}
                             </h1>
                             <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-side-mute">
                                 View and manage all units across this property — occupancy, rent and status at a glance.
@@ -304,7 +357,7 @@ export default async function PropertyUnitsPage({ params }) {
 
                       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-4">
                             <Link
-                                href={`/admin/add-new-unit?propertyId=${encodeURIComponent(id)}&returnTo=${encodeURIComponent(`/dashboard/property-owner/properties/${id}/units`)}`}
+                                href={addUnitHref}
                                 className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
                             >
                                 <Plus className="h-4 w-4" aria-hidden="true" />
@@ -316,45 +369,59 @@ export default async function PropertyUnitsPage({ params }) {
 
             {/* ---------- Info cards (derived metrics) ---------- */}
             {list.length > 0 && (
-                <div className="grid grid-cols-1 gap-3 @container @sm:grid-cols-2 lg:grid-cols-4">
-                    {infoCards.map((card) => (
-                        <div
-                            key={card.label}
-                            className="group relative overflow-hidden rounded-xl border-2 border-gray-200 bg-white p-3 shadow-sm transition-all hover:-translate-y-0.5 hover:border-gray-300 hover:shadow-md sm:p-4"
-                        >
+                <section className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line bg-card p-4 sm:p-6">
+                    <div className="flex items-center justify-between gap-3">
+                        <h2 className="min-w-0 truncate text-lg font-semibold text-ink">
+                            Units Summary
+                        </h2>
+                        <span className="shrink-0 font-mono text-xs font-medium text-mute">
+                            {infoCards.length} metrics
+                        </span>
+                    </div>
+
+                    <div className="flex flex-col divide-y divide-line">
+                        {infoCards.map((card) => (
                             <div
-                                className={`absolute inset-y-0 left-0 w-1 bg-gradient-to-b ${card.accent}`}
-                            />
-                            <div className="relative pl-2">
-                                <div className="flex items-center justify-between gap-2">
-                                    <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-gray-500 sm:text-[10.5px] sm:tracking-[0.14em]">
-                                        {card.label}
-                                    </span>
-                                    <span
-                                        className={`inline-flex h-6 w-6 items-center justify-center rounded-md ${card.iconBg} shadow-sm sm:h-7 sm:w-7`}
+                                key={card.label}
+                                className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0"
+                            >
+                                <div className="flex min-w-0 items-center gap-3">
+                                    <div
+                                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${card.badgeClass}`}
+                                        aria-hidden="true"
                                     >
                                         {card.icon}
-                                    </span>
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="truncate text-sm font-semibold text-ink">
+                                            {card.label}
+                                        </p>
+                                        <p className="truncate text-xs text-mute">
+                                            {card.hint}
+                                        </p>
+                                    </div>
                                 </div>
-                                <p className="mt-2 truncate text-[20px] font-bold leading-none tracking-[-0.5px] text-ink tabular-nums sm:text-[22px] sm:tracking-[-0.6px]">
+
+                                <span className="shrink-0 font-mono text-lg font-bold tabular-nums text-ink sm:text-xl">
                                     {card.value}
-                                </p>
-                                <p className="mt-1.5 truncate text-[11px] text-gray-500">
-                                    {card.hint}
-                                </p>
+                                </span>
                             </div>
-                        </div>
-                    ))}
-                </div>
+                        ))}
+                    </div>
+                </section>
             )}
 
             {/* ---------- Units list ---------- */}
-            <DashboardGridItem title="Units">
+            <DashboardGridItem title={headingTitle}>
                 {list.length === 0 ? (
                     <EmptyState
-                        message="No units found for this property."
+                        message={
+                            buildingId
+                                ? "No units found for this building."
+                                : "No units found for this property."
+                        }
                         cta="Add a unit"
-                        link={`/admin/add-new-unit?propertyId=${encodeURIComponent(id)}&returnTo=${encodeURIComponent(`/dashboard/property-owner/properties/${id}/units`)}`}
+                        link={addUnitHref}
                     />
                 ) : (
                     <DataTable

@@ -1,15 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { Eye, Pencil, Plus } from "lucide-react";
+import { DoorOpen, Eye, Pencil, Plus } from "lucide-react";
 import OptionsMenu from "./OptionsMenu";
 
 export default function BuildingOptionsMenu({ propertyId, buildingId, basePath }) {
   if (!propertyId || !buildingId) return null;
-  const detailsHref = `${basePath}/properties/${encodeURIComponent(propertyId)}/buildings/${encodeURIComponent(buildingId)}`;
+  const encodedPropertyId = encodeURIComponent(propertyId);
+  const encodedBuildingId = encodeURIComponent(buildingId);
+  const detailsHref = `${basePath}/properties/${encodedPropertyId}/buildings/${encodedBuildingId}`;
+  const unitsHref = `${basePath}/properties/${encodedPropertyId}/units?buildingId=${encodedBuildingId}`;
   const params = new URLSearchParams({ propertyId, buildingId, returnTo: detailsHref });
   const actions = [
     { label: "View building", href: detailsHref, icon: Eye },
+    { label: "View units", href: unitsHref, icon: DoorOpen },
     { label: "Edit building", href: `/admin/add-new-building?${params}`, icon: Pencil },
     { label: "Add unit", href: `/admin/add-new-unit?${params}`, icon: Plus },
   ];

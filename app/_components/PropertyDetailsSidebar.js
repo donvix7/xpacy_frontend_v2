@@ -22,7 +22,7 @@ export default function PropertyDetailsSidebar({ property, isAuthenticated }) {
                             {property?.property_status === "Shortlet" ? "Book This Shortlet" : property?.property_status === "Rent" ? "Book Inspection Date" : "Continue"}
                         </BookShortletButton>
                     </Modal.Open>
-                    <Modal.Window property_id={property?.id} name="booking">
+                    <Modal.Window property_id={property?.id} name="booking" className="max-w-4xl">
                         <BookDayPicker
                             property_id={property?.id}
                             organizationId={property?.organizationId || property?.organization?.id || property?.organization?._id}

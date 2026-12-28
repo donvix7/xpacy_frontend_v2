@@ -170,6 +170,7 @@ const Window = ({
 
     return createPortal(
         <div
+            data-modal-portal="true"
             className={`xp-surface fixed inset-0 ${zIndex} flex items-center justify-center overflow-y-auto bg-side/60 p-4 backdrop-blur-sm animate-in fade-in duration-200`}
             onMouseDown={(event) => {
                 if (event.target === event.currentTarget && closeOnOverlayClick) {

@@ -22,9 +22,21 @@ const tableHeadings = [
 ];
 
 const statusBg = {
-    "paid": " bg-[#C3E5C4] text-[#357B38] ",
-    "unpaid": " bg-[#F44336] text-[#F5F0E7] ",
-    "incomplete": " bg-[#FFF8BE] text-[#9D7B40] ",
+    paid: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
+    completed: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
+    successful: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
+    issued: "bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300",
+    pending: "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300",
+    partially_paid: "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300",
+    incomplete: "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300",
+    draft: "bg-soft text-mute",
+    unpaid: "bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300",
+    overdue: "bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300",
+    past_due: "bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300",
+    cancelled: "bg-soft text-mute",
+    canceled: "bg-soft text-mute",
+    void: "bg-soft text-mute",
+    refunded: "bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300",
 };
 
 function formatSafeDate(value) {
@@ -46,23 +58,30 @@ export default async function InvoiceListTable({invoices}) {
           : Array.isArray(invoices?.invoices)
             ? invoices.invoices
             : [];
-    if (invoiceList?.length === 0) return <div className="grid place-content-center p-6 border border-primary-200 bg-white rounded-lg"><EmptyState message={"Opps... No invoices available"} /></div>
+    if (invoiceList?.length === 0) return <div className="grid place-content-center p-6 border border-line bg-card rounded-lg"><EmptyState message={"Oops... No invoices available"} /></div>
 
+    const getInvoiceNumber = (invoice) =>
+        invoice?.invoiceNumber ||
+        invoice?.invoice_number ||
+        (invoice?.id ? `INV-${String(invoice.id).slice(0, 8).toUpperCase()}` : "—");
     const getInvoiceType = (invoice) =>
         String(invoice?.type || invoice?.invoice_reason || "OTHER").trim();
     const getInvoiceDescription = (invoice) =>
         invoice?.description || invoice?.items?.[0]?.description || "—";
+    const getInvoiceAmount = (invoice) =>
+        invoice?.total ?? invoice?.amount ?? invoice?.subtotal ?? 0;
 
     const renderRow = (invoice) => {
         const rawType = getInvoiceType(invoice);
         const typeLower = rawType.toLowerCase();
         const typeLabel = rawType.replace(/_/g, " ").toLowerCase();
+        const statusKey = String(invoice?.status || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
         return (
-            <tr key={invoice.id} className="border-b border-gray-100 text-sm font-mono hover:bg-gray-50 transition-colors last:border-0">
-                <td className="p-4">{invoice.invoiceNumber || invoice.invoice_number || "—"}</td>
+            <tr key={invoice.id} className="border-b border-line text-sm font-mono text-ink hover:bg-soft/60 transition-colors last:border-0">
+                <td className="p-4">{getInvoiceNumber(invoice)}</td>
                 <td className="p-4">
                     <div className="flex items-center space-x-1.5">
-                        <div className="flex items-center justify-center w-8 h-8 rounded-full border border-gray-300 ">
+                        <div className="flex items-center justify-center w-8 h-8 rounded-full border border-line ">
                             {typeLower === "rent" && <span className="text-base w-6 h-6 text-primary bg-secondary-100 rounded-full flex items-center justify-center"><GiReceiveMoney /></span>}
                             {(typeLower === "shortlet" || typeLower === "booking") && <span className="text-base w-6 h-6 text-primary bg-[#C3E5C4] rounded-full flex items-center justify-center "><GiReceiveMoney /></span>}
                             {(typeLower === "service" || typeLower === "maintenance" || typeLower === "service_charge" || typeLower === "utility" || typeLower === "other") && <span className="text-base w-6 h-6 text-primary bg-primary-100 rounded-full flex items-center justify-center "><IoCalendarOutline /></span>}
@@ -70,14 +89,14 @@ export default async function InvoiceListTable({invoices}) {
                         <span className="capitalize">{typeLabel}</span>
                     </div>
                 </td>
-                <td className="p-4 truncate max-w-[150px]" title={getInvoiceDescription(invoice)}>{getInvoiceDescription(invoice)}</td>
-                <td className="p-4">{formatSafeDate(invoice.issuedDate || invoice.createdAt)}</td>
-                <td className="p-4">{formatSafeDate(invoice.dueDate)}</td>
-                <td className="p-4 font-bold">{formatCurrency(invoice.total, invoice.currency || "NGN")}</td>
+                <td className="p-4 truncate max-w-[150px] text-mute" title={getInvoiceDescription(invoice)}>{getInvoiceDescription(invoice)}</td>
+                <td className="p-4 text-mute">{formatSafeDate(invoice.issuedAt || invoice.issuedDate || invoice.createdAt)}</td>
+                <td className="p-4 text-mute">{formatSafeDate(invoice.dueDate)}</td>
+                <td className="p-4 font-bold text-ink">{formatCurrency(getInvoiceAmount(invoice), invoice.currency || "NGN")}</td>
                 <td className="p-4">
                     <div className="flex justify-center">
-                        <span className={`${statusBg[invoice.status?.toLowerCase()] || ""} w-max px-2.5 py-1 rounded-full text-[10px] font-bold uppercase`}>
-                            {invoice.status}
+                        <span className={`${statusBg[statusKey] || "bg-soft text-mute"} w-max px-2.5 py-1 rounded-full text-[10px] font-bold uppercase`}>
+                            {String(invoice.status || "—").replace(/_/g, " ")}
                         </span>
                     </div>
                 </td>
@@ -92,34 +111,35 @@ export default async function InvoiceListTable({invoices}) {
         const rawType = getInvoiceType(invoice);
         const typeLower = rawType.toLowerCase();
         const typeLabel = rawType.replace(/_/g, " ").toLowerCase();
+        const statusKey = String(invoice?.status || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
         return (
-            <div key={invoice.id} className="border-b border-gray-100 p-4 font-mono last:border-0">
+            <div key={invoice.id} className="border-b border-line p-4 font-mono text-ink last:border-0">
                 <div className="flex justify-between items-start mb-3">
-                    <p className="font-bold text-gray-900">{invoice.invoiceNumber || invoice.invoice_number || "—"}</p>
-                    <span className={`${statusBg[invoice.status?.toLowerCase()] || ""} px-2 py-0.5 rounded-full text-[10px] font-bold uppercase`}>
-                        {invoice.status}
+                    <p className="font-bold text-ink">{getInvoiceNumber(invoice)}</p>
+                    <span className={`${statusBg[statusKey] || "bg-soft text-mute"} px-2 py-0.5 rounded-full text-[10px] font-bold uppercase`}>
+                        {String(invoice.status || "—").replace(/_/g, " ")}
                     </span>
                 </div>
                 
                 <div className="flex items-center space-x-2 mb-4">
-                    <div className="flex items-center justify-center w-6 h-6 rounded-full border border-gray-200">
+                    <div className="flex items-center justify-center w-6 h-6 rounded-full border border-line">
                         {typeLower === "rent" && <GiReceiveMoney className="text-sm text-secondary-600" />}
                         {(typeLower === "shortlet" || typeLower === "booking") && <GiReceiveMoney className="text-sm text-green-600" />}
                         {(typeLower === "service" || typeLower === "maintenance" || typeLower === "service_charge" || typeLower === "utility" || typeLower === "other") && <IoCalendarOutline className="text-sm text-primary-600" />}
                     </div>
-                    <span className="capitalize text-xs font-semibold text-gray-700">{typeLabel}</span>
+                    <span className="capitalize text-xs font-semibold text-ink">{typeLabel}</span>
                 </div>
 
-                <p className="text-xs text-gray-500 mb-4 line-clamp-1">{getInvoiceDescription(invoice)}</p>
+                <p className="text-xs text-mute mb-4 line-clamp-1">{getInvoiceDescription(invoice)}</p>
                 
-                <div className="grid grid-cols-2 gap-3 mb-4 bg-gray-50 p-3 rounded-lg text-xs">
+                <div className="grid grid-cols-2 gap-3 mb-4 bg-soft/60 p-3 rounded-lg text-xs">
                     <div className="flex flex-col">
-                        <span className="text-gray-400 uppercase font-bold text-[9px] mb-1">Amount</span>
-                        <span className="font-bold text-gray-900">{formatCurrency(invoice.total, invoice.currency || "NGN")}</span>
+                        <span className="text-mute uppercase font-bold text-[9px] mb-1">Amount</span>
+                        <span className="font-bold text-ink">{formatCurrency(getInvoiceAmount(invoice), invoice.currency || "NGN")}</span>
                     </div>
                     <div className="flex flex-col">
-                        <span className="text-gray-400 uppercase font-bold text-[9px] mb-1">Due Date</span>
-                        <span className="text-gray-700">{formatSafeDate(invoice.dueDate)}</span>
+                        <span className="text-mute uppercase font-bold text-[9px] mb-1">Due Date</span>
+                        <span className="text-ink">{formatSafeDate(invoice.dueDate)}</span>
                     </div>
                 </div>
 

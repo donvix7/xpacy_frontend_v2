@@ -4,6 +4,7 @@ import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DataTable from "@/app/_components/DataTable";
 import EmptyState from "@/app/_components/EmptyState";
 import HeroBand from "@/app/_components/HeroBand";
+import BuildingOptionsMenu from "@/app/_components/BuildingOptionsMenu";
 import { getAllBuildings } from "@/app/_lib/data-services";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
@@ -14,7 +15,7 @@ const headers = [
     { heading: "Floors", center: true },
     { heading: "Units", center: true },
     { heading: "Created" },
-    { heading: "" },
+    { heading: "Options", center: true },
 ];
 
 const formatDate = (value) => {
@@ -40,7 +41,8 @@ const unitsCount = (building) => building?._count?.units ?? "—";
 export default async function PropertyBuildingsPage({ params }) {
     const resolved = await params;
     const propertyId = resolved?.propertyId || resolved?.id;
-    const baseHref = `/dashboard/property-owner/properties/${propertyId}`;
+    const basePath = "/dashboard/property-owner";
+    const baseHref = `${basePath}/properties/${propertyId}`;
 
     const results = await Promise.allSettled([getAllBuildings(propertyId)]);
     const dataErrorMessages = getSettledErrorMessages(results);
@@ -118,13 +120,14 @@ export default async function PropertyBuildingsPage({ params }) {
                 <td className="p-4 text-mute">
                     {formatDate(building.createdAt)}
                 </td>
-                <td className="p-4 text-right">
-                    <Link
-                        href={detailsHref}
-                        className="inline-flex items-center gap-1 rounded-md bg-primary-50 dark:bg-primary-950/40 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary-100 transition-colors"
-                    >
-                        View details
-                    </Link>
+                <td className="p-4 text-center">
+                    <div className="flex justify-center">
+                        <BuildingOptionsMenu
+                            propertyId={propertyId}
+                            buildingId={buildingId}
+                            basePath={basePath}
+                        />
+                    </div>
                 </td>
             </tr>
         );
@@ -151,6 +154,11 @@ export default async function PropertyBuildingsPage({ params }) {
                             {buildingDescription(building)}
                         </p>
                     </div>
+                    <BuildingOptionsMenu
+                        propertyId={propertyId}
+                        buildingId={buildingId}
+                        basePath={basePath}
+                    />
                 </div>
 
                 <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-line pt-3 text-sm">

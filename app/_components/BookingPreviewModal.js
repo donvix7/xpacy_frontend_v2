@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-import { usePathname } from "next/navigation";
+import { useEffect, useMemo, useState, useTransition } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import toast from "react-hot-toast";
 import {
   ArrowUpRight,
   Calendar,
@@ -16,8 +17,10 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { changeBookingStatus } from "@/app/_lib/booking-actions";
 import { getBookingNames } from "@/app/_lib/booking-details";
 import { formatCurrency } from "@/app/_lib/utils";
+import ConfirmDeleteModal from "./ConfirmDeleteModal";
 import Modal from "./Modal";
 import StatusChips from "./StatusChips";
 
@@ -70,12 +73,16 @@ export default function BookingPreviewModal({
   booking,
   onClose,
   enableNombaPayment = false,
+  allowCancel = false,
   onPayWithNomba,
   payingBookingId = "",
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [names, setNames] = useState(null);
   const [loadingNames, setLoadingNames] = useState(false);
+  const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+  const [isCancelling, startCancelTransition] = useTransition();
 
   useEffect(() => {
     let active = true;
@@ -196,6 +203,10 @@ export default function BookingPreviewModal({
   const detailsHref = id
     ? `/dashboard/${scope}/bookings/${encodeURIComponent(id)}`
     : null;
+  const issueInvoiceHref =
+    scope === "facility-manager" && id
+      ? `/admin/issue-invoice/${encodeURIComponent(String(id))}?type=booking&returnTo=${encodeURIComponent(pathname || "/dashboard/facility-manager/bookings")}`
+      : null;
   const invoiceId = String(
     booking.resolvedInvoiceId ||
       booking.invoiceId ||
@@ -212,7 +223,44 @@ export default function BookingPreviewModal({
       String(paymentStatus).toUpperCase()
     ) &&
     Number(total) > 0;
+  const normalizedStatus = String(status || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[- ]/g, "_");
+  const isConfirmedOrActive = ["CONFIRMED", "CHECKED_IN"].includes(
+    normalizedStatus
+  );
+  const canCancel =
+    allowCancel &&
+    Boolean(id) &&
+    ![
+      "CANCELLED",
+      "CANCELED",
+      "CHECKED_OUT",
+      "COMPLETED",
+      "REJECTED",
+      "DECLINED",
+    ].includes(normalizedStatus);
   const isPayingThis = Boolean(id) && payingBookingId === String(id);
+
+  const handleConfirmCancel = () => {
+    if (isConfirmedOrActive) return;
+    startCancelTransition(async () => {
+      try {
+        const res = await changeBookingStatus(String(id), "cancel");
+        if (res?.success) {
+          toast.success("Booking cancelled successfully");
+          setConfirmCancelOpen(false);
+          router.refresh();
+          onClose?.();
+        } else {
+          toast.error(res?.message || "Failed to cancel booking");
+        }
+      } catch (err) {
+        toast.error(err?.message || "An error occurred");
+      }
+    });
+  };
 
   return (
     <Modal.Window
@@ -332,26 +380,57 @@ export default function BookingPreviewModal({
 
         {/* Footer */}
         <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-line px-6 py-4">
-          {canPay &&
-            (invoiceId && typeof onPayWithNomba === "function" ? (
+          <div className="mr-auto flex flex-wrap items-center gap-2">
+            {issueInvoiceHref && (
+              <Link
+                href={issueInvoiceHref}
+                onClick={onClose}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-primary/30 bg-primary/10 px-4 py-2 text-sm font-semibold text-primary transition hover:bg-primary/15"
+              >
+                <Receipt className="h-4 w-4" aria-hidden="true" />
+                Issue invoice
+              </Link>
+            )}
+            {canPay &&
+              (invoiceId && typeof onPayWithNomba === "function" ? (
+                <button
+                  type="button"
+                  disabled={isPayingThis}
+                  onClick={() => void onPayWithNomba(booking)}
+                  className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isPayingThis ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <CreditCard className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  <span>{isPayingThis ? "Starting Nomba..." : "Pay with Nomba"}</span>
+                </button>
+              ) : (
+                <span className="text-xs text-mute">
+                  Awaiting invoice to pay
+                </span>
+              ))}
+            {canCancel && (
               <button
                 type="button"
-                disabled={isPayingThis}
-                onClick={() => void onPayWithNomba(booking)}
-                className="mr-auto inline-flex cursor-pointer items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={isCancelling || isConfirmedOrActive}
+                title={
+                  isConfirmedOrActive
+                    ? "Confirmed bookings cannot be cancelled"
+                    : undefined
+                }
+                onClick={() => {
+                  if (isConfirmedOrActive) return;
+                  setConfirmCancelOpen(true);
+                }}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-red-300 px-4 py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-45 dark:border-red-500/40 dark:text-red-400 dark:hover:bg-red-500/10"
               >
-                {isPayingThis ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <CreditCard className="h-4 w-4" aria-hidden="true" />
-                )}
-                <span>{isPayingThis ? "Starting Nomba..." : "Pay with Nomba"}</span>
+                <X className="h-4 w-4" aria-hidden="true" />
+                Cancel booking
               </button>
-            ) : (
-              <span className="mr-auto text-xs text-mute">
-                Awaiting invoice to pay
-              </span>
-            ))}
+            )}
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -379,6 +458,28 @@ export default function BookingPreviewModal({
           )}
         </footer>
       </div>
+
+      {confirmCancelOpen && (
+        <Modal.Window
+          open={confirmCancelOpen}
+          onClose={() => !isCancelling && setConfirmCancelOpen(false)}
+          hideCloseButton
+          className="max-w-md"
+          ariaLabel="Confirm booking cancellation"
+        >
+          <ConfirmDeleteModal
+            heading="Cancel this booking?"
+            description="Are you sure you want to cancel this booking?"
+            confirmLabel="Cancel booking"
+            cancelLabel="Keep booking"
+            icon={X}
+            variant="danger"
+            onConfirm={handleConfirmCancel}
+            onClose={() => setConfirmCancelOpen(false)}
+            isPending={isCancelling}
+          />
+        </Modal.Window>
+      )}
     </Modal.Window>
   );
 }

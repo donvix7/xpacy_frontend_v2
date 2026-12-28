@@ -28,7 +28,11 @@ import EmptyState from "@/app/_components/EmptyState";
 import HeroBand from "@/app/_components/HeroBand";
 import StatusChips from "@/app/_components/StatusChips";
 import UnitMediaSection from "@/app/_components/UnitMediaSection";
-import { getAllMedia, getSingleListing, getListingById } from "@/app/_lib/data-services";
+import UnitHeroModals from "@/app/_components/UnitHeroModals";
+import UnitInventorySection from "@/app/_components/UnitInventorySection";
+import ReserveDatesButton from "@/app/_components/ReserveDatesButton";
+import UnitBlockedDatesSection from "@/app/_components/UnitBlockedDatesSection";
+import { getAllMedia, getSingleListing, getListingById, getUnitInventory, getUnitUtilityReadings, getUnitBlockedDates } from "@/app/_lib/data-services";
 import { DEFAULT_PROPERTY_IMAGE, getEntityImageUrl } from "@/app/_lib/media-url";
 import { formatCurrency } from "@/app/_lib/utils";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
@@ -359,6 +363,15 @@ export default async function ViewListingDetailsPage({ params }) {
         : [];
 
     const resolvedUnitId = String(listing.unitId || unit?.id || unit?._id || "").trim();
+    const [unitInventory, utilityReadings, unitBlockedDates] = resolvedUnitId
+        ? await Promise.all([
+              getUnitInventory(resolvedUnitId).catch(() => []),
+              getUnitUtilityReadings(resolvedUnitId).catch(() => []),
+              getUnitBlockedDates(resolvedUnitId).catch(() => []),
+          ])
+        : [[], [], []];
+    const listingPagePath = `${baseHref}/listings/${encodeURIComponent(listing.id || listingId)}`;
+    const inventoryUnitLabel = unitNumber !== "—" ? unitNumber : listingTitle;
     const unitSpecificMedia = resolvedUnitId
         ? fetchedPropertyMedia.filter(
               (m) => String(m?.unitId || m?.unit?.id || "").trim() === resolvedUnitId
@@ -403,6 +416,25 @@ export default async function ViewListingDetailsPage({ params }) {
                     .join(" · ")}
                 badge={<StatusChips status={status} />}
                 backgroundImage={heroImage}
+                actions={
+                    resolvedUnitId ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <ReserveDatesButton
+                                unitId={resolvedUnitId}
+                                unitLabel={inventoryUnitLabel}
+                                revalidateTarget={listingPagePath}
+                                initialBlockedDates={unitBlockedDates}
+                            />
+                            <UnitHeroModals
+                                unitId={resolvedUnitId}
+                                unitLabel={inventoryUnitLabel}
+                                revalidateTarget={listingPagePath}
+                                initialReadings={utilityReadings}
+                                canManage
+                            />
+                        </div>
+                    ) : undefined
+                }
                 stats={[
                     { label: "Price", value: price, hint: currency },
                     { label: "Deposit", value: deposit, hint: currency },
@@ -472,6 +504,28 @@ export default async function ViewListingDetailsPage({ params }) {
                 baseHref={baseHref}
                 canManage={false}
             />
+
+            {/* Inventory */}
+            {resolvedUnitId && (
+                <UnitInventorySection
+                    items={unitInventory}
+                    unitId={resolvedUnitId}
+                    unitLabel={inventoryUnitLabel}
+                    revalidateTarget={listingPagePath}
+                    canManage
+                />
+            )}
+
+            {/* Booked / Reserved Dates */}
+            {resolvedUnitId && (
+                <UnitBlockedDatesSection
+                    unitId={resolvedUnitId}
+                    initialBlockedDates={unitBlockedDates}
+                    unitLabel={inventoryUnitLabel}
+                    revalidateTarget={listingPagePath}
+                    canManage
+                />
+            )}
         </div>
     );
 }

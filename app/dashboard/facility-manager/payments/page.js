@@ -4,6 +4,7 @@ import MobileDashboardHeader from "@/app/_components/MobileDashboardHeader";
 import { getInvoiceList } from "@/app/_lib/data-services";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
+import { formatCurrency } from "@/app/_lib/utils";
 import { Suspense } from "react";
 
 function toList(payload) {
@@ -15,9 +16,11 @@ function toList(payload) {
   return [];
 }
 
-const getStatus = (inv) => String(inv?.status || "").toLowerCase();
+const PAID_STATUSES = new Set(["paid", "completed", "success", "successful"]);
+const CLOSED_UNPAID_STATUSES = new Set(["cancelled", "canceled", "void", "refunded"]);
+const getStatus = (inv) => String(inv?.status || "").trim().toLowerCase();
 const parseAmount = (inv) => {
-  const n = parseFloat(inv?.amount ?? inv?.total ?? inv?.total_amount ?? 0);
+  const n = Number(inv?.total ?? inv?.amount ?? inv?.subtotal ?? inv?.total_amount ?? 0);
   return Number.isFinite(n) ? n : 0;
 };
 
@@ -28,8 +31,12 @@ export default async function Page() {
   const list = toList(invoices);
 
   // ---- Hero stats ----------------------------------------------------------
-  const paid = list.filter((inv) => getStatus(inv) === "paid");
-  const pending = list.filter((inv) => getStatus(inv) === "pending");
+  const displayCurrency = list[0]?.currency || "NGN";
+  const paid = list.filter((inv) => PAID_STATUSES.has(getStatus(inv)));
+  const pending = list.filter((inv) => {
+    const status = getStatus(inv);
+    return !PAID_STATUSES.has(status) && !CLOSED_UNPAID_STATUSES.has(status);
+  });
   const overdue = list.filter((inv) =>
     ["overdue", "past_due", "past due"].includes(getStatus(inv)),
   );
@@ -41,13 +48,13 @@ export default async function Page() {
     { label: "Invoices", value: list.length, hint: "All invoices" },
     {
       label: "Collected",
-      value: `₦${collected.toLocaleString()}`,
+      value: formatCurrency(collected, displayCurrency),
       hint: `${paid.length} paid`,
     },
     {
       label: "Outstanding",
-      value: `₦${outstanding.toLocaleString()}`,
-      hint: `${pending.length} pending`,
+      value: formatCurrency(outstanding, displayCurrency),
+      hint: `${pending.length} unpaid`,
     },
     {
       label: "Overdue",

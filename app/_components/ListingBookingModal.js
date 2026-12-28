@@ -105,7 +105,6 @@ function ListingBookingDayPicker({
   // Shared fields
   const [specialRequests, setSpecialRequests] = useState("");
   const [agreedToTerms, setAgreedToTerms] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState("NOMBA");
   const [showCancelPolicyModal, setShowCancelPolicyModal] = useState(false);
   const [pendingCheckoutParams, setPendingCheckoutParams] = useState(null);
   const [pendingCutoffDate, setPendingCutoffDate] = useState(null);
@@ -280,6 +279,10 @@ function ListingBookingDayPicker({
         toast.error("Check-out date must be at least 1 day after check-in");
         return;
       }
+      if (!bookingReason.trim()) {
+        toast.error("Please select the purpose for your booking.");
+        return;
+      }
     }
 
     if (!agreedToTerms) {
@@ -392,8 +395,8 @@ function ListingBookingDayPicker({
       : "Book Inspection";
 
   return (
-    <div className="flex max-h-[88vh] w-full flex-col gap-4 p-6 font-mono text-ink">
-      <div className="text-center">
+    <div className="flex max-h-[88vh] w-full flex-col gap-4 p-5 font-mono text-ink sm:p-6">
+      <div className="border-b border-line pb-3 text-center sm:text-left">
         <p className="font-sans text-lg font-bold text-primary sm:text-xl">
           {modalTitle}
         </p>
@@ -401,325 +404,326 @@ function ListingBookingDayPicker({
       </div>
 
       <form
-        className="flex flex-col gap-4 overflow-y-auto pr-1"
+        className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pr-1"
         onSubmit={handleSubmit}
       >
-        {isFutureAvailableFrom && (
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 font-sans text-xs font-medium text-amber-800 dark:text-amber-200">
-            Available from {format(minSelectableDate, "dd MMM yyyy")} · Earlier dates cannot be booked.
-          </div>
-        )}
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(320px,auto)_1fr] md:items-start">
+          {/* Left column: Calendar & date feedback */}
+          <div className="flex flex-col gap-3">
+            {isFutureAvailableFrom && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 font-sans text-xs font-medium text-amber-800 dark:text-amber-200">
+                Available from {format(minSelectableDate, "dd MMM yyyy")} · Earlier dates cannot be booked.
+              </div>
+            )}
 
-        <div className="flex min-h-[290px] w-full items-center justify-center rounded-xl border border-line bg-surface/50 p-2">
-          {isLoadingDates ? (
-            <SpinnerMini />
-          ) : (
-            <DayPicker
-              animate
-              defaultMonth={minSelectableDate}
-              mode={isInspection ? "single" : "range"}
-              excludeDisabled={!isInspection}
-              selected={selected}
-              onSelect={(val) => {
-                if (isInspection) {
-                  if (val) {
-                    if (isBefore(startOfDay(val), minSelectableDate)) {
-                      toast.error(
-                        isFutureAvailableFrom
-                          ? `This listing is available from ${format(minSelectableDate, "dd MMM yyyy")}.`
-                          : "You cannot select a past date."
-                      );
-                      return;
+            <div className="flex min-h-[300px] shrink-0 justify-center overflow-x-auto rounded-xl border border-line bg-surface/50 p-3">
+              {isLoadingDates ? (
+                <div className="flex items-center justify-center">
+                  <SpinnerMini />
+                </div>
+              ) : (
+                <DayPicker
+                  animate
+                  defaultMonth={minSelectableDate}
+                  mode={isInspection ? "single" : "range"}
+                  excludeDisabled={!isInspection}
+                  selected={selected}
+                  onSelect={(val) => {
+                    if (isInspection) {
+                      if (val) {
+                        if (isBefore(startOfDay(val), minSelectableDate)) {
+                          toast.error(
+                            isFutureAvailableFrom
+                              ? `This listing is available from ${format(minSelectableDate, "dd MMM yyyy")}.`
+                              : "You cannot select a past date."
+                          );
+                          return;
+                        }
+                        if (
+                          maxSelectableDate &&
+                          isAfter(startOfDay(val), maxSelectableDate)
+                        ) {
+                          toast.error(
+                            `This listing is only available until ${format(maxSelectableDate, "dd MMM yyyy")}.`
+                          );
+                          return;
+                        }
+                        if (isDateUnavailable(val, calendarConstraints)) {
+                          toast.error(
+                            "You cannot select a date that is unavailable or already booked."
+                          );
+                          return;
+                        }
+                      }
+                      setSelected(val);
+                    } else {
+                      const range = val;
+                      if (
+                        range?.from &&
+                        isBefore(startOfDay(range.from), minSelectableDate)
+                      ) {
+                        toast.error(
+                          isFutureAvailableFrom
+                            ? `This listing is available from ${format(minSelectableDate, "dd MMM yyyy")}.`
+                            : "You cannot select a past date."
+                        );
+                        return;
+                      }
+                      if (
+                        range?.from &&
+                        range?.to &&
+                        rangeContainsUnavailableDate(
+                          range.from,
+                          range.to,
+                          calendarConstraints
+                        )
+                      ) {
+                        toast.error(
+                          isFutureAvailableFrom
+                            ? `Dates must be on or after ${format(minSelectableDate, "dd MMM yyyy")} and exclude unavailable or already booked dates.`
+                            : "You cannot select a range that includes unavailable or already booked dates."
+                        );
+                        return;
+                      }
+                      setSelected(range);
                     }
-                    if (
-                      maxSelectableDate &&
-                      isAfter(startOfDay(val), maxSelectableDate)
-                    ) {
-                      toast.error(
-                        `This listing is only available until ${format(maxSelectableDate, "dd MMM yyyy")}.`
-                      );
-                      return;
-                    }
-                    if (isDateUnavailable(val, calendarConstraints)) {
-                      toast.error(
-                        "You cannot select a date that is unavailable or already booked."
-                      );
-                      return;
-                    }
-                  }
-                  setSelected(val);
-                } else {
-                  const range = val;
-                  if (
-                    range?.from &&
-                    isBefore(startOfDay(range.from), minSelectableDate)
-                  ) {
-                    toast.error(
-                      isFutureAvailableFrom
-                        ? `This listing is available from ${format(minSelectableDate, "dd MMM yyyy")}.`
-                        : "You cannot select a past date."
-                    );
-                    return;
-                  }
-                  if (
-                    range?.from &&
-                    range?.to &&
-                    rangeContainsUnavailableDate(
-                      range.from,
-                      range.to,
-                      calendarConstraints
-                    )
-                  ) {
-                    toast.error(
-                      isFutureAvailableFrom
-                        ? `Dates must be on or after ${format(minSelectableDate, "dd MMM yyyy")} and exclude unavailable or already booked dates.`
-                        : "You cannot select a range that includes unavailable or already booked dates."
-                    );
-                    return;
-                  }
-                  setSelected(range);
-                }
-              }}
-              disabled={disabledDays}
-              modifiers={{ unavailable: unavailableDates }}
-              modifiersClassNames={{
-                unavailable:
-                  "line-through opacity-45 text-red-500/80 dark:text-red-400/80",
-              }}
-            />
-          )}
-        </div>
-
-        {(unavailableDates.length > 0 || maxSelectableDate) && (
-          <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-mute">
-            {unavailableDates.length > 0 && (
-              <span className="inline-flex items-center gap-1.5">
-                <span className="inline-block line-through font-semibold text-red-500/80 dark:text-red-400/80">
-                  12
-                </span>
-                <span>Unavailable / booked dates are disabled</span>
-              </span>
-            )}
-            {maxSelectableDate && (
-              <span>
-                Available until {format(maxSelectableDate, "dd MMM yyyy")}
-              </span>
-            )}
-          </div>
-        )}
-
-        {isInspection && selected && (
-          <div className="rounded-xl border border-line bg-soft/60 px-3.5 py-2.5 text-xs text-ink">
-            <span className="font-semibold">Selected inspection date:</span>{" "}
-            {format(selected, "EEE, dd MMM yyyy")}
-          </div>
-        )}
-
-        {!isInspection && selected?.from && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-soft/60 px-3.5 py-2.5 text-xs text-ink">
-            <span>
-              {format(selected.from, "dd MMM yyyy")}
-              {selected.to
-                ? ` → ${format(selected.to, "dd MMM yyyy")}`
-                : " → Select check-out"}
-            </span>
-            {nightsCount > 0 && (
-              <span className="font-semibold text-primary">
-                {nightsCount} {nightsCount === 1 ? "night" : "nights"}
-                {estimatedTotal ? ` · ${estimatedTotal}` : ""}
-              </span>
-            )}
-          </div>
-        )}
-
-        {isShortlet ? (
-          <>
-            {Number(price) > 0 && (
-              <label className="flex flex-col gap-1.5 text-xs text-mute">
-                Payment provider
-                <select
-                  value={paymentMethod}
-                  onChange={(event) => setPaymentMethod(event.target.value)}
-                  className="rounded-lg border border-line bg-card px-3 py-2.5 text-sm text-ink focus:border-primary focus:outline-none"
-                >
-                  <option value="NOMBA">Nomba</option>
-                  <option value="PAYSTACK">Paystack</option>
-                </select>
-                <span className="text-[11px] leading-relaxed">
-                  Your stay is confirmed after the payment provider verifies payment.
-                </span>
-              </label>
-            )}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="booking-adults" className="text-xs text-mute">
-                  Adults
-                </label>
-                <input
-                  id="booking-adults"
-                  type="number"
-                  min={1}
-                  value={adults}
-                  onChange={(e) => setAdults(e.target.value)}
-                  className="rounded-lg border border-line bg-card px-3 py-2.5 text-sm text-ink focus:border-primary focus:outline-none"
+                  }}
+                  disabled={disabledDays}
+                  modifiers={{ unavailable: unavailableDates }}
+                  modifiersClassNames={{
+                    unavailable:
+                      "line-through opacity-45 text-red-500/80 dark:text-red-400/80",
+                  }}
                 />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="booking-children" className="text-xs text-mute">
-                  Children
-                </label>
-                <input
-                  id="booking-children"
-                  type="number"
-                  min={0}
-                  value={children}
-                  onChange={(e) => setChildren(e.target.value)}
-                  className="rounded-lg border border-line bg-card px-3 py-2.5 text-sm text-ink focus:border-primary focus:outline-none"
-                />
-              </div>
+              )}
             </div>
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="booking-reason" className="text-xs text-mute">
-                Reason for booking
-              </label>
-              <select
-                id="booking-reason"
-                name="bookingReason"
-                value={bookingReason}
-                onChange={(e) => setBookingReason(e.target.value)}
-                className="rounded-lg border border-line bg-card px-3 py-3 text-sm text-ink focus:border-primary focus:outline-none"
-              >
-                <option value="">Please choose the reason for booking</option>
-                {BOOKING_REASON_OPTIONS.map((option) => (
-                  <option value={option} key={option}>
-                    {option}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="inspection-slot" className="text-xs text-mute">
-                Preferred inspection time
-              </label>
-              <select
-                id="inspection-slot"
-                value={inspectionSlot}
-                onChange={(e) => setInspectionSlot(e.target.value)}
-                className="rounded-lg border border-line bg-card px-3 py-2.5 text-sm text-ink focus:border-primary focus:outline-none"
-              >
-                {INSPECTION_SLOTS.map((slot) => (
-                  <option key={slot.id} value={slot.id}>
-                    {slot.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {isBuy ? (
-              <div className="flex flex-col gap-1.5">
-                <label htmlFor="purchase-financing" className="text-xs text-mute">
-                  Purchase / financing preference
-                </label>
-                <select
-                  id="purchase-financing"
-                  value={financingOption}
-                  onChange={(e) => setFinancingOption(e.target.value)}
-                  className="rounded-lg border border-line bg-card px-3 py-2.5 text-sm text-ink focus:border-primary focus:outline-none"
-                >
-                  {PURCHASE_FINANCING_OPTIONS.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </select>
+            {(unavailableDates.length > 0 || maxSelectableDate) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-mute">
+                {unavailableDates.length > 0 && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-block line-through font-semibold text-red-500/80 dark:text-red-400/80">
+                      12
+                    </span>
+                    <span>Unavailable / booked dates are disabled</span>
+                  </span>
+                )}
+                {maxSelectableDate && (
+                  <span>
+                    Available until {format(maxSelectableDate, "dd MMM yyyy")}
+                  </span>
+                )}
               </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="flex flex-col gap-1.5">
-                  <span className="text-xs text-mute">Rent payment plan</span>
-                  <div className="inline-flex rounded-lg border border-line bg-soft/60 p-1">
-                    {[
-                      { id: "yearly", label: "Yearly" },
-                      { id: "monthly", label: "Monthly" },
-                    ].map((plan) => (
-                      <button
-                        key={plan.id}
-                        type="button"
-                        onClick={() => setRentPaymentPlan(plan.id)}
-                        className={`flex-1 cursor-pointer rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-                          rentPaymentPlan === plan.id
-                            ? "bg-primary text-white"
-                            : "text-ink hover:bg-card"
-                        }`}
-                      >
-                        {plan.label}
-                      </button>
-                    ))}
+            )}
+
+            {isInspection && selected && (
+              <div className="rounded-xl border border-line bg-soft/60 px-3.5 py-2.5 text-xs text-ink">
+                <span className="font-semibold">Selected inspection date:</span>{" "}
+                {format(selected, "EEE, dd MMM yyyy")}
+              </div>
+            )}
+
+            {!isInspection && selected?.from && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-soft/60 px-3.5 py-2.5 text-xs text-ink">
+                <span>
+                  {format(selected.from, "dd MMM yyyy")}
+                  {selected.to
+                    ? ` → ${format(selected.to, "dd MMM yyyy")}`
+                    : " → Select check-out"}
+                </span>
+                {nightsCount > 0 && (
+                  <span className="font-semibold text-primary">
+                    {nightsCount} {nightsCount === 1 ? "night" : "nights"}
+                    {estimatedTotal ? ` · ${estimatedTotal}` : ""}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Right column: Input fields */}
+          <div className="flex min-w-0 flex-col gap-4">
+            {isShortlet ? (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="booking-adults" className="text-xs text-mute">
+                      Adults
+                    </label>
+                    <input
+                      id="booking-adults"
+                      type="number"
+                      min={1}
+                      value={adults}
+                      onChange={(e) => setAdults(e.target.value)}
+                      className="rounded-lg border border-line bg-card px-3 py-2.5 text-sm text-ink focus:border-primary focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="booking-children" className="text-xs text-mute">
+                      Children
+                    </label>
+                    <input
+                      id="booking-children"
+                      type="number"
+                      min={0}
+                      value={children}
+                      onChange={(e) => setChildren(e.target.value)}
+                      className="rounded-lg border border-line bg-card px-3 py-2.5 text-sm text-ink focus:border-primary focus:outline-none"
+                    />
                   </div>
                 </div>
+
                 <div className="flex flex-col gap-1.5">
-                  <label htmlFor="rent-movein" className="text-xs text-mute">
-                    Expected move-in (optional)
+                  <label htmlFor="booking-reason" className="text-xs text-mute">
+                    Purpose of booking <span className="text-red-500">*</span>
                   </label>
-                  <input
-                    id="rent-movein"
-                    type="date"
-                    min={format(minSelectableDate, "yyyy-MM-dd")}
-                    value={preferredMoveIn}
-                    onChange={(e) => setPreferredMoveIn(e.target.value)}
-                    className="rounded-lg border border-line bg-card px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none"
-                  />
+                  <select
+                    id="booking-reason"
+                    name="bookingReason"
+                    required
+                    value={bookingReason}
+                    onChange={(e) => setBookingReason(e.target.value)}
+                    className="rounded-lg border border-line bg-card px-3 py-3 text-sm text-ink focus:border-primary focus:outline-none"
+                  >
+                    <option value="">Please choose the purpose for booking</option>
+                    {BOOKING_REASON_OPTIONS.map((option) => (
+                      <option value={option} key={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
                 </div>
+              </>
+            ) : (
+              <>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="inspection-slot" className="text-xs text-mute">
+                    Preferred inspection time
+                  </label>
+                  <select
+                    id="inspection-slot"
+                    value={inspectionSlot}
+                    onChange={(e) => setInspectionSlot(e.target.value)}
+                    className="rounded-lg border border-line bg-card px-3 py-2.5 text-sm text-ink focus:border-primary focus:outline-none"
+                  >
+                    {INSPECTION_SLOTS.map((slot) => (
+                      <option key={slot.id} value={slot.id}>
+                        {slot.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {isBuy ? (
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="purchase-financing" className="text-xs text-mute">
+                      Purchase / financing preference
+                    </label>
+                    <select
+                      id="purchase-financing"
+                      value={financingOption}
+                      onChange={(e) => setFinancingOption(e.target.value)}
+                      className="rounded-lg border border-line bg-card px-3 py-2.5 text-sm text-ink focus:border-primary focus:outline-none"
+                    >
+                      {PURCHASE_FINANCING_OPTIONS.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-xs text-mute">Rent payment plan</span>
+                      <div className="inline-flex rounded-lg border border-line bg-soft/60 p-1">
+                        {[
+                          { id: "yearly", label: "Yearly" },
+                          { id: "monthly", label: "Monthly" },
+                        ].map((plan) => (
+                          <button
+                            key={plan.id}
+                            type="button"
+                            onClick={() => setRentPaymentPlan(plan.id)}
+                            className={`flex-1 cursor-pointer rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
+                              rentPaymentPlan === plan.id
+                                ? "bg-primary text-white"
+                                : "text-ink hover:bg-card"
+                            }`}
+                          >
+                            {plan.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <label htmlFor="rent-movein" className="text-xs text-mute">
+                        Expected move-in (optional)
+                      </label>
+                      <input
+                        id="rent-movein"
+                        type="date"
+                        min={format(minSelectableDate, "yyyy-MM-dd")}
+                        value={preferredMoveIn}
+                        onChange={(e) => setPreferredMoveIn(e.target.value)}
+                        className="rounded-lg border border-line bg-card px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="booking-requests" className="text-xs text-mute">
+                {isBuy
+                  ? "Buyer offer or questions (optional)"
+                  : isInspection
+                    ? "Notes for the agent (optional)"
+                    : "Special requests (optional)"}
+              </label>
+              <input
+                id="booking-requests"
+                type="text"
+                value={specialRequests}
+                onChange={(e) => setSpecialRequests(e.target.value)}
+                placeholder={
+                  isBuy
+                    ? "Questions about title, survey, or offer price..."
+                    : isInspection
+                      ? "Questions or preferred contact note..."
+                      : "Any arrival notes or requests"
+                }
+                className="rounded-lg border border-line bg-card px-3 py-2.5 text-sm text-ink placeholder:text-mute focus:border-primary focus:outline-none"
+              />
+            </div>
+
+            {isShortlet && Number(price) > 0 && (
+              <div className="rounded-xl border border-line bg-soft/40 px-3.5 py-2.5 font-sans text-xs text-mute">
+                After submitting, you can complete payment via <strong className="text-ink">Nomba</strong> from <strong className="text-ink">My Bookings</strong> in your dashboard once your invoice is issued.
               </div>
             )}
-          </>
-        )}
 
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="booking-requests" className="text-xs text-mute">
-            {isBuy
-              ? "Buyer offer or questions (optional)"
-              : isInspection
-                ? "Notes for the agent (optional)"
-                : "Special requests (optional)"}
-          </label>
-          <input
-            id="booking-requests"
-            type="text"
-            value={specialRequests}
-            onChange={(e) => setSpecialRequests(e.target.value)}
-            placeholder={
-              isBuy
-                ? "Questions about title, survey, or offer price..."
-                : isInspection
-                  ? "Questions or preferred contact note..."
-                  : "Any arrival notes or requests"
-            }
-            className="rounded-lg border border-line bg-card px-3 py-2.5 text-sm text-ink placeholder:text-mute focus:border-primary focus:outline-none"
-          />
+            <div className="pt-1">
+              <CustomCheckbox
+                labelSize="text-xs sm:text-sm"
+                checked={agreedToTerms}
+                onChange={(e) => setAgreedToTerms(e.target.checked)}
+                label={
+                  <p>
+                    I agree to the{" "}
+                    <Link href="/terms" className="font-bold text-primary hover:underline">
+                      Terms and Conditions
+                    </Link>
+                  </p>
+                }
+              />
+            </div>
+          </div>
         </div>
 
-        <div className="pt-1">
-          <CustomCheckbox
-            labelSize="text-xs sm:text-sm"
-            checked={agreedToTerms}
-            onChange={(e) => setAgreedToTerms(e.target.checked)}
-            label={
-              <p>
-                I agree to the{" "}
-                <Link href="/terms" className="font-bold text-primary hover:underline">
-                  Terms and Conditions
-                </Link>
-              </p>
-            }
-          />
-        </div>
-
-        <div className="flex items-center justify-between gap-3 pt-1">
+        <div className="flex items-center justify-between gap-3 border-t border-line pt-4">
           <button
             type="button"
             onClick={onClose}
@@ -750,7 +754,7 @@ function ListingBookingDayPicker({
           cancellationPolicy={cancellationPolicy}
           isInspection={false}
           isPending={isPending}
-          continueLabel="Continue to payment"
+          continueLabel="Continue to booking"
         />
       )}
     </div>
@@ -804,7 +808,7 @@ export default function ListingBookingModal({
         </button>
       </Modal.Open>
 
-      <Modal.Window name="booking" className="max-w-[500px]">
+      <Modal.Window name="booking" className="max-w-4xl">
         <ListingBookingDayPicker
           listingId={listingId}
           unitId={unitId}

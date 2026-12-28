@@ -16,17 +16,63 @@ function readMetric(item, key) {
     return Number(item[key] || 0);
 }
 
+const PAID_STATUSES = new Set(["paid", "completed", "success", "successful"]);
+const CLOSED_UNPAID_STATUSES = new Set(["cancelled", "canceled", "void", "refunded"]);
+const SERVICE_TYPES = new Set(["maintenance", "service_charge", "utility", "service"]);
+const BOOKING_TYPES = new Set(["booking", "shortlet"]);
+
+function readAmount(item) {
+    const n = Number(item?.total ?? item?.amount ?? item?.subtotal ?? item?.total_amount ?? 0);
+    return Number.isFinite(n) ? n : 0;
+}
+
 export default async function InvoiceSummary({ invoices = [] }) {
     const invoiceList = Array.isArray(invoices) ? invoices.filter(Boolean) : [];
+    const displayCurrency = invoiceList[0]?.currency || "NGN";
+
+    const hasLegacySummary = invoiceList.some(
+        (item) =>
+            item &&
+            typeof item === "object" &&
+            ("total_paid" in item || "total_unpaid" in item || "totals_by_reasons" in item)
+    );
 
     const sum = (list, key) =>
         list.reduce((acc, curr) => acc + readMetric(curr, key), 0);
 
-    const totalPaid = sum(invoiceList, "total_paid");
-    const totalUnpaid = sum(invoiceList, "total_unpaid");
-    const totalServices = sum(invoiceList, "totals_by_reasons.services");
-    const totalShortlets = sum(invoiceList, "totals_by_reasons.shortlets");
-    const totalRent = sum(invoiceList, "totals_by_reasons.rent");
+    let totalPaid = 0;
+    let totalUnpaid = 0;
+    let totalServices = 0;
+    let totalShortlets = 0;
+    let totalRent = 0;
+
+    if (hasLegacySummary) {
+        totalPaid = sum(invoiceList, "total_paid");
+        totalUnpaid = sum(invoiceList, "total_unpaid");
+        totalServices = sum(invoiceList, "totals_by_reasons.services");
+        totalShortlets = sum(invoiceList, "totals_by_reasons.shortlets");
+        totalRent = sum(invoiceList, "totals_by_reasons.rent");
+    } else {
+        for (const item of invoiceList) {
+            const amount = readAmount(item);
+            const status = String(item?.status || "").trim().toLowerCase();
+            const type = String(item?.type || item?.invoice_reason || "").trim().toLowerCase();
+
+            if (PAID_STATUSES.has(status)) {
+                totalPaid += amount;
+            } else if (!CLOSED_UNPAID_STATUSES.has(status)) {
+                totalUnpaid += amount;
+            }
+
+            if (SERVICE_TYPES.has(type)) {
+                totalServices += amount;
+            } else if (BOOKING_TYPES.has(type)) {
+                totalShortlets += amount;
+            } else if (type === "rent") {
+                totalRent += amount;
+            }
+        }
+    }
 
     const paidShare =
         totalPaid + totalUnpaid > 0
@@ -37,7 +83,7 @@ export default async function InvoiceSummary({ invoices = [] }) {
         {
             label: "Total Paid",
             hint: "Settled invoices collected",
-            value: formatCurrency(totalPaid),
+            value: formatCurrency(totalPaid, displayCurrency),
             icon: <IoCardOutline size={18} aria-hidden="true" />,
             badgeClass:
                 "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
@@ -45,7 +91,7 @@ export default async function InvoiceSummary({ invoices = [] }) {
         {
             label: "Unpaid",
             hint: "Outstanding & overdue balance",
-            value: formatCurrency(totalUnpaid),
+            value: formatCurrency(totalUnpaid, displayCurrency),
             icon: <FaHandshake size={18} aria-hidden="true" />,
             badgeClass:
                 "bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300",
@@ -53,15 +99,15 @@ export default async function InvoiceSummary({ invoices = [] }) {
         {
             label: "Services",
             hint: "Maintenance & service charges",
-            value: formatCurrency(totalServices),
+            value: formatCurrency(totalServices, displayCurrency),
             icon: <FaUsers size={18} aria-hidden="true" />,
             badgeClass:
                 "bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300",
         },
         {
-            label: "Shortlets",
-            hint: "Shortlet stay invoices",
-            value: formatCurrency(totalShortlets),
+            label: "Bookings",
+            hint: "Booking & shortlet invoices",
+            value: formatCurrency(totalShortlets, displayCurrency),
             icon: <FaHouse size={18} aria-hidden="true" />,
             badgeClass:
                 "bg-violet-100 text-violet-700 dark:bg-violet-950/40 dark:text-violet-300",
@@ -69,7 +115,7 @@ export default async function InvoiceSummary({ invoices = [] }) {
         {
             label: "Rent",
             hint: "Lease & rent invoices",
-            value: formatCurrency(totalRent),
+            value: formatCurrency(totalRent, displayCurrency),
             icon: <FaTag size={18} aria-hidden="true" />,
             badgeClass:
                 "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300",

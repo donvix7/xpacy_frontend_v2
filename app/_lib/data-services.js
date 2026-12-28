@@ -640,28 +640,59 @@ export async function getInvoiceById(id) {
   }
 }
 
-export async function getAllInvoices(organizationId, passedToken, limit = 10000) {
+export async function getAllInvoices(organizationId, passedToken, limit = 20, page = 1) {
   const token = await getRawToken(passedToken);
   if (!token) return [];
   try {
-    const params = new URLSearchParams({ page: "1", limit: String(limit), sortBy: "createdAt", sortOrder: "desc" });
-    if (organizationId) params.set("organizationId", organizationId);
-    const response = await safeFetch(
-      `${SERVICE_URL}/invoices?${params.toString()}`,
-      {
-        method: "GET",
-        headers: { Authorization: `Bearer ${token}` },
-      }
-    );
+    const cookieStore = await cookies();
+    const rawOrgId = String(
+      organizationId ||
+        cookieStore.get("organizationId")?.value ||
+        cookieStore.get("organization_id")?.value ||
+        ""
+    ).trim();
+    const resolvedOrgId =
+      rawOrgId && rawOrgId !== "undefined" && rawOrgId !== "null"
+        ? rawOrgId
+        : "";
+    const parsedPage = Number(page);
+    const safePage = Number.isFinite(parsedPage) && parsedPage > 0 ? Math.floor(parsedPage) : 1;
+    const parsedLimit = Number(limit);
+    const safeLimit =
+      Number.isFinite(parsedLimit) && parsedLimit > 0
+        ? Math.min(Math.floor(parsedLimit), 100)
+        : 20;
+    if (!resolvedOrgId) return [];
+    const endpoint = `https://services.xpacy.com/api/v1/invoices?organizationId=${encodeURIComponent(resolvedOrgId)}&page=${safePage}&limit=${safeLimit}&sortBy=createdAt&sortOrder=desc`;
+    const response = await safeFetch(endpoint, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+      cache: "no-store",
+    });
+    console.log(response)
+
+
     await ensureApiSuccess(response, "getAllInvoices");
-    return await response.json();
+    const payload = await safeJson(response);
+
+    if (Array.isArray(payload)) return payload;
+    if (Array.isArray(payload?.data)) return payload.data;
+    if (Array.isArray(payload?.data?.data)) return payload.data.data;
+    if (Array.isArray(payload?.data?.items)) return payload.data.items;
+    if (Array.isArray(payload?.data?.invoices)) return payload.data.invoices;
+    if (Array.isArray(payload?.items)) return payload.items;
+    if (Array.isArray(payload?.invoices)) return payload.invoices;
+    return [];
   } catch (error) {
     throw toDataServiceError(error, "getAllInvoices");
   }
 }
 
-export async function getInvoiceList() {
-  return []
+export async function getInvoiceList(organizationId, passedToken, limit = 20, page = 1) {
+  return getAllInvoices(organizationId, passedToken, limit, page);
 }
 
 export async function getPaymentById(id) {
@@ -846,6 +877,140 @@ export async function getUnitById(id) {
     return data || null;
   } catch (error) {
     throw toDataServiceError(error, "getUnitById");
+  }
+}
+
+export async function getUnitInventory(
+  unitId,
+  { page = 1, limit = 20, sortBy = "createdAt", sortOrder = "desc" } = {}
+) {
+  const token = await getRawToken();
+  const cleanUnitId = String(unitId || "").trim();
+  if (!token || !cleanUnitId) return [];
+  try {
+    const parsedPage = Number(page);
+    const safePage = Number.isFinite(parsedPage) && parsedPage > 0 ? Math.floor(parsedPage) : 1;
+    const parsedLimit = Number(limit);
+    const safeLimit =
+      Number.isFinite(parsedLimit) && parsedLimit > 0
+        ? Math.min(Math.floor(parsedLimit), 100)
+        : 20;
+    const endpoint = `https://services.xpacy.com/api/v1/units/${encodeURIComponent(cleanUnitId)}/inventory?page=${safePage}&limit=${safeLimit}&sortBy=${encodeURIComponent(sortBy)}&sortOrder=${encodeURIComponent(sortOrder)}`;
+    const response = await safeFetch(endpoint, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+      cache: "no-store",
+    });
+    await ensureApiSuccess(response, "getUnitInventory");
+    const payload = await safeJson(response);
+
+    if (Array.isArray(payload)) return payload;
+    if (Array.isArray(payload?.data)) return payload.data;
+    if (Array.isArray(payload?.data?.data)) return payload.data.data;
+    if (Array.isArray(payload?.data?.items)) return payload.data.items;
+    if (Array.isArray(payload?.data?.inventory)) return payload.data.inventory;
+    if (Array.isArray(payload?.items)) return payload.items;
+    if (Array.isArray(payload?.inventory)) return payload.inventory;
+    return [];
+  } catch (error) {
+    throw toDataServiceError(error, "getUnitInventory");
+  }
+}
+
+export async function getUnitUtilityReadings(
+  unitId,
+  { page = 1, limit = 20, sortBy = "createdAt", sortOrder = "desc", dateFrom = "", dateTo = "" } = {}
+) {
+  const token = await getRawToken();
+  const cleanUnitId = String(unitId || "").trim();
+  if (!token || !cleanUnitId) return [];
+  try {
+    const parsedPage = Number(page);
+    const safePage = Number.isFinite(parsedPage) && parsedPage > 0 ? Math.floor(parsedPage) : 1;
+    const parsedLimit = Number(limit);
+    const safeLimit =
+      Number.isFinite(parsedLimit) && parsedLimit > 0
+        ? Math.min(Math.floor(parsedLimit), 100)
+        : 20;
+    const params = new URLSearchParams({
+      page: String(safePage),
+      limit: String(safeLimit),
+      sortBy: String(sortBy || "createdAt"),
+      sortOrder: String(sortOrder || "desc"),
+    });
+    if (dateFrom && String(dateFrom).trim()) params.set("dateFrom", String(dateFrom).trim());
+    if (dateTo && String(dateTo).trim()) params.set("dateTo", String(dateTo).trim());
+    const endpoint = `https://services.xpacy.com/api/v1/units/${encodeURIComponent(cleanUnitId)}/utility-readings?${params.toString()}`;
+    const response = await safeFetch(endpoint, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+      cache: "no-store",
+    });
+    await ensureApiSuccess(response, "getUnitUtilityReadings");
+    const payload = await safeJson(response);
+    if (Array.isArray(payload)) return payload;
+    if (Array.isArray(payload?.data)) return payload.data;
+    if (Array.isArray(payload?.data?.data)) return payload.data.data;
+    if (Array.isArray(payload?.data?.items)) return payload.data.items;
+    if (Array.isArray(payload?.data?.readings)) return payload.data.readings;
+    if (Array.isArray(payload?.items)) return payload.items;
+    if (Array.isArray(payload?.readings)) return payload.readings;
+    return [];
+  } catch (error) {
+    throw toDataServiceError(error, "getUnitUtilityReadings");
+  }
+}
+
+export async function getUnitBlockedDates(
+  unitId,
+  { page = 1, limit = 20, sortBy = "createdAt", sortOrder = "desc", from = "", to = "" } = {}
+) {
+  const token = await getRawToken();
+  const cleanUnitId = String(unitId || "").trim();
+  if (!token || !cleanUnitId) return [];
+  try {
+    const parsedPage = Number(page);
+    const safePage = Number.isFinite(parsedPage) && parsedPage > 0 ? Math.floor(parsedPage) : 1;
+    const parsedLimit = Number(limit);
+    const safeLimit =
+      Number.isFinite(parsedLimit) && parsedLimit > 0
+        ? Math.min(Math.floor(parsedLimit), 100)
+        : 20;
+    const params = new URLSearchParams({
+      page: String(safePage),
+      limit: String(safeLimit),
+      sortBy: String(sortBy || "createdAt"),
+      sortOrder: String(sortOrder || "desc"),
+    });
+    if (from && String(from).trim()) params.set("from", String(from).trim());
+    if (to && String(to).trim()) params.set("to", String(to).trim());
+    const endpoint = `https://services.xpacy.com/api/v1/units/${encodeURIComponent(cleanUnitId)}/blocked-dates?${params.toString()}`;
+    const response = await safeFetch(endpoint, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+      cache: "no-store",
+    });
+    await ensureApiSuccess(response, "getUnitBlockedDates");
+    const payload = await safeJson(response);
+    if (Array.isArray(payload)) return payload;
+    if (Array.isArray(payload?.data)) return payload.data;
+    if (Array.isArray(payload?.data?.data)) return payload.data.data;
+    if (Array.isArray(payload?.data?.items)) return payload.data.items;
+    if (Array.isArray(payload?.data?.blockedDates)) return payload.data.blockedDates;
+    if (Array.isArray(payload?.items)) return payload.items;
+    if (Array.isArray(payload?.blockedDates)) return payload.blockedDates;
+    return [];
+  } catch (error) {
+    throw toDataServiceError(error, "getUnitBlockedDates");
   }
 }
 

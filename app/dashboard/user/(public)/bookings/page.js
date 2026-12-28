@@ -80,6 +80,7 @@ export default async function BookingList({ bookings }) {
             readOnly={true}
             hideAdminLinks={true}
             enableNombaPayment={true}
+            allowCancel={true}
           />
         )}
       </DashboardGridItem>

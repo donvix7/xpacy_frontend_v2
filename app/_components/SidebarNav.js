@@ -16,7 +16,7 @@ import { TbBuilding, TbBuildingCommunity, TbFileText, TbHelp, TbReportAnalytics,
 import { HiOutlineClipboardList } from "react-icons/hi";
 import { BsStack, BsTools } from "react-icons/bs";
 import { GiPayMoney, GiTakeMyMoney } from "react-icons/gi";
-import { MdInventory2, MdOutlineReport } from "react-icons/md";
+import { MdInventory2, MdOutlineReceipt, MdOutlineReport } from "react-icons/md";
 
 
 export default function SidebarNav({
@@ -364,6 +364,11 @@ export default function SidebarNav({
             text: "Expenses",
             link: "/dashboard/facility-manager/expenses",
             icon: <FaWallet />
+        },
+        {
+            text: "Invoices",
+            link: "/dashboard/facility-manager/invoices",
+            icon: <MdOutlineReceipt className="w-5 h-5" />
         },
         {
             text: "Payments",

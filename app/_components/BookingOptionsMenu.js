@@ -50,7 +50,11 @@ const CancelBookingModal = ({ bookingId, onClose }) => {
 export default function BookingOptionsMenu({
     id,
     readOnly = false,
+    allowCancel = false,
+    bookingStatus = "",
     onPreview,
+    showCompletePayment = false,
+    canCompletePayment = false,
     onPayWithNomba,
     hideAdminLinks = false,
 }) {
@@ -59,6 +63,28 @@ export default function BookingOptionsMenu({
     const encodedId = id ? encodeURIComponent(String(id)) : "";
     const returnTo = pathname || `/dashboard/${role}/bookings`;
     const encodedReturnTo = encodeURIComponent(returnTo);
+    const normalizedStatus = String(bookingStatus || "")
+        .trim()
+        .toUpperCase()
+        .replace(/[- ]/g, "_");
+    const isConfirmedOrActive = ["CONFIRMED", "CHECKED_IN"].includes(
+        normalizedStatus
+    );
+    const isCancellable =
+        Boolean(encodedId) &&
+        !["CANCELLED", "CANCELED", "CHECKED_OUT", "COMPLETED", "REJECTED", "DECLINED"].includes(
+            normalizedStatus
+        );
+    const isFacilityManager = role === "facility-manager";
+    const showIssueInvoice =
+        Boolean(encodedId) &&
+        (isFacilityManager || (!hideAdminLinks && !readOnly));
+    const showCancelAction =
+        isCancellable && ((!hideAdminLinks && !readOnly) || allowCancel);
+    const hasPayHandler = typeof onPayWithNomba === "function";
+    const shouldRenderCompletePayment = showCompletePayment || hasPayHandler;
+    const isCompletePaymentEnabled =
+        hasPayHandler && (canCompletePayment || !showCompletePayment);
     const tableOptions = [
         ...(encodedId ? [{
             label: "View details",
@@ -74,12 +100,25 @@ export default function BookingOptionsMenu({
                   },
               ]
             : []),
-        ...(typeof onPayWithNomba === "function"
+        ...(shouldRenderCompletePayment
             ? [
                   {
-                      label: "Pay with Nomba",
-                      onClick: onPayWithNomba,
+                      label: "Complete payment",
+                      disabled: !isCompletePaymentEnabled,
+                      title: !isCompletePaymentEnabled
+                          ? "Awaiting invoice before payment"
+                          : undefined,
+                      onClick: isCompletePaymentEnabled ? onPayWithNomba : undefined,
                       icon: <CreditCard className="h-4 w-4 text-primary" aria-hidden="true" />,
+                  },
+              ]
+            : []),
+        ...(showIssueInvoice
+            ? [
+                  {
+                      label: "Issue invoice",
+                      href: `/admin/issue-invoice/${encodedId}?type=booking&returnTo=${encodedReturnTo}`,
+                      icon: <MdOutlineReceipt className="h-4 w-4 text-primary" aria-hidden="true" />,
                   },
               ]
             : []),
@@ -94,18 +133,21 @@ export default function BookingOptionsMenu({
                                 href: `/admin/edit-booking/${encodedId}?returnTo=${encodedReturnTo}`,
                                 icon: <CiEdit className="text-gray-400" />,
                             },
-                            {
-                                label: "Issue invoice",
-                                href: `/admin/issue-invoice/${encodedId}?type=booking&returnTo=${encodedReturnTo}`,
-                                icon: <MdOutlineReceipt className="text-gray-400" />,
-                            },
-                            {
-                                label: "Cancel booking",
-                                icon: <X className="h-4 w-4 text-gray-400" />,
-                                modal: <CancelBookingModal bookingId={id} />,
-                            },
                         ]),
               ]),
+        ...(showCancelAction
+            ? [
+                  {
+                      label: "Cancel booking",
+                      disabled: isConfirmedOrActive,
+                      title: isConfirmedOrActive
+                          ? "Confirmed bookings cannot be cancelled"
+                          : undefined,
+                      icon: <X className="h-4 w-4 text-red-500" aria-hidden="true" />,
+                      modal: <CancelBookingModal bookingId={id} />,
+                  },
+              ]
+            : []),
     ];
 
     if (tableOptions.length === 0) return null;

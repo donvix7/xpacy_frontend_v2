@@ -105,6 +105,7 @@ export default function BookingTableClient({
   readOnly = false,
   hideAdminLinks = false,
   enableNombaPayment = false,
+  allowCancel = false,
 }) {
   const [previewBooking, setPreviewBooking] = useState(null);
   const [payingBookingId, setPayingBookingId] = useState("");
@@ -215,8 +216,12 @@ export default function BookingTableClient({
           <BookingOptionsMenu
             id={booking.id || booking._id}
             readOnly={readOnly}
+            allowCancel={allowCancel}
+            bookingStatus={status}
             hideAdminLinks={hideAdminLinks}
             onPreview={() => setPreviewBooking(booking)}
+            showCompletePayment={enableNombaPayment && paymentState.canPay}
+            canCompletePayment={paymentState.hasInvoice}
             onPayWithNomba={
               enableNombaPayment && paymentState.canPay && paymentState.hasInvoice
                 ? () => void handlePayWithNomba(booking)
@@ -253,8 +258,12 @@ export default function BookingTableClient({
             <BookingOptionsMenu
               id={booking.id || booking._id}
               readOnly={readOnly}
+              allowCancel={allowCancel}
+              bookingStatus={status}
               hideAdminLinks={hideAdminLinks}
               onPreview={() => setPreviewBooking(booking)}
+              showCompletePayment={enableNombaPayment && paymentState.canPay}
+              canCompletePayment={paymentState.hasInvoice}
               onPayWithNomba={
                 enableNombaPayment && paymentState.canPay && paymentState.hasInvoice
                   ? () => void handlePayWithNomba(booking)
@@ -337,6 +346,7 @@ export default function BookingTableClient({
         onClose={() => setPreviewBooking(null)}
         hideAdminLinks={hideAdminLinks}
         enableNombaPayment={enableNombaPayment}
+        allowCancel={allowCancel}
         onPayWithNomba={handlePayWithNomba}
         payingBookingId={payingBookingId}
       />

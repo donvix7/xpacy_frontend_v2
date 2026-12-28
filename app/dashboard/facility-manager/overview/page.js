@@ -86,6 +86,14 @@ export default async function Page() {
         ...(allMaintenanceFailed ? maintenanceResults.slice(0, 1) : []),
     ]);
 
+    const primaryListingProperty =
+        properties.find((p) => Number(p?._count?.listings || 0) > 0) || null;
+    const primaryListingPropertyId = String(
+        primaryListingProperty?.id ||
+            primaryListingProperty?._id ||
+            propertyEntries[0]?.id ||
+            ""
+    ).trim();
     const myBookings = Array.isArray(bookings) ? bookings : [];
     const myInvoices = Array.isArray(invoices) ? invoices : [];
 
@@ -248,17 +256,17 @@ export default async function Page() {
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
                 <UnitsOccupancySummary
                     stats={stats}
-                    propertiesHref="/dashboard/property-manager/properties"
+                    propertiesHref="/dashboard/facility-manager/properties"
                 />
                 <ListingsMaintenanceSummary
                     stats={stats}
                     listingsHref={
-                        organizationId
-                            ? `/listings?organizationId=${encodeURIComponent(organizationId)}`
-                            : "/listings"
+                        primaryListingPropertyId
+                            ? `/dashboard/facility-manager/properties/${encodeURIComponent(primaryListingPropertyId)}/listings`
+                            : "/dashboard/facility-manager/properties"
                     }
-                    bookingsHref="/dashboard/property-manager/bookings"
-                    servicesHref="/dashboard/property-manager/services"
+                    bookingsHref="/dashboard/facility-manager/bookings"
+                    servicesHref="/dashboard/facility-manager/services"
                 />
             </div>
 

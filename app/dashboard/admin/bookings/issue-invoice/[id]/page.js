@@ -60,6 +60,7 @@ export default async function Page({ params }) {
                 users={users?.data || users || []}
                 booking={booking}
                 properties={properties}
+                redirectAfterIssue="/dashboard/admin/payments"
             />
         </div>
     );

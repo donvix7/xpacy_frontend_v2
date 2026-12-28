@@ -124,6 +124,9 @@ function BookDayPicker({ onClose, property_id, organizationId, property_status, 
                         : "You cannot select a past date."
                 );
             }
+            if (!bookingReason.trim()) {
+                return toast.error("Please select the purpose for your booking.");
+            }
         }
 
         const checkIn = new Date(isInspection ? selected : selected.from);
@@ -182,95 +185,118 @@ function BookDayPicker({ onClose, property_id, organizationId, property_status, 
     };
 
     return (
-        <div className="flex flex-col p-6 md:w-[450px] w-[350px] max-h-[600px] gap-6 font-mono">
-            <p className="text-primary md:text-xl text-md font-sans text-center font-bold lg:mb-4">{isInspection ? "Select inspection date" : "Select booking dates"}</p>
-            <form className="flex flex-col gap-6 overflow-y-auto" onSubmit={handleSubmit}>
-                <BookingListingSelect propertyId={property_id} value={listingSelection} onChange={setListingSelection} />
-                {isFutureAvailableFrom && (
-                    <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 font-sans text-xs font-medium text-amber-800 dark:text-amber-200">
-                        Available from {format(minSelectableDate, "dd MMM yyyy")} · Earlier dates cannot be booked.
-                    </div>
-                )}
-                <div className="w-full flex justify-center min-h-[300px] items-center">
-                    {isLoadingDates ? (
-                        <SpinnerMini />
-                    ) : (
-                        <DayPicker
-                            animate
-                            defaultMonth={minSelectableDate}
-                            mode={isInspection ? "single" : "range"}
-                            excludeDisabled={!isInspection}
-                            selected={selected}
-                            onSelect={(val) => {
-                                if (isInspection) {
-                                    if (val) {
-                                        if (isBefore(startOfDay(val), minSelectableDate)) {
-                                            return toast.error(
-                                                isFutureAvailableFrom
-                                                    ? `This listing is available from ${format(minSelectableDate, "dd MMM yyyy")}.`
-                                                    : "You cannot select a past date."
-                                            );
+        <div className="flex max-h-[88vh] w-full flex-col gap-5 p-5 font-mono text-ink sm:p-6">
+            <p className="border-b border-line pb-3 text-center font-sans text-lg font-bold text-primary sm:text-left sm:text-xl">{isInspection ? "Select inspection date" : "Select booking dates"}</p>
+            <form className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto pr-1" onSubmit={handleSubmit}>
+                <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(320px,auto)_1fr] md:items-start">
+                    {/* Left column: Calendar */}
+                    <div className="flex flex-col gap-3">
+                        {isFutureAvailableFrom && (
+                            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 font-sans text-xs font-medium text-amber-800 dark:text-amber-200">
+                                Available from {format(minSelectableDate, "dd MMM yyyy")} · Earlier dates cannot be booked.
+                            </div>
+                        )}
+                        <div className="flex min-h-[300px] shrink-0 justify-center overflow-x-auto rounded-xl border border-line bg-surface/50 p-3">
+                            {isLoadingDates ? (
+                                <div className="flex items-center justify-center">
+                                    <SpinnerMini />
+                                </div>
+                            ) : (
+                                <DayPicker
+                                    animate
+                                    defaultMonth={minSelectableDate}
+                                    mode={isInspection ? "single" : "range"}
+                                    excludeDisabled={!isInspection}
+                                    selected={selected}
+                                    onSelect={(val) => {
+                                        if (isInspection) {
+                                            if (val) {
+                                                if (isBefore(startOfDay(val), minSelectableDate)) {
+                                                    return toast.error(
+                                                        isFutureAvailableFrom
+                                                            ? `This listing is available from ${format(minSelectableDate, "dd MMM yyyy")}.`
+                                                            : "You cannot select a past date."
+                                                    );
+                                                }
+                                                if (isDateUnavailable(val, calendarConstraints)) {
+                                                    toast.error("You cannot select a date that is unavailable or already booked.");
+                                                    return;
+                                                }
+                                            }
+                                            setSelected(val);
+                                        } else {
+                                            const range = val;
+                                            if (range?.from && isBefore(startOfDay(range.from), minSelectableDate)) {
+                                                return toast.error(
+                                                    isFutureAvailableFrom
+                                                        ? `This listing is available from ${format(minSelectableDate, "dd MMM yyyy")}.`
+                                                        : "You cannot select a past date."
+                                                );
+                                            }
+                                            if (range?.from && range?.to && rangeContainsUnavailableDate(range.from, range.to, calendarConstraints)) {
+                                                toast.error(
+                                                    isFutureAvailableFrom
+                                                        ? `Dates must be on or after ${format(minSelectableDate, "dd MMM yyyy")} and exclude unavailable or already booked dates.`
+                                                        : "You cannot select a range that includes unavailable or already booked dates."
+                                                );
+                                                return;
+                                            }
+                                            setSelected(range);
                                         }
-                                        if (isDateUnavailable(val, calendarConstraints)) {
-                                            toast.error("You cannot select a date that is unavailable or already booked.");
-                                            return;
-                                        }
-                                    }
-                                    setSelected(val);
-                                } else {
-                                    const range = val;
-                                    if (range?.from && isBefore(startOfDay(range.from), minSelectableDate)) {
-                                        return toast.error(
-                                            isFutureAvailableFrom
-                                                ? `This listing is available from ${format(minSelectableDate, "dd MMM yyyy")}.`
-                                                : "You cannot select a past date."
-                                        );
-                                    }
-                                    if (range?.from && range?.to && rangeContainsUnavailableDate(range.from, range.to, calendarConstraints)) {
-                                        toast.error(
-                                            isFutureAvailableFrom
-                                                ? `Dates must be on or after ${format(minSelectableDate, "dd MMM yyyy")} and exclude unavailable or already booked dates.`
-                                                : "You cannot select a range that includes unavailable or already booked dates."
-                                        );
-                                        return;
-                                    }
-                                    setSelected(range);
-                                }
-                            }}
-                            disabled={disabledDays}
-                            modifiers={{ unavailable: bookedDates }}
-                            modifiersClassNames={{
-                                unavailable: "line-through opacity-45 text-red-500/80 dark:text-red-400/80",
-                            }}
-                        />
-                    )}
-                </div>
-                {bookedDates.length > 0 && (
-                    <div className="flex items-center gap-1.5 px-1 text-[11px] text-mute">
-                        <span className="inline-block line-through font-semibold text-red-500/80 dark:text-red-400/80">
-                            12
-                        </span>
-                        <span>Unavailable / booked dates are disabled</span>
+                                    }}
+                                    disabled={disabledDays}
+                                    modifiers={{ unavailable: bookedDates }}
+                                    modifiersClassNames={{
+                                        unavailable: "line-through opacity-45 text-red-500/80 dark:text-red-400/80",
+                                    }}
+                                />
+                            )}
+                        </div>
+                        {bookedDates.length > 0 && (
+                            <div className="flex items-center gap-1.5 px-1 text-[11px] text-mute">
+                                <span className="inline-block line-through font-semibold text-red-500/80 dark:text-red-400/80">
+                                    12
+                                </span>
+                                <span>Unavailable / booked dates are disabled</span>
+                            </div>
+                        )}
                     </div>
-                )}
-                {!isInspection && <div className="flex-1 flex-col flex gap-2">
-                    <label className="text-gray-700">Reason for booking</label>
-                    <select name="bookingReason" className="px-3 py-3.5 border border-gray-300 rounded-lg placeholder:text-gray-500" onChange={(e) => { setBookingReason(e.target.value); }}>
-                        <option value="">Please choose the reason for booking</option>
-                        {selectOptions.map(option => <option value={option.label} key={option.label}>{option.label}</option>)}
-                    </select>
-                </div>}
-                {!isInspection && bookingTotal > 0 && (
-                    <div className="rounded-lg border border-line bg-soft/50 px-3 py-2.5 text-xs text-mute">
-                        Estimated total: <span className="font-semibold text-ink">{formatCurrency(bookingTotal, currency)}</span>. After booking, you can pay via Nomba from your Bookings dashboard once your invoice is issued.
+
+                    {/* Right column: Input fields */}
+                    <div className="flex min-w-0 flex-col gap-4">
+                        <BookingListingSelect propertyId={property_id} value={listingSelection} onChange={setListingSelection} />
+                        {!isInspection && (
+                            <div className="flex flex-col gap-1.5">
+                                <label htmlFor="book-day-reason" className="text-xs text-mute">
+                                    Purpose of booking <span className="text-red-500">*</span>
+                                </label>
+                                <select
+                                    id="book-day-reason"
+                                    name="bookingReason"
+                                    required
+                                    value={bookingReason}
+                                    className="rounded-lg border border-line bg-card px-3 py-3 text-sm text-ink focus:border-primary focus:outline-none"
+                                    onChange={(e) => { setBookingReason(e.target.value); }}
+                                >
+                                    <option value="">Please choose the purpose for booking</option>
+                                    {selectOptions.map(option => <option value={option.label} key={option.label}>{option.label}</option>)}
+                                </select>
+                            </div>
+                        )}
+                        {!isInspection && bookingTotal > 0 && (
+                            <div className="rounded-lg border border-line bg-soft/50 px-3 py-2.5 text-xs text-mute">
+                                Estimated total: <span className="font-semibold text-ink">{formatCurrency(bookingTotal, currency)}</span>. After booking, you can pay via Nomba from your Bookings dashboard once your invoice is issued.
+                            </div>
+                        )}
+                        <div className="pt-1">
+                            <CustomCheckbox labelSize="text-xs sm:text-sm" label={<p>I agree to the <Link href="/terms" className="text-primary font-bold"> Terms and Conditions</Link> </p>} />
+                        </div>
                     </div>
-                )}
-                <div className="mb-2">
-                    <CustomCheckbox labelSize="text-md" label={<p>I agree to the <Link href="/terms" className="text-primary font-bold"> Terms and Conditions</Link> </p>} />
                 </div>
-                <div className="flex items-center justify-between">
-                    <button type="button" onClick={onClose} className="py-2 px-3.5 border border-gray-400 rounded-lg bg-white cursor-pointer hover:bg-gray-50 transition-colors">Cancel</button>
-                    <button type="submit" disabled={isPending || isLoadingDates} className="py-2 px-5 border border-primary rounded-lg bg-primary cursor-pointer text-white hover:bg-primary-700 transition-colors flex items-center gap-2">
+
+                <div className="flex items-center justify-between gap-3 border-t border-line pt-4">
+                    <button type="button" onClick={onClose} className="cursor-pointer rounded-lg border border-line bg-card px-4 py-2 text-sm text-ink transition-colors hover:bg-soft">Cancel</button>
+                    <button type="submit" disabled={isPending || isLoadingDates} className="flex cursor-pointer items-center gap-2 rounded-lg border border-primary bg-primary px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-primary-700 disabled:opacity-60">
                         {isPending && <SpinnerMini />}
                         <span>Book</span>
                     </button>
@@ -289,7 +315,7 @@ function BookDayPicker({ onClose, property_id, organizationId, property_status, 
                     cancellationPolicy={cancellationPolicy}
                     isInspection={false}
                     isPending={isPending}
-                    continueLabel="Proceed to payment"
+                    continueLabel="Confirm booking"
                 />
             )}
         </div>

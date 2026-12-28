@@ -173,6 +173,7 @@ export default async function Page() {
             readOnly={true}
             hideAdminLinks={true}
             enableNombaPayment={true}
+            allowCancel={true}
           />
         </DashboardGridItem>
       )}

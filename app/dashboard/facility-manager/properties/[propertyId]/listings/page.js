@@ -84,9 +84,18 @@ const priceAmount = (listing) =>
         null,
     );
 
-export default async function UserListingsPage({ params }) {
+export default async function UserListingsPage({ params, searchParams }) {
     const resolved = await params;
+    const resolvedSearch = (await searchParams) || {};
     const id = resolved?.propertyId || resolved?.id;
+    const rawUnitId = Array.isArray(resolvedSearch?.unitId)
+        ? resolvedSearch.unitId[0]
+        : resolvedSearch?.unitId;
+    const unitId = String(rawUnitId || "").trim();
+    const baseHref = `/dashboard/facility-manager/properties/${id}`;
+    const newListingHref = unitId
+        ? `/admin/add-new-listing?propertyId=${encodeURIComponent(id)}&unitId=${encodeURIComponent(unitId)}&returnTo=${encodeURIComponent(`${baseHref}/listings?unitId=${unitId}`)}`
+        : `/admin/add-new-listing?propertyId=${encodeURIComponent(id)}&returnTo=${encodeURIComponent(`${baseHref}/listings`)}`;
 
     const cookieStore = await cookies();
     const token = cookieStore.get("token")?.value;
@@ -105,11 +114,22 @@ export default async function UserListingsPage({ params }) {
             : [];
     const rawProp = results[2].status === "fulfilled" ? results[2].value : null;
     const property = rawProp?.data ?? rawProp?.property ?? rawProp ?? null;
-    const rawList = Array.isArray(listings)
+    const allRawList = Array.isArray(listings)
         ? listings
         : listings && typeof listings === "object"
             ? [listings]
             : [];
+    const rawList = unitId
+        ? allRawList.filter(
+              (listing) =>
+                  String(
+                      listing?.unitId ||
+                          listing?.unit?.id ||
+                          listing?.unit?._id ||
+                          ""
+                  ).trim() === unitId
+          )
+        : allRawList;
     const list = rawList.map((listing) => {
         const listingUnitId = String(
             listing?.unitId || listing?.unit?.id || listing?.unit?._id || ""
@@ -210,7 +230,7 @@ export default async function UserListingsPage({ params }) {
 
     const renderRow = (listing, index) => {
         const listingId = listing.id || listing._id;
-        const detailsHref = `/dashboard/property-owner/properties/${id}/listings/${listingId}`;
+        const detailsHref = `${baseHref}/listings/${listingId}`;
         const thumbUrl = getEntityImageUrl(listing, DEFAULT_PROPERTY_IMAGE);
 
         return (
@@ -293,13 +313,23 @@ export default async function UserListingsPage({ params }) {
             ) : null}
 
             {/* ---------- Back link ---------- */}
-            <Link
-                href={`/dashboard/property-owner/properties/${id}`}
-                className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.2em] text-gray-500 transition-colors hover:text-primary"
-            >
-                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                Back to property
-            </Link>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <Link
+                    href={baseHref}
+                    className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.2em] text-gray-500 transition-colors hover:text-primary"
+                >
+                    <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    Back to property
+                </Link>
+                {unitId && (
+                    <Link
+                        href={`${baseHref}/listings`}
+                        className="text-[11px] font-medium uppercase tracking-[0.2em] text-primary transition-opacity hover:opacity-80"
+                    >
+                        View all listings
+                    </Link>
+                )}
+            </div>
 
             {/* ---------- Hero summary ---------- */}
             <section className="relative overflow-hidden rounded-2xl border border-line bg-side text-side-ink">
@@ -359,7 +389,7 @@ export default async function UserListingsPage({ params }) {
 
                       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-4">
                             <Link
-                                href={`/admin/add-new-listing?propertyId=${encodeURIComponent(id)}&returnTo=${encodeURIComponent(`/dashboard/facility-manager/properties/${id}/listings`)}`}
+                                href={newListingHref}
                                 className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
                             >
                                 <Plus className="h-4 w-4" aria-hidden="true" />
@@ -375,9 +405,13 @@ export default async function UserListingsPage({ params }) {
             <DashboardGridItem title="Listings">
                 {list.length === 0 ? (
                     <EmptyState
-                        message="No listings found for this property."
+                        message={
+                            unitId
+                                ? "No listings found for this unit."
+                                : "No listings found for this property."
+                        }
                         cta="Back to property"
-                        link={`/dashboard/property-owner/properties/${id}`}
+                        link={baseHref}
                     />
                 ) : (
                     <DataTable
