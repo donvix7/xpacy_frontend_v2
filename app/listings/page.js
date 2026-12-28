@@ -1,14 +1,8 @@
 import { cookies } from "next/headers";
 import {
-  filterPropertiesByOrganization,
   getOrganizationById,
-  getOrganizationProperties,
-  getListingById,
-  getAllMedia,
+  getPublicListingsForProperty,
   getPublicOrganizationById,
-  getMyProperties,
-  getManagedProperties,
-  getMyRentedProperties,
 } from "@/app/_lib/data-services";
 import AdminListingsClient from "./AdminListingsClient";
 import AppHeader from "../_components/AppHeader";
@@ -69,14 +63,11 @@ export default async function AdminListingsPage({ searchParams }) {
 
   const organizationId = organizationIdFromQuery || cookieOrganizationId || "";
 
-  // 2. Fetch organization details + property sources in parallel
+  // 2. Fetch published listings directly + organization details in parallel
   const hasValidOrgId = isValidOrganizationId(organizationId);
 
   const results = await Promise.allSettled([
-    hasValidOrgId ? getOrganizationProperties(organizationId) : Promise.resolve([]),
-    token ? getMyProperties().catch(() => []) : Promise.resolve([]),
-    token ? getManagedProperties().catch(() => []) : Promise.resolve([]),
-    token ? getMyRentedProperties().catch(() => []) : Promise.resolve([]),
+    getPublicListingsForProperty(),
     hasValidOrgId
       ? getPublicOrganizationById(organizationId).catch(() => null)
       : Promise.resolve(null),
@@ -84,25 +75,10 @@ export default async function AdminListingsPage({ searchParams }) {
 
   const dataErrorMessages = getSettledErrorMessages(results.slice(0, 1));
 
-  const orgProperties =
-    results[0].status === "fulfilled" && Array.isArray(results[0].value)
-      ? results[0].value
-      : [];
-  const myProperties =
-    results[1].status === "fulfilled" && Array.isArray(results[1].value)
-      ? results[1].value
-      : [];
-  const managedProperties =
-    results[2].status === "fulfilled" && Array.isArray(results[2].value)
-      ? results[2].value
-      : [];
-  const rentedProperties =
-    results[3].status === "fulfilled" && Array.isArray(results[3].value)
-      ? results[3].value
-      : [];
-
+  const listingsPayload =
+    results[0].status === "fulfilled" ? results[0].value : null;
   let organization =
-    results[4].status === "fulfilled" ? results[4].value : null;
+    results[1].status === "fulfilled" ? results[1].value : null;
 
   if (hasValidOrgId && !organization && token) {
     try {
@@ -113,127 +89,44 @@ export default async function AdminListingsPage({ searchParams }) {
     }
   }
 
-  if (organizationIdFromQuery && hasValidOrgId && !organization && orgProperties.length === 0) {
+  const rawListings = toListingArray(
+    listingsPayload?.listings ?? listingsPayload
+  );
+  const publishedListings = rawListings.filter(isPublishedListing);
+
+  const scopedListings =
+    organizationIdFromQuery && hasValidOrgId
+      ? publishedListings.filter((listing) => {
+          const listingOrgId =
+            listing?.organizationId ||
+            listing?.organization_id ||
+            listing?.organization?.id ||
+            listing?.organization?._id ||
+            listing?.property?.organizationId ||
+            listing?.property?.organization_id ||
+            listing?.property?.organization?.id ||
+            listing?.property?.organization?._id ||
+            "";
+          return String(listingOrgId).trim() === organizationIdFromQuery;
+        })
+      : publishedListings;
+
+  if (
+    organizationIdFromQuery &&
+    hasValidOrgId &&
+    !organization &&
+    scopedListings.length === 0
+  ) {
     notFound();
   }
 
-  const allUserProperties = [
-    ...myProperties,
-    ...managedProperties,
-    ...rentedProperties,
-  ];
-
-  let uniqueProperties = [];
-
-  if (hasValidOrgId) {
-    const scopedFromUser = filterPropertiesByOrganization(
-      allUserProperties,
-      organizationId
-    );
-    const merged = [...orgProperties, ...scopedFromUser];
-    const seenIds = new Set();
-    uniqueProperties = merged.filter((property) => {
-      const propId = String(
-        property?.id || property?._id || property?.propertyId || ""
-      ).trim();
-      if (!propId || seenIds.has(propId)) return false;
-      seenIds.add(propId);
-      return true;
-    });
-  } else {
-    const seenIds = new Set();
-    uniqueProperties = allUserProperties.filter((property) => {
-      const propId = String(
-        property?.id || property?._id || property?.propertyId || ""
-      ).trim();
-      if (!propId || seenIds.has(propId)) return false;
-      seenIds.add(propId);
-      return true;
-    });
-  }
-
-  let listings = [];
-
-  if (uniqueProperties.length > 0) {
-    try {
-      const itemsByProperty = await Promise.all(
-        uniqueProperties.map(async (property) => {
-          const propertyId = String(
-            property.id || property._id || property.propertyId
-          ).trim();
-
-          try {
-            const [fetchedListings, fetchedMedia] = await Promise.all([
-              getListingById(propertyId, token),
-              getAllMedia(propertyId).catch(() => []),
-            ]);
-            const propertyMedia = Array.isArray(fetchedMedia) ? fetchedMedia : [];
-            const publishedListings = toListingArray(fetchedListings).filter(
-              isPublishedListing
-            );
-
-            return publishedListings.map((listing) => {
-              const listingUnitId = String(
-                listing.unitId || listing.unit?.id || listing.unit?._id || ""
-              ).trim();
-              const unitSpecificMedia = listingUnitId
-                ? propertyMedia.filter(
-                    (m) => String(m?.unitId || m?.unit?.id || "").trim() === listingUnitId
-                  )
-                : [];
-              const otherPropertyMedia = listingUnitId
-                ? propertyMedia.filter(
-                    (m) => String(m?.unitId || m?.unit?.id || "").trim() !== listingUnitId
-                  )
-                : propertyMedia;
-              const combinedMedia = [
-                ...unitSpecificMedia,
-                ...(Array.isArray(listing.media) ? listing.media : []),
-                ...(Array.isArray(listing.unit?.media) ? listing.unit.media : []),
-                ...otherPropertyMedia,
-              ];
-
-              return {
-                ...listing,
-                media: combinedMedia,
-                property: {
-                  ...property,
-                  ...(listing.property &&
-                  typeof listing.property === "object" &&
-                  !Array.isArray(listing.property)
-                    ? listing.property
-                    : {}),
-                  media: [
-                    ...(Array.isArray(listing.property?.media)
-                      ? listing.property.media
-                      : []),
-                    ...(Array.isArray(property.media) ? property.media : []),
-                    ...propertyMedia,
-                  ],
-                },
-                propertyId: listing.propertyId || propertyId,
-              };
-            });
-          } catch {
-            return [];
-          }
-        })
-      );
-
-      const seenListingIds = new Set();
-      listings = itemsByProperty.flat().filter((listing) => {
-        const lid = String(listing?.id || listing?._id || "").trim();
-        if (lid && seenListingIds.has(lid)) return false;
-        if (lid) seenListingIds.add(lid);
-        return true;
-      });
-    } catch (error) {
-      console.warn(
-        "Failed to load published listings for listings page:",
-        error
-      );
-    }
-  }
+  const seenListingIds = new Set();
+  const listings = scopedListings.filter((listing) => {
+    const lid = String(listing?.id || listing?._id || "").trim();
+    if (lid && seenListingIds.has(lid)) return false;
+    if (lid) seenListingIds.add(lid);
+    return true;
+  });
 
   return (
     <div className="min-h-screen bg-canvas text-ink">

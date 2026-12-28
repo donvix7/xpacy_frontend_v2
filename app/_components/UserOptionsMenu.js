@@ -45,8 +45,12 @@ const DeactivateUserModal = ({ id, onClose }) => {
 };
 
 export default function UserOptionsMenu({ id, role }) {
+    if (!id) return null;
+    const encodedId = encodeURIComponent(String(id));
     const isProvider = role === 'provider' || role === 'service-provider';
-    const detailHref = isProvider ? `/admin/provider-details/${id}` : `/dashboard/admin/users/${id}`;
+    const detailHref = isProvider
+        ? `/admin/provider-details/${encodedId}`
+        : `/dashboard/admin/users/${encodedId}`;
 
     const actions = [
         {
@@ -57,7 +61,7 @@ export default function UserOptionsMenu({ id, role }) {
         ...(isProvider ? [
             {
                 label: "Edit provider",
-                href: `/admin/edit-provider/${id}`,
+                href: `/admin/edit-provider/${encodedId}`,
                 icon: <Wrench className="text-mute" />,
             }
         ] : []),

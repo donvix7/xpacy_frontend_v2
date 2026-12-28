@@ -6,19 +6,34 @@ import TableItemOptionsMenu from "./TableItemOptionsMenu";
 import { useTransition } from "react";
 import { deleteProperty } from "../_lib/action";
 import toast from "react-hot-toast";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import SpinnerMini from "./SpinnerMini";
 
 export default function TableOptionsMenu({ id }) {
+    const pathname = usePathname() || "";
+    if (!id) return null;
+    const encodedId = encodeURIComponent(String(id));
+    const roleMatch = pathname.match(/^\/dashboard\/(facility-manager|property-manager|property-owner)(?:\/|$)/);
+    const isScopedRole = Boolean(roleMatch);
+    const scopedBaseHref = isScopedRole
+        ? `/dashboard/${roleMatch[1]}/properties/${encodedId}`
+        : "";
+    const viewHref = isScopedRole
+        ? scopedBaseHref
+        : `/admin/property-details/${encodedId}`;
+    const editHref = isScopedRole
+        ? `/admin/add-new-property?propertyId=${encodedId}&returnTo=${encodeURIComponent(scopedBaseHref)}`
+        : `/admin/edit-property/${encodedId}`;
+
     const tableOptions = [
         {
             label: "View property details",
-            href: `/admin/property-details/${id}`,
+            href: viewHref,
             icon: <IoDocumentTextOutline className="text-gray-400" />
         },
         {
             label: "Edit property",
-            href: `/admin/edit-property/${id}`,
+            href: editHref,
             icon: <CiEdit className="text-gray-400" />
         },
         {

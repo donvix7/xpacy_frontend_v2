@@ -201,7 +201,7 @@ export default async function PropertyLeasesPage({ params }) {
                 stats={heroStats}
                 badge={
                     <Link
-                        href={`/admin/add-new-lease?propertyId=${encodeURIComponent(propertyId)}`}
+                        href={`/admin/add-new-lease?propertyId=${encodeURIComponent(propertyId)}&returnTo=${encodeURIComponent(`${baseHref}/leases`)}`}
                         className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
                     >
                         <Plus className="h-4 w-4" aria-hidden="true" />
@@ -215,7 +215,7 @@ export default async function PropertyLeasesPage({ params }) {
                     <EmptyState
                         message="No leases found for this property."
                         cta="New lease"
-                        link={`/admin/add-new-lease?propertyId=${encodeURIComponent(propertyId)}`}
+                        link={`/admin/add-new-lease?propertyId=${encodeURIComponent(propertyId)}&returnTo=${encodeURIComponent(`${baseHref}/leases`)}`}
                     />
                 ) : (
                     <DataTable

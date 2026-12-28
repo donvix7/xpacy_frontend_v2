@@ -4,8 +4,22 @@ import { getServiceRequestById } from "@/app/_lib/data-services";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 
-export default async function Page({ params }) {
+function resolveSafeReturnTo(rawReturnTo, fallback) {
+    const val = Array.isArray(rawReturnTo) ? rawReturnTo[0] : rawReturnTo;
+    const trimmed = String(val || "").trim();
+    if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+        return trimmed;
+    }
+    return fallback;
+}
+
+export default async function Page({ params, searchParams }) {
     const { serviceId } = await params;
+    const resolvedSearch = (await searchParams) || {};
+    const backHref = resolveSafeReturnTo(
+        resolvedSearch?.returnTo,
+        "/dashboard/admin/services"
+    );
     const cookieStore = await cookies();
     const token = cookieStore.get("token");
     
@@ -17,7 +31,7 @@ export default async function Page({ params }) {
 
     return (
         <div className="flex-1 flex flex-col min-h-screen bg-canvas text-ink">
-            <AdminHeader title="Service Details" backHref="/dashboard/admin/services" />
+            <AdminHeader title="Service Details" backHref={backHref} />
 
             <main className="flex-1 w-full max-w-3xl mx-auto px-4 py-8 sm:px-6 sm:py-10 flex flex-col gap-6">
                 <header className="flex flex-col items-center justify-center text-center gap-2">

@@ -4,8 +4,10 @@ import {
     getAllOrganization,
     getOrganizationMembers,
     getOrganizationSubscription,
+    getUserOverview,
     getUserProfile,
 } from "@/app/_lib/data-services";
+import { normalizeUserOverview } from "@/app/_lib/dashboard-properties";
 import { findCurrentUserOrganizationRole } from "@/app/_lib/organization-members";
 import { parseUserFlags } from "@/app/_lib/role-routing";
 import { toDataServiceError } from "@/app/_lib/api-error";
@@ -44,7 +46,7 @@ export default async function ProceedPage({ searchParams }) {
     const role =
         cookieStore.get("userRole")?.value ||
         (typeof params?.role === "string" ? params.role.trim() : "");
-    const userFlags = parseUserFlags(cookieStore.get("userFlags")?.value);
+    const cookieUserFlags = parseUserFlags(cookieStore.get("userFlags")?.value);
     const cookieUserId = cookieStore.get("userId")?.value;
     const cookieEmail = cookieStore.get("userEmail")?.value;
 
@@ -54,6 +56,29 @@ export default async function ProceedPage({ searchParams }) {
     if (["admin", "administrator", "superadmin", "superadministrator"].includes(normalizedRole)) {
         redirect("/dashboard/admin");
     }
+
+    const overviewRaw = await getUserOverview().catch(() => null);
+    console.log("overviewRaw", overviewRaw)
+    const overview = normalizeUserOverview(overviewRaw);
+    const hasLiveFlags = Boolean(
+        overviewRaw &&
+            typeof overviewRaw === "object" &&
+            (overviewRaw.flags || overviewRaw?.value?.flags || overviewRaw?.data?.flags)
+    );
+    const effectiveFlags = hasLiveFlags
+        ? overview.flags
+        : {
+              isTenant: Boolean(cookieUserFlags?.isTenant),
+              isPropertyOwner: Boolean(cookieUserFlags?.isPropertyOwner),
+              isManager: Boolean(cookieUserFlags?.isManager),
+              isOrgOwner: Boolean(cookieUserFlags?.isOrgOwner),
+          };
+    const hasAnyRoleFlag = Boolean(
+        effectiveFlags.isTenant ||
+            effectiveFlags.isPropertyOwner ||
+            effectiveFlags.isManager ||
+            effectiveFlags.isOrgOwner
+    );
 
     let currentUserId = String(cookieUserId || "").trim();
     let currentUserEmail = String(cookieEmail || "").trim().toLowerCase();
@@ -90,7 +115,7 @@ export default async function ProceedPage({ searchParams }) {
 
     const baseRequiresSubscriptionCheck =
         ["owner", "organizationowner", "orgowner"].includes(normalizedRole) ||
-        Boolean(userFlags?.isOrgOwner);
+        Boolean(effectiveFlags.isOrgOwner);
 
     let organizations = [];
     let listedOrganizations = [];
@@ -175,6 +200,9 @@ export default async function ProceedPage({ searchParams }) {
             hasActiveSubscription={hasActiveSubscription}
             organizations={listedOrganizations}
             role={role}
+            userFlags={effectiveFlags}
+            userCounts={overview.counts}
+            hasAnyRoleFlag={hasAnyRoleFlag}
             currentUserId={currentUserId}
             currentUserEmail={currentUserEmail}
             returnTo={typeof params?.returnTo === "string" ? params.returnTo : ""}

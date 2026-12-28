@@ -40,6 +40,7 @@ export default function DashboardSidebarShell({
         <div className="xp-dashboard flex h-dvh min-w-0 overflow-hidden bg-canvas">
             {/* Desktop Sidebar */}
             <aside
+                data-tour={role === "property-manager" ? "pm-sidebar" : undefined}
                 style={{ width: collapsed ? "72px" : "265px" }}
                 className={`hidden h-full min-h-0 shrink-0 flex-col gap-5 overflow-x-hidden overflow-y-auto bg-side py-6 transition-[width,padding] duration-200 ease-in-out lg:flex ${
                     collapsed ? "items-center px-2" : "px-4"
@@ -80,7 +81,12 @@ export default function DashboardSidebarShell({
 
             {/* Right Column: Header + Scrollable Content */}
             <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-                <header className="relative z-20 shrink-0">{header}</header>
+                <header
+                    data-tour={role === "property-manager" ? "pm-header" : undefined}
+                    className="relative z-20 shrink-0"
+                >
+                    {header}
+                </header>
                 <main className="relative z-0 min-h-0 flex-1 overflow-y-auto bg-canvas">
                     {children}
                 </main>

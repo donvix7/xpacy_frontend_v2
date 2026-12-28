@@ -4,10 +4,10 @@ import { NextResponse } from "next/server";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers"
 import { revalidatePath, revalidateTag } from "next/cache";
-import { getOrganizationMembers, getAccountSubscriptions, getOrganizationSubscription, getOrganizationMedia, getAllBuildings, getAllUnits, getAllMedia, getInvoiceById, getUserProfile, getSingleListing, getPublicListingsForProperty, getPropertyById } from "./data-services";
+import { getAllOrganization, getOrganizationMembers, getAccountSubscriptions, getOrganizationSubscription, getOrganizationMedia, getAllBuildings, getAllUnits, getAllMedia, getInvoiceById, getUserOverview, getUserProfile, getSingleListing, getPublicListingsForProperty, getPropertyById } from "./data-services";
 import { hasActiveAccountSubscription } from "./organization-creation";
 import { findCurrentUserOrganizationRole, getOrganizationMemberRole, normalizeOrganizationMembers } from "./organization-members";
-import { getDashboardPath, getDashboardRole, parseUserFlags } from "./role-routing";
+import { getDashboardPath, getDashboardRole, parseUserFlags, resolveProceedRoleConfig } from "./role-routing";
 import { toDataServiceError } from "./api-error";
 import { resolveMediaUrl } from "./media-url";
 import { decodeJwtPayload, isTokenExpired } from "./auth-guard";
@@ -375,13 +375,90 @@ export async function handleUserLogin(userData, requestedRedirectUrl = "") {
   };
 }
 
-export async function completeProceedSelection(organizationId, requestedReturnTo) {
+function isRoleAllowedForUser(roleConfig, userFlags, fallbackDashboardRoles = []) {
+  if (!roleConfig) return false;
+  if (roleConfig.key === "user") return true;
+  if (roleConfig.flagKey && Boolean(userFlags?.[roleConfig.flagKey])) return true;
+  if (fallbackDashboardRoles.includes(roleConfig.dashboardRole)) return true;
+  return false;
+}
+
+async function hasActiveSubscriptionForRoleLogin({
+  selectedOrganizationId = "",
+  isOrganizationOwner = false,
+} = {}) {
+  if (selectedOrganizationId) {
+    const orgSub = await getOrganizationSubscription(selectedOrganizationId).catch(() => null);
+    if (orgSub?.isActive) {
+      return { isActive: true, isExpired: false };
+    }
+    if (isOrganizationOwner) {
+      return { isActive: false, isExpired: Boolean(orgSub?.isExpired) };
+    }
+    if (await hasActiveAccountSubscription()) {
+      return { isActive: true, isExpired: false };
+    }
+    return { isActive: false, isExpired: Boolean(orgSub?.isExpired) };
+  }
+
+  if (await hasActiveAccountSubscription()) {
+    return { isActive: true, isExpired: false };
+  }
+
+  const orgsRaw = await getAllOrganization().catch(() => null);
+  const organizations =
+    [
+      orgsRaw,
+      orgsRaw?.data,
+      orgsRaw?.organizations,
+      orgsRaw?.docs,
+      orgsRaw?.results,
+      orgsRaw?.items,
+      orgsRaw?.data?.organizations,
+      orgsRaw?.data?.items,
+    ].find(Array.isArray) || [];
+
+  for (const org of organizations) {
+    const orgId = String(
+      org?.id || org?._id || org?.organizationId || org?.organization_id || ""
+    ).trim();
+    const orgSub = await getOrganizationSubscription(orgId, org).catch(() => null);
+    if (orgSub?.isActive) {
+      return { isActive: true, isExpired: false };
+    }
+  }
+
+  return { isActive: false, isExpired: false };
+}
+
+export async function completeProceedSelection(organizationId, requestedReturnTo, selectedRole = "") {
   const cookieStore = await cookies();
   const rawLoginRole = cookieStore.get("userRole")?.value || "";
   const role = normalizeRole(rawLoginRole);
-  const userFlags = parseUserFlags(cookieStore.get("userFlags")?.value);
+  const cookieUserFlags = parseUserFlags(cookieStore.get("userFlags")?.value);
   if (!cookieStore.get("token")?.value) {
     return { success: false, message: "Your session has expired. Please log in again." };
+  }
+
+  const overviewRaw = await getUserOverview().catch(() => null);
+  const overviewFlagsSource =
+    overviewRaw?.flags || overviewRaw?.value?.flags || overviewRaw?.data?.flags || null;
+  const userFlags = overviewFlagsSource
+    ? {
+        isTenant: Boolean(overviewFlagsSource.isTenant),
+        isPropertyOwner: Boolean(overviewFlagsSource.isPropertyOwner),
+        isManager: Boolean(overviewFlagsSource.isManager),
+        isOrgOwner: Boolean(overviewFlagsSource.isOrgOwner),
+      }
+    : cookieUserFlags;
+  if (overviewFlagsSource) {
+    cookieStore.set("userFlags", JSON.stringify(userFlags), {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24,
+    });
   }
 
   let redirectTo = "/dashboard/user";
@@ -390,6 +467,12 @@ export async function completeProceedSelection(organizationId, requestedReturnTo
     cookieStore.delete("organizationId");
     cookieStore.delete("organizationRole");
     return { success: true, redirectTo: "/dashboard/admin" };
+  }
+
+  const hasSelectedRole = typeof selectedRole === "string" && Boolean(selectedRole.trim());
+  const requestedRoleConfig = hasSelectedRole ? resolveProceedRoleConfig(selectedRole) : null;
+  if (hasSelectedRole && !requestedRoleConfig) {
+    return { success: false, message: "Invalid role selected. Please try again." };
   }
 
   const hasSelectedOrg = typeof organizationId === "string" && Boolean(organizationId.trim());
@@ -439,60 +522,142 @@ export async function completeProceedSelection(organizationId, requestedReturnTo
     });
     const resolvedOrgRole = matchedOrgRole || rawLoginRole || role;
     const normalizedOrgRole = normalizeRole(resolvedOrgRole);
-
-    // Only enforce subscription check for organization owners
+    const orgDashboardRole = getDashboardRole(role, resolvedOrgRole, userFlags);
+    const fallbackDashboardRoles = [
+      orgDashboardRole,
+      getDashboardRole(role, "", null),
+    ].filter(Boolean);
     const isOrganizationOwner = matchedOrgRole
       ? ["owner", "organizationowner", "orgowner"].includes(normalizedOrgRole)
       : ["owner", "organizationowner", "orgowner"].includes(role) ||
         Boolean(userFlags?.isOrgOwner);
-    if (isOrganizationOwner) {
-      try {
-        const orgSub = await getOrganizationSubscription(selectedOrganizationId);
-        if (!orgSub?.isActive) {
+
+    if (requestedRoleConfig) {
+      if (!isRoleAllowedForUser(requestedRoleConfig, userFlags, fallbackDashboardRoles)) {
+        return {
+          success: false,
+          message: "You do not have permission to proceed with the selected role.",
+        };
+      }
+
+      if (requestedRoleConfig.key === "user") {
+        cookieStore.delete("organizationId");
+        cookieStore.set("organizationRole", "user", {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === "production",
+          sameSite: "lax",
+          path: "/",
+          maxAge: 60 * 60 * 24,
+        });
+        redirectTo = "/dashboard/user";
+      } else {
+        const subCheck = await hasActiveSubscriptionForRoleLogin({
+          selectedOrganizationId,
+          isOrganizationOwner,
+        });
+        if (!subCheck.isActive) {
           return {
             success: false,
             requiresSubscription: true,
             redirectTo: `/auth/subscriptions?organizationId=${encodeURIComponent(selectedOrganizationId)}`,
-            message: orgSub?.isExpired
-              ? "This organization's subscription has expired. Please renew the organization's subscription plan to access its workspace."
-              : "This organization requires an active subscription before its workspace can be accessed.",
+            message: subCheck.isExpired
+              ? "Your subscription has expired. Please renew your plan to log in with this role, or continue as a User."
+              : "An active subscription is required to log in with this role. Please subscribe or continue as a User.",
           };
         }
-      } catch (subError) {
-        console.warn("Organization subscription check failed in completeProceedSelection:", subError?.message || subError);
-        return {
-          success: false,
-          requiresSubscription: true,
-          redirectTo: `/auth/subscriptions?organizationId=${encodeURIComponent(selectedOrganizationId)}`,
-          message: "Unable to verify this organization's subscription status. Please try again.",
-        };
+
+        cookieStore.set("organizationId", selectedOrganizationId, {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === "production",
+          sameSite: "lax",
+          path: "/",
+          maxAge: 60 * 60 * 24,
+        });
+        cookieStore.set("organizationRole", requestedRoleConfig.orgRoleValue, {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === "production",
+          sameSite: "lax",
+          path: "/",
+          maxAge: 60 * 60 * 24,
+        });
+        redirectTo = getDashboardPath(requestedRoleConfig.dashboardRole);
       }
+    } else {
+      const targetDashboardRole =
+        orgDashboardRole || getDashboardRole(role, "", null) || "user";
+      if (targetDashboardRole !== "user") {
+        const subCheck = await hasActiveSubscriptionForRoleLogin({
+          selectedOrganizationId,
+          isOrganizationOwner,
+        });
+        if (!subCheck.isActive) {
+          return {
+            success: false,
+            requiresSubscription: true,
+            redirectTo: `/auth/subscriptions?organizationId=${encodeURIComponent(selectedOrganizationId)}`,
+            message: subCheck.isExpired
+              ? "Your subscription has expired. Please renew your plan to log in with this role, or continue as a User."
+              : "An active subscription is required to log in with this role. Please subscribe or continue as a User.",
+          };
+        }
+      }
+
+      cookieStore.set("organizationId", selectedOrganizationId, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 24,
+      });
+      cookieStore.set("organizationRole", resolvedOrgRole, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 24,
+      });
+
+      redirectTo =
+        (orgDashboardRole ? getDashboardPath(orgDashboardRole) : null) ||
+        dashboardByRole[role] ||
+        "/dashboard/user";
     }
-
-    cookieStore.set("organizationId", selectedOrganizationId, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24,
-    });
-    cookieStore.set("organizationRole", resolvedOrgRole, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24,
-    });
-
-    const orgDashboardRole = getDashboardRole(role, resolvedOrgRole, userFlags);
-    redirectTo =
-      (orgDashboardRole ? getDashboardPath(orgDashboardRole) : null) ||
-      dashboardByRole[role] ||
-      "/dashboard/user";
   } else {
     cookieStore.delete("organizationId");
-    cookieStore.delete("organizationRole");
-    redirectTo = "/dashboard/user";
+    if (requestedRoleConfig) {
+      const fallbackDashboardRoles = [getDashboardRole(role, "", null)].filter(Boolean);
+      if (!isRoleAllowedForUser(requestedRoleConfig, userFlags, fallbackDashboardRoles)) {
+        return {
+          success: false,
+          message: "Selected role is not enabled for your account.",
+        };
+      }
+
+      if (requestedRoleConfig.key !== "user") {
+        const subCheck = await hasActiveSubscriptionForRoleLogin();
+        if (!subCheck.isActive) {
+          return {
+            success: false,
+            requiresSubscription: true,
+            redirectTo: "/auth/subscriptions",
+            message:
+              "An active subscription is required to log in with this role. Please subscribe or continue as a User.",
+          };
+        }
+      }
+
+      cookieStore.set("organizationRole", requestedRoleConfig.orgRoleValue, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 24,
+      });
+      redirectTo = getDashboardPath(requestedRoleConfig.dashboardRole);
+    } else {
+      cookieStore.delete("organizationRole");
+      redirectTo = "/dashboard/user";
+    }
   }
 
   const orgDashboardPrefixes = [
@@ -505,6 +670,7 @@ export async function completeProceedSelection(organizationId, requestedReturnTo
     orgDashboardPrefixes.some((prefix) => requestedReturnTo.startsWith(prefix));
   const returnTo =
     !hasSelectedOrg &&
+    !requestedRoleConfig &&
     typeof requestedReturnTo === "string" &&
     requestedReturnTo.startsWith("/") &&
     !requestedReturnTo.startsWith("//") &&
@@ -513,6 +679,13 @@ export async function completeProceedSelection(organizationId, requestedReturnTo
       : redirectTo;
 
   return { success: true, redirectTo: returnTo };
+}
+
+export async function proceedWithRole(selectedRole, organizationId = "", requestedReturnTo = "") {
+  if (typeof selectedRole !== "string" || !selectedRole.trim()) {
+    return { success: false, message: "Please select a role to continue." };
+  }
+  return completeProceedSelection(organizationId, requestedReturnTo, selectedRole.trim());
 }
 
 export async function setActiveOrganization(organizationId) {
@@ -1083,57 +1256,166 @@ export async function handleRegisterOwner(formData) {
 /////////////////////////////////////*INVOICES*/////////////////////////////////////////////////
 
 
+const INVOICE_TYPE_ENUM = [
+  "RENT",
+  "BOOKING",
+  "MAINTENANCE",
+  "SERVICE_CHARGE",
+  "UTILITY",
+  "OTHER",
+];
+
+function normalizeInvoiceType(rawType) {
+  const upper = String(rawType || "").trim().toUpperCase().replace(/[\s-]+/g, "_");
+  if (upper === "SHORTLET") return "BOOKING";
+  if (upper === "SERVICE") return "MAINTENANCE";
+  return upper;
+}
+
+function normalizeInvoiceDueDate(rawDate) {
+  if (!rawDate) return "";
+  if (rawDate instanceof Date) {
+    return Number.isNaN(rawDate.getTime()) ? "" : rawDate.toISOString().split("T")[0];
+  }
+  const str = String(rawDate).trim();
+  if (!str) return "";
+  return str;
+}
+
 export async function createInvoice(invoice, organisationId) {
   const cookieStore = await cookies();
   const token = cookieStore.get("token")?.value;
   const currentUserId = String(cookieStore.get("userId")?.value || "").trim();
   if (!token) throw new Error("Please log in to create an invoice.");
+
   const propertyId = String(invoice?.propertyId || "").trim();
   if (!propertyId) throw new Error("Property ID is required to create an invoice.");
-  let organizationId = String(organisationId || "").trim();
+
+  let organizationId = String(
+    organisationId || invoice?.organizationId || ""
+  ).trim();
   if (!organizationId) {
-    const response = await getPropertyById(propertyId);
-    const property = response?.data?.property || response?.data || response?.property || response;
-    organizationId = String(property?.organizationId || property?.organization?.id || property?.organization?._id || "").trim();
+    try {
+      const response = await getPropertyById(propertyId);
+      const property =
+        response?.data?.property || response?.data || response?.property || response;
+      organizationId = String(
+        property?.organizationId ||
+          property?.organization?.id ||
+          property?.organization?._id ||
+          ""
+      ).trim();
+    } catch {
+      organizationId = "";
+    }
+  }
+  if (!organizationId) {
+    organizationId = String(cookieStore.get("organizationId")?.value || "").trim();
   }
   if (!organizationId) throw new Error("Organization ID is required to create an invoice.");
 
-  const items = Array.isArray(invoice?.items)
+  const rawItems = Array.isArray(invoice?.items)
     ? invoice.items
     : invoice?.description
-      ? [{
-          description: invoice.description,
-          quantity: invoice.quantity,
-          unitPrice: invoice.unitPrice,
-        }]
+      ? [
+          {
+            description: invoice.description,
+            quantity: invoice.quantity,
+            unitPrice: invoice.unitPrice,
+          },
+        ]
       : [];
+
+  const items = rawItems.map((item) => ({
+    description: String(item?.description || "").trim(),
+    quantity: Number(item?.quantity),
+    unitPrice: Number(item?.unitPrice),
+  }));
+
+  if (!items.length) {
+    throw new Error("At least one invoice item is required.");
+  }
+  if (
+    items.some(
+      (item) =>
+        !item.description ||
+        !Number.isFinite(item.quantity) ||
+        item.quantity <= 0 ||
+        !Number.isFinite(item.unitPrice) ||
+        item.unitPrice < 0
+    )
+  ) {
+    throw new Error(
+      "Invoice items need a description, positive quantity, and non-negative unit price."
+    );
+  }
+
+  const computedSubtotal = items.reduce(
+    (sum, item) => sum + item.quantity * item.unitPrice,
+    0
+  );
+  const rawSubtotal = invoice?.subtotal ?? invoice?.subTotal;
+  const subtotal =
+    rawSubtotal !== undefined && rawSubtotal !== null && rawSubtotal !== ""
+      ? Number(rawSubtotal)
+      : computedSubtotal;
+  const tax =
+    invoice?.tax !== undefined && invoice?.tax !== null && invoice?.tax !== ""
+      ? Number(invoice.tax)
+      : 0;
+  const discount =
+    invoice?.discount !== undefined && invoice?.discount !== null && invoice?.discount !== ""
+      ? Number(invoice.discount)
+      : 0;
+  const rawTotal = invoice?.total;
+  const total =
+    rawTotal !== undefined && rawTotal !== null && rawTotal !== ""
+      ? Number(rawTotal)
+      : Math.max(0, subtotal + tax - discount);
+
+  if (![subtotal, tax, discount, total].every(Number.isFinite)) {
+    throw new Error("Invoice subtotal, tax, discount, and total must be valid numbers.");
+  }
+  if (subtotal < 0 || tax < 0 || discount < 0 || total < 0) {
+    throw new Error("Invoice amounts cannot be negative.");
+  }
+
+  const type = normalizeInvoiceType(invoice?.type || invoice?.invoiceReason);
+  const customerId = String(
+    invoice?.customerId ||
+      invoice?.recipientId ||
+      invoice?.recipientID ||
+      (type === "BOOKING" ? "" : currentUserId)
+  ).trim();
+  const unitId = String(invoice?.unitId || "").trim();
+  const currency = String(invoice?.currency || "USD").trim().toUpperCase();
+  const dueDate = normalizeInvoiceDueDate(invoice?.dueDate);
+
+  if (!customerId) {
+    throw new Error("Customer ID is required to create an invoice.");
+  }
+  if (!INVOICE_TYPE_ENUM.includes(type)) {
+    throw new Error(
+      `Invoice type must be one of: ${INVOICE_TYPE_ENUM.join(", ")}.`
+    );
+  }
+  if (!dueDate) {
+    throw new Error("Due date is required to create an invoice.");
+  }
+
   const payload = {
     propertyId,
-    ...(invoice?.unitId ? { unitId: String(invoice.unitId).trim() } : {}),
-    customerId: String(invoice?.customerId || (String(invoice?.type).toUpperCase() === "BOOKING" ? "" : currentUserId)).trim(),
-    type: String(invoice?.type || "").trim().toUpperCase(),
-    items: items.map((item) => ({
-      description: String(item?.description || "").trim(),
-      quantity: Number(item?.quantity),
-      unitPrice: Number(item?.unitPrice),
-    })),
-    subtotal: Number(invoice?.subtotal),
-    tax: Number(invoice?.tax ?? 0),
-    discount: Number(invoice?.discount ?? 0),
-    total: Number(invoice?.total),
-    currency: String(invoice?.currency || "USD").trim().toUpperCase(),
-    dueDate: String(invoice?.dueDate || "").trim(),
+    ...(unitId ? { unitId } : {}),
+    customerId,
+    type,
+    items,
+    subtotal,
+    tax,
+    discount,
+    total,
+    currency,
+    dueDate,
   };
-  const validTypes = ["RENT", "BOOKING", "MAINTENANCE", "SERVICE_CHARGE", "UTILITY", "OTHER"];
-  if (!payload.propertyId || !payload.customerId || !validTypes.includes(payload.type) || !payload.dueDate || !payload.items.length) {
-    throw new Error("Property, customer, invoice type, at least one item, and due date are required.");
-  }
-  if (payload.items.some((item) => !item.description || !Number.isFinite(item.quantity) || item.quantity <= 0 || !Number.isFinite(item.unitPrice) || item.unitPrice < 0)) {
-    throw new Error("Invoice items need a description, positive quantity, and valid unit price.");
-  }
-  if (![payload.subtotal, payload.tax, payload.discount, payload.total].every(Number.isFinite)) {
-    throw new Error("Invoice totals must be valid numbers.");
-  }
 
   const endpoint = new globalThis.URL("https://services.xpacy.com/api/v1/invoices");
   endpoint.searchParams.set("organizationId", organizationId);
@@ -1150,55 +1432,23 @@ export async function createInvoice(invoice, organisationId) {
   const result = await response.json().catch(() => ({}));
 
   if (!response.ok || result?.success === false || result?.error) {
-    const message = Array.isArray(result?.message) ? result.message.join(", ") : result?.message || result?.error;
+    const message = Array.isArray(result?.message)
+      ? result.message.join(", ")
+      : result?.message || result?.error;
     throw new Error(message || `Invoice creation failed (${response.status}).`);
-  }
-  return result?.data ?? result;
-}
-
-export async function submitInvoiceAction(invoice) {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("token")?.value;
-  if (!token) throw new Error("Please log in to continue");
-  if (!invoice || !Array.isArray(invoice.items) || invoice.items.length === 0) {
-    throw new Error("Add at least one invoice item before submitting");
-  }
-
-  const subtotal = Number(invoice.subTotal ?? invoice.subtotal ?? 0);
-  const tax = Number(invoice.tax ?? 0);
-  const total = Number(invoice.total ?? subtotal + (subtotal * tax) / 100);
-  const payload = {
-    ...invoice,
-    recipientId: invoice.recipientId || invoice.recipientID || invoice.customerId,
-    subtotal,
-    tax,
-    total,
-    currency: invoice.currency || "NGN",
-    items: invoice.items.map((item) => ({
-      ...item,
-      quantity: Number(item.quantity || 1),
-      unitPrice: Number(item.unitPrice || 0),
-    })),
-  };
-
-  const response = await safeFetch("https://services.xpacy.com/api/v1/invoices", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(payload),
-    cache: "no-store",
-  });
-
-  const result = await response.json().catch(() => null);
-  if (!response.ok) {
-    throw new Error(result?.message || result?.error || "Invoice submission failed");
   }
 
   revalidatePath("/dashboard/admin/payments");
   revalidatePath("/dashboard/user/payments");
-  return result;
+  revalidatePath("/dashboard/facility-manager/payments");
+  revalidatePath("/dashboard/property-owner/payments");
+  revalidatePath("/dashboard/property-manager/payments");
+
+  return result?.data ?? result;
+}
+
+export async function submitInvoiceAction(invoice, organisationId) {
+  return createInvoice(invoice, organisationId);
 }
 
 
@@ -1470,25 +1720,106 @@ export async function deleteServiceProvider(id) {
   return data;
 }
 
-export async function updateInvoice(invoiceId, invoiceData){
-  const payload = {
-  "dueDate": invoiceData.dueDate,
-  "status": invoiceData.status
-}
+export async function updateInvoice(invoiceId, invoiceData) {
+  const cleanId = String(invoiceId || "").trim();
+  if (!cleanId) throw new Error("Invoice ID is required to update an invoice.");
+
   const cookieStore = await cookies();
-  const token = cookieStore.get("token");
-  if (!token?.value) throw new Error("Please Log in to continue");
-  const response = await safeFetch(`https://services.xpacy.com/api/v1/invoices/${invoiceId}
-`, {
-    method: "PATCH",
-    headers: {
-      "Authorization": `Bearer ${token?.value}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(payload)
-  });
-  const data = await response.json();
-  return data
+  const token = cookieStore.get("token")?.value;
+  if (!token) throw new Error("Please log in to update an invoice.");
+
+  const payload = {};
+  if (invoiceData?.propertyId !== undefined && String(invoiceData.propertyId).trim()) {
+    payload.propertyId = String(invoiceData.propertyId).trim();
+  }
+  if (invoiceData?.unitId !== undefined && String(invoiceData.unitId).trim()) {
+    payload.unitId = String(invoiceData.unitId).trim();
+  }
+  if (invoiceData?.customerId !== undefined && String(invoiceData.customerId).trim()) {
+    payload.customerId = String(invoiceData.customerId).trim();
+  }
+  if (invoiceData?.type !== undefined && String(invoiceData.type).trim()) {
+    const normalizedType = normalizeInvoiceType(invoiceData.type);
+    if (!INVOICE_TYPE_ENUM.includes(normalizedType)) {
+      throw new Error(`Invoice type must be one of: ${INVOICE_TYPE_ENUM.join(", ")}.`);
+    }
+    payload.type = normalizedType;
+  }
+  if (Array.isArray(invoiceData?.items)) {
+    const items = invoiceData.items.map((item) => ({
+      description: String(item?.description || "").trim(),
+      quantity: Number(item?.quantity),
+      unitPrice: Number(item?.unitPrice),
+    }));
+    if (
+      items.length === 0 ||
+      items.some(
+        (item) =>
+          !item.description ||
+          !Number.isFinite(item.quantity) ||
+          item.quantity <= 0 ||
+          !Number.isFinite(item.unitPrice) ||
+          item.unitPrice < 0
+      )
+    ) {
+      throw new Error(
+        "Invoice items need a description, positive quantity, and non-negative unit price."
+      );
+    }
+    payload.items = items;
+  }
+  if (invoiceData?.subtotal !== undefined && invoiceData?.subtotal !== null && invoiceData?.subtotal !== "") {
+    payload.subtotal = Number(invoiceData.subtotal);
+  }
+  if (invoiceData?.tax !== undefined && invoiceData?.tax !== null && invoiceData?.tax !== "") {
+    payload.tax = Number(invoiceData.tax);
+  }
+  if (invoiceData?.discount !== undefined && invoiceData?.discount !== null && invoiceData?.discount !== "") {
+    payload.discount = Number(invoiceData.discount);
+  }
+  if (invoiceData?.total !== undefined && invoiceData?.total !== null && invoiceData?.total !== "") {
+    payload.total = Number(invoiceData.total);
+  }
+  if (invoiceData?.currency !== undefined && String(invoiceData.currency).trim()) {
+    payload.currency = String(invoiceData.currency).trim().toUpperCase();
+  }
+  if (invoiceData?.dueDate !== undefined) {
+    const dueDate = normalizeInvoiceDueDate(invoiceData.dueDate);
+    if (dueDate) payload.dueDate = dueDate;
+  }
+  if (invoiceData?.status !== undefined && String(invoiceData.status).trim()) {
+    payload.status = String(invoiceData.status).trim().toUpperCase();
+  }
+
+  const response = await safeFetch(
+    `https://services.xpacy.com/api/v1/invoices/${encodeURIComponent(cleanId)}`,
+    {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload),
+      cache: "no-store",
+    }
+  );
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result?.success === false || result?.error) {
+    const message = Array.isArray(result?.message)
+      ? result.message.join(", ")
+      : result?.message || result?.error;
+    throw new Error(message || `Invoice update failed (${response.status}).`);
+  }
+
+  revalidatePath(`/invoice/${cleanId}`);
+  revalidatePath("/dashboard/admin/payments");
+  revalidatePath("/dashboard/user/payments");
+  revalidatePath("/dashboard/facility-manager/payments");
+  revalidatePath("/dashboard/property-owner/payments");
+  revalidatePath("/dashboard/property-manager/payments");
+
+  return result?.data ?? result;
 }
 
 export async function deleteInvoice(id) {
@@ -1504,34 +1835,82 @@ export async function deleteInvoice(id) {
   return response.json();
 }
 
-export async function issueInvoice(id){
+export async function issueInvoice(id) {
+  const cleanId = String(id || "").trim();
+  if (!cleanId) throw new Error("Invoice ID is required to issue an invoice.");
+
   const cookieStore = await cookies();
-  const token = cookieStore.get("token");
-  if (!token?.value) throw new Error("Please Log in to continue");
-  const response = await safeFetch(`https://services.xpacy.com/api/v1/invoices/${id}/issue`, {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${token?.value}`,
-      "Content-Type": "application/json",
+  const token = cookieStore.get("token")?.value;
+  if (!token) throw new Error("Please log in to issue an invoice.");
+
+  const response = await safeFetch(
+    `https://services.xpacy.com/api/v1/invoices/${encodeURIComponent(cleanId)}/issue`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({}),
+      cache: "no-store",
     }
-  });
-  const data = await response.json();
-  return data
+  );
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result?.success === false || result?.error) {
+    const message = Array.isArray(result?.message)
+      ? result.message.join(", ")
+      : result?.message || result?.error;
+    throw new Error(message || `Failed to issue invoice (${response.status}).`);
+  }
+
+  revalidatePath(`/invoice/${cleanId}`);
+  revalidatePath("/dashboard/admin/payments");
+  revalidatePath("/dashboard/user/payments");
+  revalidatePath("/dashboard/facility-manager/payments");
+  revalidatePath("/dashboard/property-owner/payments");
+  revalidatePath("/dashboard/property-manager/payments");
+
+  return result?.data ?? result;
 }
-export async function canceleInvoice(id){
+
+export async function canceleInvoice(id) {
+  const cleanId = String(id || "").trim();
+  if (!cleanId) throw new Error("Invoice ID is required to cancel an invoice.");
+
   const cookieStore = await cookies();
-  const token = cookieStore.get("token");
-  if (!token?.value) throw new Error("Please Log in to continue");
-  const response = await safeFetch(`https://services.xpacy.com/api/v1/invoices/${id}/cancel
-`, {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${token?.value}`,
-      "Content-Type": "application/json",
+  const token = cookieStore.get("token")?.value;
+  if (!token) throw new Error("Please log in to cancel an invoice.");
+
+  const response = await safeFetch(
+    `https://services.xpacy.com/api/v1/invoices/${encodeURIComponent(cleanId)}/cancel`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({}),
+      cache: "no-store",
     }
-  });
-  const data = await response.json();
-  return data
+  );
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || result?.success === false || result?.error) {
+    const message = Array.isArray(result?.message)
+      ? result.message.join(", ")
+      : result?.message || result?.error;
+    throw new Error(message || `Failed to cancel invoice (${response.status}).`);
+  }
+
+  revalidatePath(`/invoice/${cleanId}`);
+  revalidatePath("/dashboard/admin/payments");
+  revalidatePath("/dashboard/user/payments");
+  revalidatePath("/dashboard/facility-manager/payments");
+  revalidatePath("/dashboard/property-owner/payments");
+  revalidatePath("/dashboard/property-manager/payments");
+
+  return result?.data ?? result;
 }
 
 
@@ -3563,8 +3942,6 @@ export async function createLease(data, organizationId = null, propertyId = null
     } catch {
       resData = { message: response.statusText };
     }
-    console.log(response)
-
     if (!response.ok) {
       console.error("createLease failed:", {
         status: response.status,
@@ -3586,6 +3963,10 @@ export async function createLease(data, organizationId = null, propertyId = null
     if (propertyId) {
       revalidatePath(`/dashboard/property-owner/properties/${propertyId}`);
       revalidatePath(`/dashboard/property-owner/properties/${propertyId}/leases`);
+      revalidatePath(`/dashboard/facility-manager/properties/${propertyId}`);
+      revalidatePath(`/dashboard/facility-manager/properties/${propertyId}/leases`);
+      revalidatePath(`/dashboard/property-manager/properties/${propertyId}`);
+      revalidatePath(`/dashboard/property-manager/properties/${propertyId}/leases`);
     }
     revalidatePath("/dashboard/property-manager/leases");
 

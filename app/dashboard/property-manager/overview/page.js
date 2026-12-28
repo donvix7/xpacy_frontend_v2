@@ -185,7 +185,10 @@ export default async function Page() {
         <div className="space-y-8 p-4">
             {dataErrorMessages.length > 0 ? <DataErrorNotice messages={dataErrorMessages} /> : null}
             {/* ---------- Hero summary ---------- */}
-            <section className="relative overflow-hidden rounded-2xl border border-line bg-side text-side-ink">
+            <section
+                data-tour="pm-hero"
+                className="relative overflow-hidden rounded-2xl border border-line bg-side text-side-ink"
+            >
                 <div className="relative z-10 flex flex-col gap-6 p-5 sm:p-7">
                     <div className="flex flex-wrap items-start justify-between gap-5">
                         <div className="min-w-0">
@@ -246,7 +249,7 @@ export default async function Page() {
                 </div>
             </section>
 
-            <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
+            <div data-tour="pm-summaries" className="grid grid-cols-1 gap-8 lg:grid-cols-2">
                 <UnitsOccupancySummary
                     stats={stats}
                     propertiesHref="/dashboard/property-manager/properties"

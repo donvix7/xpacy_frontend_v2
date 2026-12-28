@@ -21,10 +21,11 @@ export default function BookingsTableList({ bookings }) {
     if (!bookings?.length) return <EmptyState message={"Opps you don't have any bookings yet."} />
 
     const renderRow = (booking) => {
+        const bookingHref = `/dashboard/user/bookings/${encodeURIComponent(String(booking?.id || ""))}`;
         const actions = [
             {
                 label: "View booking",
-                href: `/dashboard/user/booked-services/${booking?.id}`
+                href: bookingHref
             }
         ];
 
@@ -70,7 +71,7 @@ export default function BookingsTableList({ bookings }) {
             </td>
             <td className="p-4 relative text-center">
                 <div className="flex justify-center">
-                    <Link href={`/dashboard/user/my-properties/${booking?.property?.id}`} className="text-primary px-2.5 py-1 text-sm font-bold whitespace-nowrap hover:underline">
+                    <Link href={`/dashboard/user/bookings/${encodeURIComponent(String(booking?.id || ""))}`} className="text-primary px-2.5 py-1 text-sm font-bold whitespace-nowrap hover:underline">
                         View
                     </Link>
                 </div>
@@ -80,10 +81,11 @@ export default function BookingsTableList({ bookings }) {
     };
 
     const renderMobileCard = (booking) => {
+        const bookingHref = `/dashboard/user/bookings/${encodeURIComponent(String(booking?.id || ""))}`;
         const actions = [
             {
                 label: "View booking",
-                href: `/dashboard/user/booked-services/${booking?.id}`
+                href: bookingHref
             }
         ];
 

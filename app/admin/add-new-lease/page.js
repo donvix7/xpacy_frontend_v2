@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import LeaseForm from "@/app/_components/LeaseForm";
+import { getDashboardPath, getDashboardRole } from "@/app/_lib/role-routing";
 import {
     getAllTenants,
     getAllUnits,
@@ -55,6 +56,12 @@ export default async function AddNewLeasePage({ searchParams }) {
         cookieStore.get("organizationId")?.value ||
         cookieStore.get("organization_id")?.value ||
         "";
+    const userRole = cookieStore.get("userRole")?.value || "";
+    const organizationRole = cookieStore.get("organizationRole")?.value || "";
+    const userFlags = cookieStore.get("userFlags")?.value || "";
+    const dashboardRole =
+        getDashboardRole(userRole, organizationRole, userFlags) || "property-owner";
+    const dashboardBasePath = getDashboardPath(dashboardRole);
 
     const cleanLeaseId =
         typeof leaseId === "string" && leaseId.trim() ? leaseId.trim() : null;
@@ -158,6 +165,7 @@ export default async function AddNewLeasePage({ searchParams }) {
                 defaultTenantId={cleanTenantId}
                 organizationId={resolvedOrgId}
                 propertyName={property?.name || ""}
+                dashboardBasePath={dashboardBasePath}
             />
         </Suspense>
     );

@@ -17,7 +17,7 @@ export async function changeBookingStatus(id, action) {
       cache: "no-store",
       body: JSON.stringify({ })
     });
-    console.log(response)
+    console.log(action,response)
     const result = await response.json().catch(() => null);
     if (!response.ok || result?.success === false) {
       const message = Array.isArray(result?.message) ? result.message.join(", ") : result?.message;

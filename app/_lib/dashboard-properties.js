@@ -174,3 +174,51 @@ export function mergePropertyMaintenanceResults(propertyEntries, settledResults)
 
   return merged.sort((a, b) => getTimestamp(b) - getTimestamp(a));
 }
+
+export function normalizeUserOverview(raw) {
+  const payload =
+    raw?.value && typeof raw.value === "object"
+      ? raw.value
+      : raw?.data && typeof raw.data === "object"
+        ? raw.data
+        : raw && typeof raw === "object"
+          ? raw
+          : null;
+
+  const rawFlags = payload?.flags && typeof payload.flags === "object" ? payload.flags : {};
+  const flags = {
+    isTenant: Boolean(rawFlags.isTenant),
+    isPropertyOwner: Boolean(rawFlags.isPropertyOwner),
+    isManager: Boolean(rawFlags.isManager),
+    isOrgOwner: Boolean(rawFlags.isOrgOwner),
+  };
+
+  const rawCounts =
+    payload?.counts && typeof payload.counts === "object" ? payload.counts : null;
+  const toCount = (value) => {
+    const n = Number(value);
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+  };
+  const hasCounts = Boolean(rawCounts);
+  const counts = {
+    owned: toCount(rawCounts?.owned),
+    rented: toCount(rawCounts?.rented),
+    managed: toCount(rawCounts?.managed),
+  };
+  const totalProperties = counts.owned + counts.rented + counts.managed;
+
+  const activeRoles = [
+    flags.isOrgOwner ? "Organization Owner" : null,
+    flags.isManager ? "Manager" : null,
+    flags.isPropertyOwner ? "Property Owner" : null,
+    flags.isTenant ? "Tenant" : null,
+  ].filter(Boolean);
+
+  return {
+    flags,
+    counts,
+    hasCounts,
+    totalProperties,
+    activeRoles,
+  };
+}

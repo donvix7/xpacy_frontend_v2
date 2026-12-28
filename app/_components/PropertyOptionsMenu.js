@@ -25,7 +25,13 @@ export default function PropertyOptionsMenu({ id }) {
     if (!id) return null;
 
     const propertyId = encodeURIComponent(String(id));
-    const propertyHref = `${roleBasePath}/${propertyId}`;
+    const isAdmin = pathname.startsWith("/dashboard/admin");
+    const isUser = pathname.startsWith("/dashboard/user");
+    const propertyHref = isAdmin
+        ? `/admin/property-details/${propertyId}`
+        : isUser
+          ? `/listings/${propertyId}`
+          : `${roleBasePath}/${propertyId}`;
 
     const buildingParams = new URLSearchParams({
         propertyId: String(id),
@@ -37,38 +43,61 @@ export default function PropertyOptionsMenu({ id }) {
         returnTo: propertyHref,
     });
 
-    const actions = [
-        {
-            label: "View property",
-            href: propertyHref,
-            icon: <FaEye className="text-mute" />,
-        },
-        {
-            label: "View media",
-            href: `${propertyHref}/media`,
-            icon: <FaImages className="text-mute" />,
-        },
-        {
-            label: "Add building",
-            href: `/admin/add-new-building?${buildingParams.toString()}`,
-            icon: <FaBuilding className="text-mute" />,
-        },
-        {
-            label: "Edit property",
-            href: `/admin/add-new-property?${editParams.toString()}`,
-            icon: <FaEdit className="text-mute" />,
-        },
-          {
-            label: "View property maintenance reqiest",
-            href: `/dashboard/facility-manager/properties/${id}/maintenance`,
-            icon: <WrenchIcon className="text-mute" />,
-        },
-    ];
+    const actions = isUser
+        ? [
+              {
+                  label: "View property",
+                  href: propertyHref,
+                  icon: <FaEye className="text-mute" />,
+              },
+          ]
+        : [
+              {
+                  label: "View property",
+                  href: propertyHref,
+                  icon: <FaEye className="text-mute" />,
+              },
+              ...(!isAdmin
+                  ? [
+                        {
+                            label: "View media",
+                            href: `${propertyHref}/media`,
+                            icon: <FaImages className="text-mute" />,
+                        },
+                    ]
+                  : []),
+              {
+                  label: "Add building",
+                  href: `/admin/add-new-building?${buildingParams.toString()}`,
+                  icon: <FaBuilding className="text-mute" />,
+              },
+              {
+                  label: "Edit property",
+                  href: isAdmin
+                      ? `/admin/edit-property/${propertyId}`
+                      : `/admin/add-new-property?${editParams.toString()}`,
+                  icon: <FaEdit className="text-mute" />,
+              },
+              ...(!isAdmin
+                  ? [
+                        {
+                            label: "View maintenance requests",
+                            href: `${propertyHref}/maintenance`,
+                            icon: <WrenchIcon className="text-mute" />,
+                        },
+                    ]
+                  : []),
+          ];
 
     return (
         <OptionsMenu id={`property-menu-${id}`}>
             {actions.map((action, i) => (
-                <Link key={i} href={action.href} className="w-full text-left">
+                <Link
+                    key={i}
+                    href={action.href}
+                    data-close-menu="true"
+                    className="w-full text-left"
+                >
                     <div
                         className={`flex items-center px-4 py-3 gap-3 hover:bg-soft transition-colors ${
                             i !== actions.length - 1 ? "border-b border-line" : ""

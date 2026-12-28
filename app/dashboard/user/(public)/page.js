@@ -1,45 +1,68 @@
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import NotificationList from "@/app/_components/NotificationList";
 import SavedPropCardList from "@/app/_components/SavedProCardList";
+import BookingTableClient from "@/app/_components/BookingTableClient";
 import {
-  getBookingList,
   getTenantDashboard,
+  getMyBookings,
   getInvoiceList,
-  getSavedProperties,
   getUserNotifications,
   getUserProfile,
 } from "@/app/_lib/data-services";
 import BookedServiceList from "@/app/_components/BookedServicesList";
 import PaymentList from "@/app/_components/PaymentList";
 import MobileDashboardHeader from "@/app/_components/MobileDashboardHeader";
-import { cookies } from "next/headers";
 import Link from "next/link";
 import { Plus, Search } from "lucide-react";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
 
-export default async function Page() {
-  const results = await Promise.allSettled([getTenantDashboard()]);
-  const dataErrorMessages = getSettledErrorMessages(results);
-  const dashboardData = results[0].status === "fulfilled" ? results[0].value : null;
-  const bookingList = [];
-  const invoiceList = await getInvoiceList();
-  const savedPropertiesRes = [];
-  const notifications = await getUserNotifications();
-   const profile = await getUserProfile();
+function toArray(value) {
+  if (Array.isArray(value)) return value;
+  if (Array.isArray(value?.data)) return value.data;
+  if (Array.isArray(value?.items)) return value.items;
+  return [];
+}
 
-  const savedProperties = savedPropertiesRes?.data ?? [];
-  const invoices = invoiceList ?? [];
+export default async function Page() {
+  const results = await Promise.allSettled([
+    getTenantDashboard(),
+    getMyBookings(),
+    getInvoiceList(),
+    getUserNotifications(),
+    getUserProfile(),
+  ]);
+  const dataErrorMessages = getSettledErrorMessages(results);
+
+  const dashboardData = results[0].status === "fulfilled" ? results[0].value : null;
+  const bookingList = results[1].status === "fulfilled" ? toArray(results[1].value) : [];
+  const invoices = results[2].status === "fulfilled" ? toArray(results[2].value) : [];
+  const notifications = results[3].status === "fulfilled" ? toArray(results[3].value) : [];
+  const profileRaw = results[4].status === "fulfilled" ? results[4].value : null;
+  const profile =
+    profileRaw?.data?.user ||
+    profileRaw?.data ||
+    profileRaw?.user ||
+    profileRaw ||
+    null;
+
+  const savedProperties = toArray(
+    dashboardData?.savedProperties ?? dashboardData?.data?.savedProperties
+  );
   const pendingPayments = invoices.filter(
-    (inv) => inv?.status?.toLowerCase() === "pending",
+    (inv) => String(inv?.status || "").toLowerCase() === "pending"
   );
 
-  const bookingCount = bookingList?.length ?? 0;
-  const notificationCount = notifications?.length ?? 0;
+  const bookingCount = bookingList.length;
+  const notificationCount = notifications.length;
   const savedCount = savedProperties.length;
   const pendingCount = pendingPayments.length;
 
-  const firstName = profile?.firstName || profile?.first_name || "there";
+  const firstName =
+    profile?.firstName ||
+    profile?.first_name ||
+    profile?.firstname ||
+    "there";
 
   // ---- Hero stats ----------------------------------------------------------
   const heroStats = [
@@ -74,7 +97,9 @@ export default async function Page() {
 
   return (
     <div className="space-y-8 p-2">
-      {dataErrorMessages.length > 0 ? <DataErrorNotice messages={dataErrorMessages} /> : null}
+      {dataErrorMessages.length > 0 ? (
+        <DataErrorNotice messages={dataErrorMessages} />
+      ) : null}
       <MobileDashboardHeader />
 
       {/* ---------- Hero summary ---------- */}
@@ -92,8 +117,6 @@ export default async function Page() {
                 Your saved properties, bookings, payments and notifications — all in one glance.
               </p>
             </div>
-
-            
           </div>
 
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -117,24 +140,37 @@ export default async function Page() {
             ))}
           </dl>
 
-                <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-4">
-              <Link
-                href="/listings"
-                className="inline-flex items-center gap-2 rounded-lg border border-white/30 bg-white/10 px-4 py-2.5 text-[13px] font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20"
-              >
-                <Search className="h-4 w-4" aria-hidden="true" />
-                Browse properties
-              </Link>
-              <Link
-                href="/dashboard/user/saved-properties"
-                className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
-              >
-                <Plus className="h-4 w-4" aria-hidden="true" />
-                View saved
-              </Link>
-            </div>
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-4">
+            <Link
+              href="/listings"
+              className="inline-flex items-center gap-2 rounded-lg border border-white/30 bg-white/10 px-4 py-2.5 text-[13px] font-medium text-white backdrop-blur-sm transition-colors hover:bg-white/20"
+            >
+              <Search className="h-4 w-4" aria-hidden="true" />
+              Browse properties
+            </Link>
+            <Link
+              href="/dashboard/user/saved-properties"
+              className="inline-flex items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              View saved
+            </Link>
+          </div>
         </div>
       </section>
+
+      {bookingList.length > 0 && (
+        <DashboardGridItem
+          title="Recent Bookings"
+          viewAllLink="/dashboard/user/bookings"
+        >
+          <BookingTableClient
+            bookings={bookingList.slice(0, 5)}
+            readOnly={true}
+            hideAdminLinks={true}
+          />
+        </DashboardGridItem>
+      )}
 
       {/* ---------- Existing content ---------- */}
       <div className="mt-2 grid grid-cols-1 grid-rows-[auto] gap-12 lg:grid-cols-[1fr_370px]">
@@ -149,7 +185,7 @@ export default async function Page() {
           title="Notifications"
           viewAllLink="/dashboard/user/notifications"
         >
-          <NotificationList />
+          <NotificationList notifications={notifications} />
         </DashboardGridItem>
 
         <DashboardGridItem

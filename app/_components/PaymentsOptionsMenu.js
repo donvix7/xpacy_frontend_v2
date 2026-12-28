@@ -4,14 +4,21 @@ import { RiDeleteBin6Line } from "react-icons/ri"
 import TableItemOptionsMenu from "./TableItemOptionsMenu";
 import { useTransition } from "react";
 import toast from "react-hot-toast";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import SpinnerMini from "./SpinnerMini";
 
 export default function PaymentsOptionsMenu({ id }) {
+    const pathname = usePathname() || "";
+    if (!id) return null;
+    const encodedId = encodeURIComponent(String(id));
+    const isAdmin = pathname.startsWith("/dashboard/admin");
+    const detailHref = isAdmin
+        ? `/dashboard/admin/payments/${encodedId}`
+        : `/invoice/${encodedId}`;
     const tableOptions = [
         {
             label: "View details",
-            href: `/dashboard/admin/payments/${id}`,
+            href: detailHref,
             icon: <VscNote className="text-gray-400" />
         },
         {

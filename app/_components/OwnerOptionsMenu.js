@@ -46,10 +46,12 @@ const DeleteOwnerModal = ({ id, onClose }) => {
 };
 
 export default function OwnerOptionsMenu({ id }) {
+    if (!id) return null;
+    const encodedId = encodeURIComponent(String(id));
     const actions = [
         {
             label: "View owner details",
-            href: `/dashboard/admin/users/${id}`,
+            href: `/dashboard/admin/users/${encodedId}`,
             icon: <VscNote className="text-gray-400" />,
         },
         {

@@ -296,11 +296,6 @@ export default function SidebarNav({
             icon: <User2 />
         },
         {
-            text: "Leases",
-            link: "/dashboard/facility-manager/leases",
-            icon: <TbFileText />
-        },
-        {
             text: "Inventory",
             link: "/dashboard/facility-manager/inventory",
             icon: <MdInventory2 className="w-5 h-5" />
@@ -426,12 +421,14 @@ export default function SidebarNav({
         {
             text: "My Properties",
             link: "/dashboard/property-manager/properties",
-            icon: <TbBuilding className="w-5 h-5" /> // Building represents properties
+            icon: <TbBuilding className="w-5 h-5" />, // Building represents properties
+            tourId: "pm-nav-properties",
         },
         {
             text: "Tenants",
             link: "/dashboard/property-manager/tenants",
-            icon: <TbUsers className="w-5 h-5" /> // Users/people represents tenants
+            icon: <TbUsers className="w-5 h-5" />, // Users/people represents tenants
+            tourId: "pm-nav-tenants",
         },
         {
             text: "Leases",
@@ -441,7 +438,8 @@ export default function SidebarNav({
         {
             text: "Bookings",
             link: "/dashboard/property-manager/bookings",
-            icon: <IoCalendarOutline className="w-5 h-5" /> // Calendar represents bookings
+            icon: <IoCalendarOutline className="w-5 h-5" />, // Calendar represents bookings
+            tourId: "pm-nav-bookings",
         },
         {
             text: "Utilities",
@@ -461,7 +459,8 @@ export default function SidebarNav({
         {
             text: "Maintenance",
             link: "/dashboard/property-manager/maintenance",
-            icon: <FaWrench className="w-5 h-5" /> // Wrench represents maintenance/work orders
+            icon: <FaWrench className="w-5 h-5" />, // Wrench represents maintenance/work orders
+            tourId: "pm-nav-maintenance",
         },
         {
             text: "Housekeeping",
@@ -496,7 +495,8 @@ export default function SidebarNav({
         {
             text: "Payments",
             link: "/dashboard/property-manager/payments",
-            icon: <GiPayMoney className="w-5 h-5" />
+            icon: <GiPayMoney className="w-5 h-5" />,
+            tourId: "pm-nav-payments",
         },
         {
             text: "Community Forum",
@@ -549,6 +549,7 @@ export default function SidebarNav({
                 return (
                     <li
                         key={index}
+                        data-tour={list.tourId || undefined}
                         className={`group rounded-lg transition-colors duration-200 ${
                             collapsed ? "w-11" : "w-full"
                         } ${isActive ? "bg-side-active" : "hover:bg-side-2"}`}

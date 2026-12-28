@@ -55,10 +55,13 @@ export default function BookingOptionsMenu({
 }) {
     const pathname = usePathname() || "";
     const role = pathname.startsWith("/dashboard/") ? pathname.split("/")[2] : "admin";
+    const encodedId = id ? encodeURIComponent(String(id)) : "";
+    const returnTo = pathname || `/dashboard/${role}/bookings`;
+    const encodedReturnTo = encodeURIComponent(returnTo);
     const tableOptions = [
-        ...(id ? [{
+        ...(encodedId ? [{
             label: "View details",
-            href: `/dashboard/${role}/bookings/${encodeURIComponent(id)}`,
+            href: `/dashboard/${role}/bookings/${encodedId}`,
             icon: <Eye className="h-4 w-4 text-primary" aria-hidden="true" />,
         }] : []),
         ...(typeof onPreview === "function"
@@ -73,17 +76,17 @@ export default function BookingOptionsMenu({
         ...(hideAdminLinks
             ? []
             : [
-                  ...(readOnly
+                  ...(readOnly || !encodedId
                       ? []
                       : [
                             {
                                 label: "Edit booking",
-                                href: `/admin/edit-booking/${id}`,
+                                href: `/admin/edit-booking/${encodedId}?returnTo=${encodedReturnTo}`,
                                 icon: <CiEdit className="text-gray-400" />,
                             },
                             {
                                 label: "Issue invoice",
-                                href: `/dashboard/admin/bookings/issue-invoice/${id}`,
+                                href: `/admin/issue-invoice/${encodedId}?type=booking&returnTo=${encodedReturnTo}`,
                                 icon: <MdOutlineReceipt className="text-gray-400" />,
                             },
                             {

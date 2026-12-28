@@ -2014,6 +2014,29 @@ export async function getMyBookings() {
   }
 }
 
+export async function getUserOverview(passedToken) {
+  const token = await getRawToken(passedToken);
+  if (!token) return null;
+
+  try {
+    const response = await safeFetch(`${SERVICE_URL}/me/overview`, {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      cache: "no-store",
+    });
+
+    await ensureApiSuccess(response, "getUserOverview");
+    const payload = await safeJson(response);
+    return payload?.data ?? payload ?? null;
+  } catch (err) {
+    throw toDataServiceError(err, "getUserOverview");
+  }
+}
+
 /* ----------------------------------------------------------------
  * Admin — profile, properties, services, bookings, users
  * ---------------------------------------------------------------- */
@@ -2959,8 +2982,8 @@ export async function getListingById(id, passedToken) {
   }
 }
 
-export async function getPublicListingsForProperty(propertyId) {
-  if (!propertyId) return { listings: [], meta: null };
+export async function getPublicListingsForProperty(propertyId = "") {
+  const targetPropertyId = String(propertyId || "").trim();
   try {
     const token = await getRawToken();
     const headers = {
@@ -2970,25 +2993,27 @@ export async function getPublicListingsForProperty(propertyId) {
     };
     const fetchPage = async (page) => {
       const response = await safeFetch(
-        `${SERVICE_URL}/properties/${encodeURIComponent(propertyId)}/listings?page=${page}&limit=20&sortBy=createdAt&sortOrder=desc`,
+        `${SERVICE_URL}/listings?page=${page}&limit=20&sortBy=createdAt&sortOrder=desc`,
         { method: "GET", headers, cache: "no-store" }
       );
+      console.log(response)
       await logApiFailure(response, "getPublicListingsForProperty");
       if (!response.ok) return null;
       return safeJson(response);
     };
     const firstPage = await fetchPage(1);
     if (!firstPage) return { listings: [], meta: null };
-    const extractListings = (payload) =>
-      Array.isArray(payload?.data)
-        ? payload.data
-        : Array.isArray(payload?.listings)
-          ? payload.listings
-          : Array.isArray(payload?.data?.listings)
-            ? payload.data.listings
-            : Array.isArray(payload?.data?.records)
-              ? payload.data.records
-              : [];
+    const extractListings = (payload) => {
+      if (Array.isArray(payload)) return payload;
+      if (Array.isArray(payload?.data)) return payload.data;
+      if (Array.isArray(payload?.listings)) return payload.listings;
+      if (Array.isArray(payload?.items)) return payload.items;
+      if (Array.isArray(payload?.data?.listings)) return payload.data.listings;
+      if (Array.isArray(payload?.data?.records)) return payload.data.records;
+      if (Array.isArray(payload?.data?.items)) return payload.data.items;
+      if (Array.isArray(payload?.data?.data)) return payload.data.data;
+      return [];
+    };
     const listings = [...extractListings(firstPage)];
     const meta = firstPage.meta || firstPage.pagination || firstPage.data?.meta || firstPage.data?.pagination || null;
     const totalPages = Math.max(1, Number(meta?.totalPages) || 1);
@@ -2996,7 +3021,20 @@ export async function getPublicListingsForProperty(propertyId) {
       const payload = await fetchPage(page);
       listings.push(...extractListings(payload));
     }
-    return { listings, meta };
+    const filteredListings = targetPropertyId
+      ? listings.filter((item) => {
+          const itemPropertyId =
+            item?.propertyId ||
+            item?.property_id ||
+            item?.property?.id ||
+            item?.property?._id ||
+            item?.unit?.propertyId ||
+            item?.unit?.property_id ||
+            "";
+          return String(itemPropertyId).trim() === targetPropertyId;
+        })
+      : listings;
+    return { listings: filteredListings, meta };
   } catch (error) {
     console.warn("Error fetching public property listings:", error);
     return { listings: [], meta: null };

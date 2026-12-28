@@ -64,6 +64,7 @@ export default function LeaseForm({
     defaultTenantId = "",
     organizationId = "",
     propertyName = "",
+    dashboardBasePath = "/dashboard/property-owner",
 }) {
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -84,15 +85,30 @@ export default function LeaseForm({
         effectiveData?.unit?.propertyId ||
         null;
 
-    const returnTo = searchParams?.get("returnTo") || null;
+    const rawReturnTo = String(searchParams?.get("returnTo") || "").trim();
+    const safeReturnTo =
+        rawReturnTo.startsWith("/") && !rawReturnTo.startsWith("//")
+            ? rawReturnTo
+            : null;
+
+    const roleBase =
+        dashboardBasePath === "/dashboard/facility-manager" ||
+        dashboardBasePath === "/dashboard/property-manager" ||
+        dashboardBasePath === "/dashboard/property-owner"
+            ? dashboardBasePath
+            : null;
 
     const backHref =
-        returnTo ||
-        (isEditMode && propertyId && leaseId
-            ? `/dashboard/property-owner/properties/${propertyId}/leases/${leaseId}`
-            : propertyId
-              ? `/dashboard/property-owner/properties/${propertyId}/leases`
-              : "/dashboard/property-owner/properties");
+        safeReturnTo ||
+        (roleBase
+            ? isEditMode && propertyId && leaseId
+                ? `${roleBase}/properties/${encodeURIComponent(propertyId)}/leases/${encodeURIComponent(leaseId)}`
+                : propertyId
+                  ? `${roleBase}/properties/${encodeURIComponent(propertyId)}/leases`
+                  : roleBase === "/dashboard/property-manager"
+                    ? `${roleBase}/leases`
+                    : `${roleBase}/properties`
+            : dashboardBasePath || "/dashboard/user");
 
     const unitsList = Array.isArray(units) ? units : [];
     const tenantsList = Array.isArray(tenants) ? tenants : [];

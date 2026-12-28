@@ -18,13 +18,22 @@ export const toRecordArray = (response) => {
   return candidates.find(Array.isArray) || [];
 };
 
-export const formatCurrency = (value) =>
-  new Intl.NumberFormat("en-NG", {
-    style: "currency",
-    currency: "NGN",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(value);
+export const formatCurrency = (value, currency = "NGN") => {
+  const numericValue = Number(value);
+  const safeValue = Number.isFinite(numericValue) ? numericValue : 0;
+  const code = String(currency || "NGN").trim().toUpperCase();
+  const locale = code === "USD" ? "en-US" : code === "GBP" ? "en-GB" : "en-NG";
+  try {
+    return new Intl.NumberFormat(locale, {
+      style: "currency",
+      currency: code,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+    }).format(safeValue);
+  } catch {
+    return `${code} ${safeValue.toLocaleString()}`;
+  }
+};
 
 export const getBookingReason = (booking = {}) =>
   booking?.bookingReason || booking?.booking_reason || booking?.reason || booking?.purpose || "";

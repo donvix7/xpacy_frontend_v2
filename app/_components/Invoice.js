@@ -9,14 +9,26 @@ export default function Invoice({
   invoice,
   mode = "view",
   onChange,
+  onAddItem,
+  onRemoveItem,
   className = "hidden lg:flex",
   users = [],
   ref
 }) {
 
   const isEdit = mode === "edit"
-  const rawRecipient = invoice?.recipientID || invoice?.recipientId || invoice?.reciepientID || invoice?.recipient;
-  const recipientIdStr = typeof rawRecipient === 'object' && rawRecipient !== null ? String(rawRecipient._id || rawRecipient.id) : String(rawRecipient);
+  const currency = String(invoice?.currency || "USD").trim().toUpperCase()
+  const invoiceType = String(invoice?.type || invoice?.invoiceReason || invoice?.invoice_reason || "").trim()
+  const rawRecipient =
+    invoice?.customerId ||
+    invoice?.recipientID ||
+    invoice?.recipientId ||
+    invoice?.reciepientID ||
+    invoice?.recipient;
+  const recipientIdStr =
+    typeof rawRecipient === "object" && rawRecipient !== null
+      ? String(rawRecipient._id || rawRecipient.id)
+      : String(rawRecipient || "");
   
   let sysUser = users?.find(u => String(u._id || u.id) === recipientIdStr);
   let recipient = (isEdit && invoice?.user) ? invoice.user : (sysUser || invoice?.user);
@@ -28,24 +40,36 @@ export default function Invoice({
     onChange?.(path, value)
   }
 
-  const itemsStr = JSON.stringify(invoice?.items || [])
-
-  // Calculate derived values directly during render
-  const itemsList = invoice?.items || []
-  const calculatedSubTotal = itemsList.reduce(
+  const itemsList = Array.isArray(invoice?.items) ? invoice.items : []
+  const itemsStr = JSON.stringify(itemsList)
+  const calculatedSubtotal = itemsList.reduce(
     (sum, i) => sum + Number(i?.unitPrice || 0) * Number(i?.quantity || 0),
     0
   );
-  
-  const taxRate = Number(invoice?.tax || 0); 
-  const calculatedTaxAmount = calculatedSubTotal * (taxRate / 100);
-  const calculatedTotal = calculatedSubTotal + calculatedTaxAmount;
+  const taxAmount = Math.max(0, Number(invoice?.tax ?? 0) || 0);
+  const discountAmount = Math.max(0, Number(invoice?.discount ?? 0) || 0);
+  const calculatedTotal = Math.max(0, calculatedSubtotal + taxAmount - discountAmount);
 
-  // Fire onChange to update parent state if they diverge
   useEffect(() => {
-    if (invoice?.subTotal !== calculatedSubTotal) onChange?.("subTotal", calculatedSubTotal);
-    if (invoice?.total !== calculatedTotal) onChange?.("total", calculatedTotal);
-  }, [itemsStr, invoice?.tax, calculatedSubTotal, calculatedTotal, invoice?.subTotal, invoice?.total, onChange]);
+    if (!isEdit) return;
+    if (Number(invoice?.subtotal ?? invoice?.subTotal) !== calculatedSubtotal) {
+      onChange?.("subtotal", calculatedSubtotal);
+    }
+    if (Number(invoice?.total) !== calculatedTotal) {
+      onChange?.("total", calculatedTotal);
+    }
+  }, [
+    isEdit,
+    itemsStr,
+    taxAmount,
+    discountAmount,
+    calculatedSubtotal,
+    calculatedTotal,
+    invoice?.subtotal,
+    invoice?.subTotal,
+    invoice?.total,
+    onChange,
+  ]);
 
   return (
     <div ref={ref} className={`${className} flex-col gap-8 lg:gap-16 p-4 lg:p-6 rounded-lg border-2 border-primary-200 bg-white`}>
@@ -57,11 +81,15 @@ export default function Invoice({
 
         <div className="flex flex-col gap-8">
           <p className="text-[64px] text-primary font-bold">INVOICE</p>
-          <div className="flex flex-col items-end gap-6 font-mono">
-            <Field label="Invoice Number" value={invoice?.invoiceNumber || invoice?.invoice_number || ""} />
-            <Field label="Issued Date" value={invoice?.issuedDate || new Date()} type="date" isEdit={isEdit} onChange={v => update("issuedDate", v)} />
-            <Field label="Due Date" value={invoice?.dueDate || new Date()} type="date" isEdit={isEdit} onChange={v => update("dueDate", v)} />
-              
+          <div className="flex flex-col items-end gap-4 font-mono">
+            {(invoice?.invoiceNumber || invoice?.invoice_number) && (
+              <Field label="Invoice Number" value={invoice?.invoiceNumber || invoice?.invoice_number || ""} />
+            )}
+            {invoiceType && (
+              <Field label="Type" value={invoiceType.replace(/_/g, " ")} />
+            )}
+            <Field label="Currency" value={currency} />
+            <Field label="Due Date" value={invoice?.dueDate || ""} type="date" isEdit={isEdit} onChange={v => update("dueDate", v)} />
           </div>
         </div>
       </header>
@@ -71,11 +99,11 @@ export default function Invoice({
         <div className="flex flex-col gap-6">
           <p className="text-primary">Recipient&apos;s Details</p>
           <div className="space-y-2 font-mono">
-            <EditableText value={recipient?.firstname || recipient?.first_name || ""} isEdit={isEdit} onChange={v => update("user.firstname", v)} placeholder={"Enter Recipent's first name"} />
-            <EditableText value={recipient?.lastname || recipient?.last_name || ""} isEdit={isEdit} onChange={v => update("user.lastname", v)} placeholder={"Enter Recipent's last name"} />
-            <EditableText value={recipient?.address || ""} isEdit={isEdit} onChange={v => update("user.address", v)} placeholder={"Enter Recipent's address"} />
-            <EditableText value={recipient?.email || ""} isEdit={isEdit} onChange={v => update("user.email", v)} placeholder={"Enter Recipent's email"} />
-            <EditableText value={recipient?.phone || recipient?.phone_number || ""} isEdit={isEdit} onChange={v => update("user.phone", v)} placeholder={"Enter Recipent's phone number"} />
+            <EditableText value={recipient?.firstname || recipient?.first_name || recipient?.firstName || ""} isEdit={isEdit} onChange={v => update("user.firstname", v)} placeholder={"Enter Recipient's first name"} />
+            <EditableText value={recipient?.lastname || recipient?.last_name || recipient?.lastName || ""} isEdit={isEdit} onChange={v => update("user.lastname", v)} placeholder={"Enter Recipient's last name"} />
+            <EditableText value={recipient?.address || ""} isEdit={isEdit} onChange={v => update("user.address", v)} placeholder={"Enter Recipient's address"} />
+            <EditableText value={recipient?.email || ""} isEdit={isEdit} onChange={v => update("user.email", v)} placeholder={"Enter Recipient's email"} />
+            <EditableText value={recipient?.phone || recipient?.phone_number || ""} isEdit={isEdit} onChange={v => update("user.phone", v)} placeholder={"Enter Recipient's phone number"} />
           </div>
         </div>
         {(() => {
@@ -99,56 +127,102 @@ export default function Invoice({
           <thead>
             <tr className="border-b text-left">
               <th className="p-4 font-bold w-[45%]">Description</th>
-              <th className="p-4 font-bold text-right w-[15%]">Price</th>
-              <th className="p-4 font-bold text-right w-[15%]">Qty</th>
-              <th className="p-4 font-bold text-right w-[25%]">Total</th>
+              <th className="p-4 font-bold text-right w-[18%]">Unit Price</th>
+              <th className="p-4 font-bold text-right w-[12%]">Qty</th>
+              <th className="p-4 font-bold text-right w-[20%]">Total</th>
+              {isEdit && onRemoveItem && <th className="p-4 w-[5%]" />}
             </tr>
           </thead>
           <tbody>
-            {(invoice?.items || []).map((item, i) => (
+            {itemsList.map((item, i) => (
               <tr key={i} className="border-b">
                 <td className="p-4 align-top text-left">
-                  <Cell value={item?.description || ""} isEdit={isEdit} onChange={v => update(`items.${i}.description`, v)} align="left" />
+                  <Cell value={item?.description ?? ""} isEdit={isEdit} onChange={v => update(`items.${i}.description`, v)} align="left" placeholder="Item description" />
                 </td>
                 <td className="p-4 align-top text-right">
-                  <Cell value={item?.unitPrice || 0} isEdit={isEdit} onChange={v => update(`items.${i}.unitPrice`, Number(v))} type="number" />
+                  <Cell value={item?.unitPrice ?? 0} isEdit={isEdit} onChange={v => update(`items.${i}.unitPrice`, v === "" ? "" : Number(v))} type="number" min="0" />
                 </td>
                 <td className="p-4 align-top text-right">
-                  <Cell value={item?.quantity || 1} isEdit={isEdit} onChange={v => update(`items.${i}.quantity`, Number(v))} type="number" />
+                  <Cell value={item?.quantity ?? 1} isEdit={isEdit} onChange={v => update(`items.${i}.quantity`, v === "" ? "" : Number(v))} type="number" min="1" />
                 </td>
                 <td className="p-4 align-middle text-right font-bold">
-                  {formatCurrency((item?.unitPrice || 0) * (item?.quantity || 1))}
+                  {formatCurrency((Number(item?.unitPrice) || 0) * (Number(item?.quantity) || 0), currency)}
                 </td>
+                {isEdit && onRemoveItem && (
+                  <td className="p-4 align-middle text-right">
+                    {itemsList.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => onRemoveItem(i)}
+                        className="text-xs font-semibold text-red-600 hover:underline"
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
           <tfoot className="font-bold">
+            {isEdit && onAddItem && (
+              <tr className="border-b">
+                <td colSpan={onRemoveItem ? 5 : 4} className="p-3 text-left">
+                  <button
+                    type="button"
+                    onClick={onAddItem}
+                    className="rounded-lg border border-primary-200 px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary-50"
+                  >
+                    + Add Item
+                  </button>
+                </td>
+              </tr>
+            )}
             <tr className="border-b">
-              <td colSpan={3} className="p-4 text-left">Sub-total</td>
-              <td className="p-4 text-right">{formatCurrency(calculatedSubTotal || 0)}</td>
+              <td colSpan={3} className="p-4 text-left">Subtotal</td>
+              <td className="p-4 text-right" colSpan={isEdit && onRemoveItem ? 2 : 1}>
+                {formatCurrency(calculatedSubtotal, currency)}
+              </td>
             </tr>
             <tr className="border-b">
-              <td colSpan={3} className="p-4 text-left">Tax (%)</td>
-              <td className="p-4 text-right flex items-center justify-end gap-2">
+              <td colSpan={3} className="p-4 text-left">Tax ({currency})</td>
+              <td className="p-4 text-right" colSpan={isEdit && onRemoveItem ? 2 : 1}>
                 {isEdit ? (
-                  <>
-                    <input
-                      type="number"
-                      value={invoice?.tax ?? ""}
-                      // Use update function instead of setTax
-                      onChange={(e) => update("tax", Number(e.target.value))}
-                      className="w-[80px] border py-1.5 px-3 rounded-lg border-primary-100 outline-none text-right font-mono"
-                    />
-                    <span>%</span>
-                  </>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={invoice?.tax ?? 0}
+                    onChange={(e) => update("tax", e.target.value === "" ? 0 : Math.max(0, Number(e.target.value)))}
+                    className="w-[120px] border py-1.5 px-3 rounded-lg border-primary-100 outline-none text-right font-mono"
+                  />
                 ) : (
-                  <span>{invoice?.tax}%</span>
+                  <span>{formatCurrency(taxAmount, currency)}</span>
+                )}
+              </td>
+            </tr>
+            <tr className="border-b">
+              <td colSpan={3} className="p-4 text-left">Discount ({currency})</td>
+              <td className="p-4 text-right" colSpan={isEdit && onRemoveItem ? 2 : 1}>
+                {isEdit ? (
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={invoice?.discount ?? 0}
+                    onChange={(e) => update("discount", e.target.value === "" ? 0 : Math.max(0, Number(e.target.value)))}
+                    className="w-[120px] border py-1.5 px-3 rounded-lg border-primary-100 outline-none text-right font-mono"
+                  />
+                ) : (
+                  <span>-{formatCurrency(discountAmount, currency)}</span>
                 )}
               </td>
             </tr>
             <tr className="border-b bg-primary-200">
               <td colSpan={3} className="p-4 text-left">TOTAL</td>
-              <td className="p-4 text-right">{formatCurrency(calculatedTotal || 0)}</td>
+              <td className="p-4 text-right" colSpan={isEdit && onRemoveItem ? 2 : 1}>
+                {formatCurrency(calculatedTotal, currency)}
+              </td>
             </tr>
           </tfoot>
         </table>
@@ -193,6 +267,9 @@ const Field = ({ label, value, isEdit, onChange, type="text" }) => {
   const inputValue = () => {
     if (type === "date") {
       if (!value) return ""
+      if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        return value
+      }
       try {
         return new Date(value).toISOString().slice(0, 10)
       } catch (e) {
@@ -209,7 +286,7 @@ const Field = ({ label, value, isEdit, onChange, type="text" }) => {
         <input
           type={type}
           value={inputValue()}
-          onChange={e => onChange(type === "date" ? new Date(e.target.value) : e.target.value)}
+          onChange={e => onChange(e.target.value)}
           className="border border-primary-700 px-3 py-2 rounded-lg outline-none"
         />
       ) : (
@@ -226,12 +303,14 @@ const EditableText = ({ value, isEdit, onChange, placeholder }) =>
     <p>{value}</p>
   )
 
-const Cell = ({ value, isEdit, onChange, type="text", align="right" }) => (
+const Cell = ({ value, isEdit, onChange, type="text", align="right", placeholder="", min }) => (
   <>
     {isEdit ? (
       <input
         type={type}
+        min={min}
         value={value}
+        placeholder={placeholder}
         onChange={e => onChange(e.target.value)}
         className={`w-full border py-2 px-3 rounded-lg border-primary-100 outline-none text-${align}`}
       />
