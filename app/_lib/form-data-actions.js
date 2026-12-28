@@ -1,6 +1,7 @@
 "use server";
 
 import {
+  getAllUnits,
   getBlogCategories,
   getMyBookings,
   getProperty,
@@ -90,4 +91,17 @@ export async function getPropertyBookingsForCalendar(propertyId) {
 
 export async function getBlogCategoriesForForm() {
   return getBlogCategories();
+}
+
+export async function getPropertyUnitsForForm(propertyId) {
+  const cleanPropertyId = String(propertyId || "").trim();
+  if (!cleanPropertyId) return [];
+  try {
+    const res = await getAllUnits(cleanPropertyId);
+    if (Array.isArray(res)) return res;
+    if (Array.isArray(res?.data)) return res.data;
+    return [];
+  } catch {
+    return [];
+  }
 }

@@ -1,4 +1,5 @@
-import { getManagedProperties, getMyBookings } from "@/app/_lib/data-services";
+import { cookies } from "next/headers";
+import { getManagedProperties, getPropertyOwnerBookings } from "@/app/_lib/data-services";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import SummaryCards from "@/app/_components/SummaryCards";
 import EmptyState from "@/app/_components/EmptyState";
@@ -10,9 +11,11 @@ import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
 
 export default async function Page() {
+    const cookieStore = await cookies();
+    const token = cookieStore.get("token");
     const results = await Promise.allSettled([
         getManagedProperties(10000),
-        getMyBookings(),
+        getPropertyOwnerBookings(token),
     ]);
     const dataErrorMessages = getSettledErrorMessages(results);
 

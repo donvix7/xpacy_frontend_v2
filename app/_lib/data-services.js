@@ -1014,6 +1014,142 @@ export async function getUnitBlockedDates(
   }
 }
 
+export async function getUnitReviews(
+  unitId,
+  { page = 1, limit = 20, sortBy = "createdAt", sortOrder = "desc" } = {}
+) {
+  const cleanUnitId = String(unitId || "").trim();
+  if (!cleanUnitId) return [];
+  try {
+    const token = await getRawToken().catch(() => "");
+    const parsedPage = Number(page);
+    const safePage = Number.isFinite(parsedPage) && parsedPage > 0 ? Math.floor(parsedPage) : 1;
+    const parsedLimit = Number(limit);
+    const safeLimit =
+      Number.isFinite(parsedLimit) && parsedLimit > 0
+        ? Math.min(Math.floor(parsedLimit), 100)
+        : 20;
+    const endpoint = `https://services.xpacy.com/api/v1/units/${encodeURIComponent(cleanUnitId)}/reviews?page=${safePage}&limit=${safeLimit}&sortBy=${encodeURIComponent(sortBy)}&sortOrder=${encodeURIComponent(sortOrder)}`;
+    const response = await safeFetch(endpoint, {
+      method: "GET",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        Accept: "application/json",
+      },
+      cache: "no-store",
+    });
+    await ensureApiSuccess(response, "getUnitReviews");
+    const payload = await safeJson(response);
+    if (Array.isArray(payload)) return payload;
+    if (Array.isArray(payload?.data)) return payload.data;
+    if (Array.isArray(payload?.data?.data)) return payload.data.data;
+    if (Array.isArray(payload?.data?.items)) return payload.data.items;
+    if (Array.isArray(payload?.data?.reviews)) return payload.data.reviews;
+    if (Array.isArray(payload?.items)) return payload.items;
+    if (Array.isArray(payload?.reviews)) return payload.reviews;
+    return [];
+  } catch (error) {
+    throw toDataServiceError(error, "getUnitReviews");
+  }
+}
+
+export async function getUnitReviewSummary(unitId) {
+  const cleanUnitId = String(unitId || "").trim();
+  if (!cleanUnitId) return null;
+  try {
+    const token = await getRawToken().catch(() => "");
+    const endpoint = `https://services.xpacy.com/api/v1/units/${encodeURIComponent(cleanUnitId)}/reviews/summary`;
+    const response = await safeFetch(endpoint, {
+      method: "GET",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        Accept: "application/json",
+      },
+      cache: "no-store",
+    });
+    await ensureApiSuccess(response, "getUnitReviewSummary");
+    const payload = await safeJson(response);
+    return payload?.data?.summary ?? payload?.data ?? payload?.summary ?? payload ?? null;
+  } catch (error) {
+    throw toDataServiceError(error, "getUnitReviewSummary");
+  }
+}
+
+export async function getPropertyReviews(
+  propertyId,
+  { page = 1, limit = 20, sortBy = "createdAt", sortOrder = "desc" } = {}
+) {
+  const cleanPropertyId = String(propertyId || "").trim();
+  if (!cleanPropertyId) return [];
+  try {
+    const token = await getRawToken().catch(() => "");
+    const parsedPage = Number(page);
+    const safePage = Number.isFinite(parsedPage) && parsedPage > 0 ? Math.floor(parsedPage) : 1;
+    const parsedLimit = Number(limit);
+    const safeLimit =
+      Number.isFinite(parsedLimit) && parsedLimit > 0
+        ? Math.min(Math.floor(parsedLimit), 100)
+        : 20;
+    const endpoint = `https://services.xpacy.com/api/v1/properties/${encodeURIComponent(cleanPropertyId)}/reviews?page=${safePage}&limit=${safeLimit}&sortBy=${encodeURIComponent(sortBy)}&sortOrder=${encodeURIComponent(sortOrder)}`;
+    const response = await safeFetch(endpoint, {
+      method: "GET",
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        Accept: "application/json",
+      },
+      cache: "no-store",
+    });
+    if (response.status === 404 || response.status === 405) {
+      const rawUnits = await getAllUnits(cleanPropertyId).catch(() => []);
+      const units = Array.isArray(rawUnits)
+        ? rawUnits
+        : Array.isArray(rawUnits?.data)
+          ? rawUnits.data
+          : [];
+      if (units.length === 0) return [];
+      const settled = await Promise.allSettled(
+        units.map(async (u) => {
+          const uid = String(u?.id || u?._id || "").trim();
+          if (!uid) return [];
+          const unitReviews = await getUnitReviews(uid, { page: safePage, limit: safeLimit, sortBy, sortOrder });
+          return (Array.isArray(unitReviews) ? unitReviews : []).map((rev) => ({
+            ...rev,
+            unit: rev?.unit || { id: uid, unitNumber: u?.unitNumber, name: u?.name },
+          }));
+        })
+      );
+      const seen = new Set();
+      const merged = [];
+      for (const r of settled) {
+        if (r.status !== "fulfilled" || !Array.isArray(r.value)) continue;
+        for (const rev of r.value) {
+          const rid = String(rev?.id || rev?._id || "").trim();
+          if (rid && seen.has(rid)) continue;
+          if (rid) seen.add(rid);
+          merged.push(rev);
+        }
+      }
+      return merged.sort((a, b) => {
+        const ta = new Date(a?.createdAt || 0).getTime() || 0;
+        const tb = new Date(b?.createdAt || 0).getTime() || 0;
+        return tb - ta;
+      });
+    }
+    await ensureApiSuccess(response, "getPropertyReviews");
+    const payload = await safeJson(response);
+    if (Array.isArray(payload)) return payload;
+    if (Array.isArray(payload?.data)) return payload.data;
+    if (Array.isArray(payload?.data?.data)) return payload.data.data;
+    if (Array.isArray(payload?.data?.items)) return payload.data.items;
+    if (Array.isArray(payload?.data?.reviews)) return payload.data.reviews;
+    if (Array.isArray(payload?.items)) return payload.items;
+    if (Array.isArray(payload?.reviews)) return payload.reviews;
+    return [];
+  } catch (error) {
+    throw toDataServiceError(error, "getPropertyReviews");
+  }
+}
+
 export async function getAllBuildings(propertyId) {
   const token = await getRawToken();
   try {
@@ -2169,6 +2305,7 @@ export async function getMyBookings() {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
+        cache: "no-store",
       }
     );
     await ensureApiSuccess(response, "getMyBookings");
@@ -3126,25 +3263,100 @@ Listings
 
 
 */
-export async function getListingById(id, passedToken) {
+export async function getListingById(id, passedToken, options = {}) {
   if (!id) return [];
   const token = await getRawToken(passedToken);
-  try {
-    const response = await safeFetch(`${SERVICE_URL}/properties/${id}/listings?page=1&limit=20&sortBy=createdAt&sortOrder=desc`, {
+  const encodedId = encodeURIComponent(String(id).trim());
+  const headers = {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    "Content-Type": "application/json",
+    Accept: "application/json",
+  };
+  const extractListings = (payload) => {
+    if (Array.isArray(payload)) return payload;
+    if (Array.isArray(payload?.data)) return payload.data;
+    if (Array.isArray(payload?.listings)) return payload.listings;
+    if (Array.isArray(payload?.items)) return payload.items;
+    if (Array.isArray(payload?.data?.listings)) return payload.data.listings;
+    if (Array.isArray(payload?.data?.items)) return payload.data.items;
+    if (Array.isArray(payload?.data?.records)) return payload.data.records;
+    return [];
+  };
+  const fetchListingPages = async (status = "", fatal = true) => {
+    const limit = 50;
+    const makeUrl = (page) => {
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: String(limit),
+        sortBy: "createdAt",
+        sortOrder: "desc",
+      });
+      if (status) params.set("status", status);
+      return `${SERVICE_URL}/properties/${encodedId}/listings?${params.toString()}`;
+    };
+    const firstRes = await safeFetch(makeUrl(1), {
       method: "GET",
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
+      headers,
       cache: "no-store",
     });
-    await ensureApiSuccess(response, "getListingById");
-    const payload = await safeJson(response);
-    return payload?.data ?? payload?.listings ?? payload ?? [];
-  } catch (error) {
-    throw toDataServiceError(error, "getListingById");
+    if (!firstRes.ok) {
+      if (!fatal) return [];
+      await ensureApiSuccess(firstRes, "getListingById");
+    }
+    const firstPayload = await safeJson(firstRes);
+    const items = [...extractListings(firstPayload)];
+    const meta =
+      firstPayload?.meta ||
+      firstPayload?.pagination ||
+      firstPayload?.data?.meta ||
+      firstPayload?.data?.pagination ||
+      null;
+    const totalPages = Math.max(1, Number(meta?.totalPages) || 1);
+    for (let page = 2; page <= totalPages; page += 1) {
+      const pageRes = await safeFetch(makeUrl(page), {
+        method: "GET",
+        headers,
+        cache: "no-store",
+      });
+      if (!pageRes.ok) break;
+      const pagePayload = await safeJson(pageRes);
+      const pageItems = extractListings(pagePayload);
+      if (pageItems.length === 0) break;
+      items.push(...pageItems);
+    }
+    return items;
+  };
+  const includeAllStatuses = Boolean(options?.includeAllStatuses);
+  const statusFilters = includeAllStatuses ? ["PUBLISHED", "PAUSED", "DRAFT"] : [];
+  const [defaultResult, ...statusResults] = await Promise.allSettled([
+    fetchListingPages("", true),
+    ...statusFilters.map((status) => fetchListingPages(status, false)),
+  ]);
+  const merged = [];
+  const seenIds = new Set();
+  const appendUnique = (list) => {
+    for (const item of list) {
+      if (!item || typeof item !== "object") continue;
+      const key = String(item.id || item._id || "").trim();
+      if (key) {
+        if (seenIds.has(key)) continue;
+        seenIds.add(key);
+      }
+      merged.push(item);
+    }
+  };
+  if (defaultResult.status === "fulfilled") {
+    appendUnique(defaultResult.value);
   }
+  for (const res of statusResults) {
+    if (res.status === "fulfilled" && Array.isArray(res.value)) {
+      appendUnique(res.value);
+    }
+  }
+  if (defaultResult.status === "rejected" && merged.length === 0) {
+    throw toDataServiceError(defaultResult.reason, "getListingById");
+  }
+  return merged;
 }
 
 export async function getPublicListingsForProperty(propertyId = "") {

@@ -14,6 +14,7 @@ import DataTable from "@/app/_components/DataTable";
 import EmptyState from "@/app/_components/EmptyState";
 import StatusChips from "@/app/_components/StatusChips";
 import ListingGradientCard from "@/app/_components/ListingGradientCard";
+import ListingOptionsMenu from "@/app/_components/ListingOptionsMenu";
 import { fetchAllDashboardListings } from "@/app/_lib/dashboard-listings";
 import { DEFAULT_PROPERTY_IMAGE, getEntityImageUrl } from "@/app/_lib/media-url";
 import { formatCurrency } from "@/app/_lib/utils";
@@ -21,9 +22,9 @@ import DataErrorNotice from "@/app/_components/DataErrorNotice";
 
 const headers = [
     { heading: "Listing" },
-    { heading: "Property / Unit" },
+    { heading: "Unit" },
     { heading: "Location" },
-    { heading: "Rent", center: true },
+    { heading: "Price", center: true },
     { heading: "Status", center: true },
     { heading: "" },
 ];
@@ -48,30 +49,56 @@ const listingTitle = (listing, index) =>
         `Listing ${index + 1}`,
     );
 
-const propertyName = (listing) => {
-    const value = valueFrom(listing, [
-        "property.name",
-        "property.title",
-        "property.property_name",
-        "propertyName",
-        "propertyTitle",
-    ]);
-    return typeof value === "object"
-        ? value?.name || value?.title || "—"
-        : value;
+const formatListingType = (listing) => {
+    const raw = String(
+        valueFrom(listing, ["listingType", "listing_type"], "")
+    ).trim();
+    if (!raw) return "Listing";
+    const upper = raw.toUpperCase();
+    if (upper === "RENT") return "Rent";
+    if (upper === "SHORTLET") return "Shortlet";
+    if (upper === "SALE") return "Sale";
+    return raw
+        .replace(/[_-]+/g, " ")
+        .toLowerCase()
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+};
+
+const currencyOf = (listing) =>
+    String(valueFrom(listing, ["currency"], "NGN")).trim().toUpperCase();
+
+const maxGuestsOf = (listing) => {
+    const raw = Number(listing?.maxGuests);
+    return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : null;
 };
 
 const unitDisplay = (listing) => {
     const unit = listing.unit;
     if (unit?.unitNumber) return `Unit ${unit.unitNumber}`;
     if (unit?.name) return unit.name;
+    if (unit?.unitType) return unit.unitType;
     return valueFrom(listing, ["unitNumber", "unit_number", "unitName"], "—");
 };
 
 const locationDisplay = (listing) => {
-    const city = valueFrom(listing, ["city", "address.city", "location.city"], "");
-    const state = valueFrom(listing, ["state", "address.state", "location.state"], "");
-    const country = valueFrom(listing, ["country", "address.country", "location.country"], "");
+    if (typeof listing?.location === "string" && listing.location.trim()) {
+        return listing.location.trim();
+    }
+    const city = valueFrom(
+        listing,
+        ["city", "property.city", "address.city", "location.city"],
+        "",
+    );
+    const state = valueFrom(
+        listing,
+        ["state", "property.state", "address.state", "location.state"],
+        "",
+    );
+    const country = valueFrom(
+        listing,
+        ["country", "property.country", "address.country", "location.country"],
+        "",
+    );
     const parts = [city, state, country].filter((p) => p && p !== "—");
     return parts.length ? parts.join(", ") : "—";
 };
@@ -94,7 +121,7 @@ export default async function UserListingsPage({ params, searchParams }) {
     const baseHref = `/dashboard/facility-manager/properties/${id}`;
     const newListingHref = unitId
         ? `/admin/add-new-listing?propertyId=${encodeURIComponent(id)}&unitId=${encodeURIComponent(unitId)}&returnTo=${encodeURIComponent(`${baseHref}/listings?unitId=${unitId}`)}`
-        : `/admin/add-new-listing?propertyId=${encodeURIComponent(id)}&returnTo=${encodeURIComponent(`${baseHref}/listings`)}`;
+        : `/admin/add-new-listing?returnTo=${encodeURIComponent(`${baseHref}/listings`)}`;
 
     const cookieStore = await cookies();
     const token = cookieStore.get("token")?.value;
@@ -133,11 +160,12 @@ export default async function UserListingsPage({ params, searchParams }) {
             normalizedStatus(l),
         ),
     ).length;
-    const pendingCount = list.filter((l) =>
-        ["pending", "draft", "review"].includes(normalizedStatus(l)),
+    const draftCount = list.filter((l) =>
+        ["draft", "pending", "review"].includes(normalizedStatus(l)),
     ).length;
-    const inactiveCount = list.filter((l) =>
+    const pausedOrInactiveCount = list.filter((l) =>
         [
+            "paused",
             "inactive",
             "unpublished",
             "archived",
@@ -160,19 +188,19 @@ export default async function UserListingsPage({ params, searchParams }) {
             hint: `Across ${propertyCount} propert${propertyCount === 1 ? "y" : "ies"}`,
         },
         {
-            label: "Active",
+            label: "Published",
             value: activeCount,
             hint: "Live & published",
         },
         {
-            label: "Pending",
-            value: pendingCount,
-            hint: "Awaiting review",
+            label: "Draft",
+            value: draftCount,
+            hint: "Saved drafts",
         },
         {
-            label: "Inactive",
-            value: inactiveCount,
-            hint: "Archived / closed",
+            label: "Paused / Inactive",
+            value: pausedOrInactiveCount,
+            hint: "Paused or archived",
         },
     ];
 
@@ -192,7 +220,11 @@ export default async function UserListingsPage({ params, searchParams }) {
                 id
         ).trim();
         const detailsHref = `/dashboard/facility-manager/properties/${listingPropertyId}/listings/${listingId}`;
+        const editHref = `/admin/add-new-listing?listingId=${encodeURIComponent(listingId)}&propertyId=${encodeURIComponent(listingPropertyId)}&returnTo=${encodeURIComponent(unitId ? `${baseHref}/listings?unitId=${unitId}` : `${baseHref}/listings`)}`;
         const thumbUrl = getEntityImageUrl(listing, DEFAULT_PROPERTY_IMAGE);
+        const currency = currencyOf(listing);
+        const guests = maxGuestsOf(listing);
+        const typeLabel = formatListingType(listing);
 
         return (
             <tr
@@ -207,24 +239,25 @@ export default async function UserListingsPage({ params, searchParams }) {
                             alt=""
                             className="h-11 w-14 shrink-0 rounded-lg border border-line object-cover"
                         />
-                        <Link href={detailsHref} className="hover:underline">
-                            {listingTitle(listing, index)}
-                        </Link>
+                        <div className="flex flex-col">
+                            <Link href={detailsHref} className="hover:underline">
+                                {listingTitle(listing, index)}
+                            </Link>
+                            <span className="text-xs font-normal text-gray-500">
+                                {typeLabel}
+                                {guests
+                                    ? ` · Max ${guests} guest${guests === 1 ? "" : "s"}`
+                                    : ""}
+                            </span>
+                        </div>
                     </div>
                 </td>
-                <td className="p-4 text-gray-700">
-                    <div className="flex flex-col">
-                        <span>{propertyName(listing)}</span>
-                        <span className="text-xs text-gray-500">
-                            {unitDisplay(listing)}
-                        </span>
-                    </div>
-                </td>
+                <td className="p-4 text-gray-700">{unitDisplay(listing)}</td>
                 <td className="p-4 text-gray-600">{locationDisplay(listing)}</td>
                 <td className="p-4 text-center font-bold text-gray-900">
                     {priceAmount(listing) === null
                         ? "—"
-                        : formatCurrency(priceAmount(listing))}
+                        : formatCurrency(priceAmount(listing), currency)}
                 </td>
                 <td className="p-4 text-center">
                     <div className="flex justify-center">
@@ -233,13 +266,13 @@ export default async function UserListingsPage({ params, searchParams }) {
                 </td>
                 <td className="p-4 text-right">
                     <div className="inline-flex items-center justify-end gap-1.5">
-                    
-                        <Link
-                            href={detailsHref}
-                            className="inline-flex items-center gap-1 rounded-md bg-primary-50 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary-100"
-                        >
-                            View details
-                        </Link>
+                        <ListingOptionsMenu
+                            listingId={listingId}
+                            propertyId={listingPropertyId}
+                            detailsHref={detailsHref}
+                            editHref={editHref}
+                            currentStatus={statusOf(listing)}
+                        />
                     </div>
                 </td>
             </tr>
@@ -255,17 +288,26 @@ export default async function UserListingsPage({ params, searchParams }) {
                 id
         ).trim();
         const detailsHref = `/dashboard/facility-manager/properties/${listingPropertyId}/listings/${listingId}`;
+        const editHref = `/admin/add-new-listing?listingId=${encodeURIComponent(listingId)}&propertyId=${encodeURIComponent(listingPropertyId)}&returnTo=${encodeURIComponent(unitId ? `${baseHref}/listings?unitId=${unitId}` : `${baseHref}/listings`)}`;
 
         return (
             <ListingGradientCard
                 key={listingId || index}
                 listing={listing}
+                listingId={listingId}
+                propertyId={listingPropertyId}
                 href={detailsHref}
+                editHref={editHref}
+                showPublishAction
                 title={listingTitle(listing, index)}
-                propertyName={propertyName(listing)}
                 location={locationDisplay(listing)}
+                listingType={formatListingType(listing)}
                 status={statusOf(listing)}
                 price={priceAmount(listing)}
+                showPropertyName={false}
+                showDeposit={false}
+                maxGuests={maxGuestsOf(listing)}
+                currency={currencyOf(listing)}
                 unitDisplay={unitDisplay(listing)}
                 billingCycle={valueFrom(listing, ["billingCycle", "billing_cycle"], "")}
                 image={getEntityImageUrl(listing, DEFAULT_PROPERTY_IMAGE)}

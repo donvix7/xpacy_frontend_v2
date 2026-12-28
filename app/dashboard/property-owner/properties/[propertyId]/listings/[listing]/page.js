@@ -21,6 +21,7 @@ import {
     Sofa,
     Package,
     ArrowUpRight,
+    Users,
 } from "lucide-react";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DataTable from "@/app/_components/DataTable";
@@ -32,7 +33,10 @@ import UnitHeroModals from "@/app/_components/UnitHeroModals";
 import UnitInventorySection from "@/app/_components/UnitInventorySection";
 import ReserveDatesButton from "@/app/_components/ReserveDatesButton";
 import UnitBlockedDatesSection from "@/app/_components/UnitBlockedDatesSection";
-import { getAllMedia, getSingleListing, getListingById, getUnitInventory, getUnitUtilityReadings, getUnitBlockedDates } from "@/app/_lib/data-services";
+import UnitVideoModalButton from "@/app/_components/UnitVideoModalButton";
+import UnitVideoSection from "@/app/_components/UnitVideoSection";
+import ListingReviewsSection from "@/app/_components/ListingReviewsSection";
+import { getAllMedia, getSingleListing, getListingById, getUnitById, getUnitInventory, getUnitUtilityReadings, getUnitBlockedDates, getUnitReviews, getUnitReviewSummary } from "@/app/_lib/data-services";
 import { DEFAULT_PROPERTY_IMAGE, getEntityImageUrl } from "@/app/_lib/media-url";
 import { formatCurrency } from "@/app/_lib/utils";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
@@ -300,6 +304,13 @@ export default async function ViewListingDetailsPage({ params }) {
     const updatedDate = formatDate(listing.updatedAt);
     const availabilityText = formatAvailability(listing.availability);
     const amenitiesList = normalizeAmenities(listing.amenities);
+    const maxGuestsCount =
+        listing.maxGuests != null && Number(listing.maxGuests) > 0
+            ? Number(listing.maxGuests)
+            : null;
+    const maxGuestsDisplay = maxGuestsCount
+        ? `${maxGuestsCount} guest${maxGuestsCount === 1 ? "" : "s"}`
+        : null;
 
     const listingDetailsRows = [
         { label: "Listing Title", value: listingTitle, icon: FileText },
@@ -308,6 +319,11 @@ export default async function ViewListingDetailsPage({ params }) {
         { label: "Price", value: price, icon: Wallet, mono: true },
         { label: "Deposit", value: deposit, icon: Shield, mono: true },
         { label: "Currency", value: currency, icon: Coins, mono: true },
+        maxGuestsDisplay && {
+            label: "Max Guests",
+            value: maxGuestsDisplay,
+            icon: Users,
+        },
         { label: "Property", value: propertyName, icon: Home, href: baseHref },
         { label: "Location / Address", value: fullAddress, icon: MapPin },
         availabilityText && {
@@ -363,13 +379,26 @@ export default async function ViewListingDetailsPage({ params }) {
         : [];
 
     const resolvedUnitId = String(listing.unitId || unit?.id || unit?._id || "").trim();
-    const [unitInventory, utilityReadings, unitBlockedDates] = resolvedUnitId
+    const [unitInventory, utilityReadings, unitBlockedDates, fetchedUnit, unitReviews, unitReviewSummary] = resolvedUnitId
         ? await Promise.all([
               getUnitInventory(resolvedUnitId).catch(() => []),
               getUnitUtilityReadings(resolvedUnitId).catch(() => []),
               getUnitBlockedDates(resolvedUnitId).catch(() => []),
+              !(listing?.videoUrl || unit?.videoUrl)
+                  ? getUnitById(resolvedUnitId).catch(() => null)
+                  : Promise.resolve(null),
+              getUnitReviews(resolvedUnitId).catch(() => []),
+              getUnitReviewSummary(resolvedUnitId).catch(() => null),
           ])
-        : [[], [], []];
+        : [[], [], [], null, [], null];
+    const resolvedVideoUrl = String(
+        listing?.videoUrl ||
+            unit?.videoUrl ||
+            fetchedUnit?.data?.videoUrl ||
+            fetchedUnit?.unit?.videoUrl ||
+            fetchedUnit?.videoUrl ||
+            ""
+    ).trim();
     const listingPagePath = `${baseHref}/listings/${encodeURIComponent(listing.id || listingId)}`;
     const inventoryUnitLabel = unitNumber !== "—" ? unitNumber : listingTitle;
     const unitSpecificMedia = resolvedUnitId
@@ -424,6 +453,12 @@ export default async function ViewListingDetailsPage({ params }) {
                                 unitLabel={inventoryUnitLabel}
                                 revalidateTarget={listingPagePath}
                                 initialBlockedDates={unitBlockedDates}
+                            />
+                            <UnitVideoModalButton
+                                unitId={resolvedUnitId}
+                                propertyId={id}
+                                unitLabel={inventoryUnitLabel}
+                                initialVideoUrl={resolvedVideoUrl}
                             />
                             <UnitHeroModals
                                 unitId={resolvedUnitId}
@@ -495,6 +530,12 @@ export default async function ViewListingDetailsPage({ params }) {
                 </DashboardGridItem>
             )}
 
+            {/* Video Tour */}
+            <UnitVideoSection
+                videoUrl={resolvedVideoUrl}
+                unitLabel={inventoryUnitLabel}
+            />
+
             {/* Media */}
             <UnitMediaSection
                 media={listingMedia}
@@ -524,6 +565,19 @@ export default async function ViewListingDetailsPage({ params }) {
                     unitLabel={inventoryUnitLabel}
                     revalidateTarget={listingPagePath}
                     canManage
+                />
+            )}
+
+            {/* Unit Reviews */}
+            {resolvedUnitId && (
+                <ListingReviewsSection
+                    unitId={resolvedUnitId}
+                    initialReviews={unitReviews}
+                    initialSummary={unitReviewSummary}
+                    revalidateTarget={listingPagePath}
+                    allowCreate={false}
+                    allowManageAll
+                    title="Unit Reviews"
                 />
             )}
         </div>

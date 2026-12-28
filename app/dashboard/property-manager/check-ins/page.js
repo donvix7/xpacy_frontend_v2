@@ -1,7 +1,7 @@
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import SummaryCards from "@/app/_components/SummaryCards";
 import EmptyState from "@/app/_components/EmptyState";
-import { getAdminBooking } from "@/app/_lib/data-services";
+import { getPropertyOwnerBookings } from "@/app/_lib/data-services";
 import { cookies } from "next/headers";
 import { FaCalendarCheck, FaDoorOpen, FaPeopleRoof } from "react-icons/fa6";
 import { FiLogIn } from "react-icons/fi";
@@ -13,7 +13,7 @@ const statusKey = (s) => (s || "").toLowerCase();
 export default async function Page() {
     const cookieStore = await cookies();
     const token = cookieStore.get("token");
-    const results = await Promise.allSettled([getAdminBooking(token)]);
+    const results = await Promise.allSettled([getPropertyOwnerBookings(token)]);
     const dataErrorMessages = getSettledErrorMessages(results);
     const bookings = results[0].status === "fulfilled" ? results[0].value || [] : [];
     const myBookings = Array.isArray(bookings) ? bookings : [];

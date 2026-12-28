@@ -2,12 +2,15 @@
 
 import { useId, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
 import { SlOptions } from "react-icons/sl";
 import { FaMapMarkerAlt } from "react-icons/fa";
-import { ArrowUpRight, Building2, Eye } from "lucide-react";
+import { ArrowUpRight, Building2, Eye, Globe, Loader2, PauseCircle, Pencil } from "lucide-react";
 import StatusChips from "./StatusChips";
 import FilterMenu from "./FilterMenu";
 import Modal from "./Modal";
+import { pauseListing, publishListing } from "@/app/_lib/action";
 import {
   DEFAULT_PROPERTY_IMAGE,
   getEntityImageUrl,
@@ -23,7 +26,120 @@ function formatListingTypeLabel(rawType) {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
-function ListingCardMenuPanel({ href, onPreview, onClose }) {
+function ListingCardMenuPanel({
+  href,
+  editHref = "",
+  listingId = "",
+  propertyId = "",
+  status = "",
+  showPublishAction = false,
+  onPreview,
+  onClose,
+}) {
+  const router = useRouter();
+  const [pendingAction, setPendingAction] = useState(null);
+  const normalizedStatus = String(status || "").trim().toUpperCase();
+  const isPublished =
+    normalizedStatus === "PUBLISHED" || normalizedStatus === "ACTIVE";
+  const isDashboardMenu = Boolean(showPublishAction || editHref);
+
+  const handlePublish = () => {
+    if (!listingId || pendingAction || isPublished) return;
+    onClose?.();
+    setPendingAction("publish");
+    toast.promise(publishListing(listingId, propertyId), {
+      loading: "Publishing listing...",
+      success: (res) => {
+        setPendingAction(null);
+        if (!res?.success) {
+          throw new Error(res?.message || "Failed to publish listing.");
+        }
+        router.refresh();
+        return res?.message || "Listing published successfully!";
+      },
+      error: (err) => {
+        setPendingAction(null);
+        return err?.message || "Failed to publish listing.";
+      },
+    });
+  };
+
+  const handlePause = () => {
+    if (!listingId || pendingAction || !isPublished) return;
+    onClose?.();
+    setPendingAction("pause");
+    toast.promise(pauseListing(listingId, propertyId), {
+      loading: "Pausing listing...",
+      success: (res) => {
+        setPendingAction(null);
+        if (!res?.success) {
+          throw new Error(res?.message || "Failed to pause listing.");
+        }
+        router.refresh();
+        return res?.message || "Listing paused successfully!";
+      },
+      error: (err) => {
+        setPendingAction(null);
+        return err?.message || "Failed to pause listing.";
+      },
+    });
+  };
+
+  if (isDashboardMenu) {
+    return (
+      <div className="flex min-w-[180px] flex-col rounded-xl bg-card p-1.5 text-ink">
+        <Link
+          href={href}
+          onClick={() => onClose?.()}
+          className="flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left transition-colors hover:bg-soft"
+        >
+          <Eye className="h-4 w-4 shrink-0 text-mute" aria-hidden="true" />
+          <span className="text-[13px] font-medium text-ink">View details</span>
+        </Link>
+        {showPublishAction && listingId && (
+          <>
+            <button
+              type="button"
+              disabled={Boolean(pendingAction) || isPublished}
+              onClick={handlePublish}
+              className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5 text-left transition-colors hover:bg-soft disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {pendingAction === "publish" ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-mute" aria-hidden="true" />
+              ) : (
+                <Globe className="h-4 w-4 shrink-0 text-mute" aria-hidden="true" />
+              )}
+              <span className="text-[13px] font-medium text-ink">Publish listing</span>
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(pendingAction) || !isPublished}
+              onClick={handlePause}
+              className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5 text-left transition-colors hover:bg-soft disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {pendingAction === "pause" ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-mute" aria-hidden="true" />
+              ) : (
+                <PauseCircle className="h-4 w-4 shrink-0 text-mute" aria-hidden="true" />
+              )}
+              <span className="text-[13px] font-medium text-ink">Pause listing</span>
+            </button>
+          </>
+        )}
+        {editHref && (
+          <Link
+            href={editHref}
+            onClick={() => onClose?.()}
+            className="flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left transition-colors hover:bg-soft"
+          >
+            <Pencil className="h-4 w-4 shrink-0 text-mute" aria-hidden="true" />
+            <span className="text-[13px] font-medium text-ink">Edit listing</span>
+          </Link>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-w-[180px] flex-col rounded-xl bg-card p-1.5 text-ink">
       <button
@@ -52,6 +168,10 @@ function ListingCardMenuPanel({ href, onPreview, onClose }) {
 export default function ListingGradientCard({
   listing,
   href = "#",
+  editHref = "",
+  listingId = "",
+  propertyId = "",
+  showPublishAction = false,
   title,
   propertyName,
   location,
@@ -59,6 +179,10 @@ export default function ListingGradientCard({
   status,
   price,
   deposit,
+  showPropertyName = true,
+  showDeposit = true,
+  maxGuests,
+  currency,
   unitDisplay,
   billingCycle,
   availabilityText,
@@ -153,12 +277,18 @@ export default function ListingGradientCard({
       : [];
 
   const menuId = `listing-card-menu-${listing?.id || listing?._id || reactId}`;
+  const resolvedCurrency = currency || listing?.currency || "NGN";
+  const rawMaxGuests = Number(maxGuests ?? listing?.maxGuests ?? 0);
+  const resolvedMaxGuests =
+    Number.isFinite(rawMaxGuests) && rawMaxGuests > 0
+      ? Math.floor(rawMaxGuests)
+      : null;
   const hasPrice =
     resolvedPrice !== null &&
     resolvedPrice !== undefined &&
     resolvedPrice !== "";
   const formattedPrice = hasPrice
-    ? formatCurrency(resolvedPrice, listing?.currency || "NGN")
+    ? formatCurrency(resolvedPrice, resolvedCurrency)
     : "Price on request";
 
   const handleCardKeyDown = (event) => {
@@ -212,6 +342,11 @@ export default function ListingGradientCard({
               <FilterMenu.Window name={menuId}>
                 <ListingCardMenuPanel
                   href={href}
+                  editHref={editHref}
+                  listingId={listingId || listing?.id || listing?._id || ""}
+                  propertyId={propertyId || listing?.propertyId || ""}
+                  status={resolvedStatus}
+                  showPublishAction={showPublishAction}
                   onPreview={() => setPreviewOpen(true)}
                 />
               </FilterMenu.Window>
@@ -309,22 +444,35 @@ export default function ListingGradientCard({
                     {formattedPrice}
                   </dd>
                 </div>
-                {resolvedDeposit != null && Number(resolvedDeposit) > 0 && (
+                {showDeposit &&
+                  resolvedDeposit != null &&
+                  Number(resolvedDeposit) > 0 && (
+                    <div className="flex items-center justify-between gap-4">
+                      <dt className="text-mute">Deposit</dt>
+                      <dd className="font-mono font-semibold text-ink">
+                        {formatCurrency(resolvedDeposit, resolvedCurrency)}
+                      </dd>
+                    </div>
+                  )}
+                {resolvedMaxGuests && (
                   <div className="flex items-center justify-between gap-4">
-                    <dt className="text-mute">Deposit</dt>
-                    <dd className="font-mono font-semibold text-ink">
-                      {formatCurrency(resolvedDeposit)}
+                    <dt className="text-mute">Max Guests</dt>
+                    <dd className="font-medium text-ink">
+                      Up to {resolvedMaxGuests} guest
+                      {resolvedMaxGuests === 1 ? "" : "s"}
                     </dd>
                   </div>
                 )}
-                {resolvedPropertyName && resolvedPropertyName !== resolvedTitle && (
-                  <div className="flex items-center justify-between gap-4">
-                    <dt className="text-mute">Property</dt>
-                    <dd className="text-right font-medium text-ink">
-                      {resolvedPropertyName}
-                    </dd>
-                  </div>
-                )}
+                {showPropertyName &&
+                  resolvedPropertyName &&
+                  resolvedPropertyName !== resolvedTitle && (
+                    <div className="flex items-center justify-between gap-4">
+                      <dt className="text-mute">Property</dt>
+                      <dd className="text-right font-medium text-ink">
+                        {resolvedPropertyName}
+                      </dd>
+                    </div>
+                  )}
                 {resolvedUnitDisplay && (
                   <div className="flex items-center justify-between gap-4">
                     <dt className="text-mute">Unit / Type</dt>

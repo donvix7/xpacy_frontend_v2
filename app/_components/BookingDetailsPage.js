@@ -1,14 +1,16 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { ChevronLeft, Calendar, Clock, Home, Users, Receipt, Tag, Wallet } from "lucide-react";
 import { getBookingDetails, getBookingNames } from "@/app/_lib/booking-details";
-import { getInvoiceList } from "@/app/_lib/data-services";
+import { getInvoiceList, getUnitReviews, getUnitReviewSummary } from "@/app/_lib/data-services";
 import { attachInvoicesToBookings } from "@/app/_lib/booking-invoices";
 import { formatCurrency } from "@/app/_lib/utils";
 import StatusChips from "./StatusChips";
 import HeroBand from "./HeroBand";
 import DashboardGridItem from "./DashboardGridItems";
 import BookingHeroActions from "./BookingHeroActions";
+import ListingReviewsSection from "./ListingReviewsSection";
 
 function formatDate(value) {
   if (!value) return "—";
@@ -52,9 +54,30 @@ function DetailsTable({ rows }) {
 export default async function BookingDetailsPage({ id, role }) {
   const booking = await getBookingDetails(id);
   if (!booking) notFound();
-  const [names, invoices] = await Promise.all([
+  const cookieStore = await cookies();
+  const currentUserId = String(cookieStore.get("userId")?.value || "").trim();
+  const currentUserEmail = String(cookieStore.get("userEmail")?.value || "").trim();
+  const unit = booking.unit || {};
+  const normalizedStatus = String(booking.status || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[- ]/g, "_");
+  const isCheckedOut = ["CHECKED_OUT", "COMPLETED"].includes(normalizedStatus);
+  const resolvedUnitId = String(
+    booking.unitId || booking.unit_id || unit?.id || unit?._id || ""
+  ).trim();
+  const resolvedBookingId = String(booking.id || booking._id || id || "").trim();
+  const canReviewStay = role === "user" && isCheckedOut && Boolean(resolvedUnitId);
+
+  const [names, invoices, unitReviews, unitReviewSummary] = await Promise.all([
     getBookingNames(booking),
     role === "user" ? getInvoiceList().catch(() => []) : Promise.resolve([]),
+    isCheckedOut && resolvedUnitId
+      ? getUnitReviews(resolvedUnitId).catch(() => [])
+      : Promise.resolve([]),
+    isCheckedOut && resolvedUnitId
+      ? getUnitReviewSummary(resolvedUnitId).catch(() => null)
+      : Promise.resolve(null),
   ]);
   const enrichedBooking =
     role === "user"
@@ -63,7 +86,6 @@ export default async function BookingDetailsPage({ id, role }) {
   const currency = booking.currency || "NGN";
   const money = (value) => value == null ? "—" : formatCurrency(value, currency);
   const property = booking.property || {};
-  const unit = booking.unit || {};
   const listing = booking.listing || {};
   const total = booking.total ?? booking.amount;
   const invoiceId = String(
@@ -146,6 +168,21 @@ export default async function BookingDetailsPage({ id, role }) {
           { label: "Last updated", value: formatDate(booking.updatedAt), icon: Clock },
         ]} />
       </DashboardGridItem>
+      {isCheckedOut && resolvedUnitId && (
+        <ListingReviewsSection
+          unitId={resolvedUnitId}
+          lockedBookingId={resolvedBookingId}
+          initialReviews={unitReviews}
+          initialSummary={unitReviewSummary}
+          isAuthenticated
+          currentUserId={currentUserId}
+          currentUserEmail={currentUserEmail}
+          revalidateTarget={`/dashboard/${role}/bookings/${encodeURIComponent(String(id))}`}
+          allowCreate={canReviewStay}
+          allowManageAll={role !== "user"}
+          title={canReviewStay ? "Leave a Review" : "Stay Reviews"}
+        />
+      )}
     </main>
   );
 }

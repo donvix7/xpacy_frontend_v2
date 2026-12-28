@@ -10,6 +10,7 @@ import {
     getPropertyOwner,
     getAllMaintenanceRequest,
     getAuditLogs,
+    getPropertyReviews,
 } from "@/app/_lib/data-services";
 import { SAMPLE_PROPERTY_DETAIL } from "@/app/_lib/sample-properties";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
@@ -79,6 +80,7 @@ export default async function Page({ params }) {
         getPropertyOwner().catch(() => []),
         getAllMaintenanceRequest(propId).catch(() => []),
         getAuditLogs({ propertyId: propId, entityType: "PROPERTY", entityId: propId }).catch(() => []),
+        getPropertyReviews(propId).catch(() => []),
     ]);
     const dataErrorMessages = getSettledErrorMessages(results.slice(0, 1));
     const buildingErrorMessages = getSettledErrorMessages([results[1]]);
@@ -123,6 +125,11 @@ export default async function Page({ params }) {
     const auditLogs =
         results[5].status === "fulfilled" && Array.isArray(results[5].value)
             ? results[5].value
+            : [];
+
+    const propertyReviews =
+        results[6].status === "fulfilled" && Array.isArray(results[6].value)
+            ? results[6].value
             : [];
 
     if (!rawProperty || typeof rawProperty !== "object" || Array.isArray(rawProperty)) {
@@ -173,6 +180,7 @@ export default async function Page({ params }) {
             tenants={tenantsList}
             maintenanceRequests={maintenanceList}
             auditLogs={auditLogs}
+            reviews={propertyReviews}
             availableOwners={availableOwners}
             availableMembers={availableMembers}
             organizationName={organizationName}

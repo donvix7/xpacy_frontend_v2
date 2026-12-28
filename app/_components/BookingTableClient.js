@@ -107,6 +107,8 @@ export default function BookingTableClient({
   enableNombaPayment = false,
   allowCancel = false,
 }) {
+
+  console.log(bookings)
   const [previewBooking, setPreviewBooking] = useState(null);
   const [payingBookingId, setPayingBookingId] = useState("");
 

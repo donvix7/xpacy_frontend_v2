@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import toast from "react-hot-toast";
 import SpinnerMini from "@/app/_components/SpinnerMini";
 import { createListing, updateListing } from "@/app/_lib/action";
+import { getPropertyUnitsForForm } from "@/app/_lib/form-data-actions";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, X } from "lucide-react";
@@ -157,6 +158,8 @@ export default function ListingForm({
     initialData = null,
     isEditMode = false,
     isReadOnly = false,
+    properties = [],
+    defaultPropertyId = "",
     units = [],
     defaultUnitId = "",
     defaultLocation = "",
@@ -175,10 +178,18 @@ export default function ListingForm({
         searchParams?.get("id") ||
         searchParams?.get("edit") ||
         null;
-    const propertyId =
-        searchParams?.get("propertyId") || effectiveData?.propertyId || null;
+    const initialPropertyId = String(
+        effectiveData?.propertyId ||
+            effectiveData?.property?.id ||
+            effectiveData?.property?._id ||
+            defaultPropertyId ||
+            searchParams?.get("propertyId") ||
+            ""
+    ).trim();
+    const propertyId = initialPropertyId || null;
     const returnTo = searchParams?.get("returnTo") || null;
     const normalizedRole = String(userRole || "").toLowerCase().replace(/[_-\s]+/g, "");
+    const propertiesList = Array.isArray(properties) ? properties : [];
 
     const backHref =
         returnTo ||
@@ -234,6 +245,14 @@ export default function ListingForm({
     });
 
     const unitsList = Array.isArray(units) ? units : [];
+    const [availableUnits, setAvailableUnits] = useState(() =>
+        initialPropertyId ? unitsList : []
+    );
+    const [isLoadingUnits, setIsLoadingUnits] = useState(false);
+    const lastLoadedPropertyIdRef = useRef(initialPropertyId);
+    const isLocationManuallyEditedRef = useRef(
+        Boolean(isEditMode || effectiveData?.location)
+    );
 
     const toggleAmenity = (key) => {
         setSelectedAmenities((prev) => ({
@@ -323,6 +342,7 @@ export default function ListingForm({
         reset,
     } = useForm({
         defaultValues: {
+            propertyId: initialPropertyId,
             title: effectiveData?.title || initialAutoTitle || "",
             listingType: effectiveData?.listingType || "RENT",
             unitId: initialUnitId,
@@ -330,6 +350,7 @@ export default function ListingForm({
             currency: effectiveData?.currency || "NGN",
             price: effectiveData?.price ?? "",
             deposit: effectiveData?.deposit ?? "",
+            maxGuests: effectiveData?.maxGuests ?? "",
             availableFrom: toDateInputValue(
                 effectiveData?.availability?.availableFrom
             ),
@@ -339,19 +360,97 @@ export default function ListingForm({
         },
     });
 
+    const watchedPropertyId = watch("propertyId");
     const watchedUnitId = watch("unitId");
     const watchedListingType = watch("listingType");
+    const selectedProperty =
+        propertiesList.find(
+            (p) => String(p.id || p._id) === String(watchedPropertyId)
+        ) || null;
+    const activePropertyName =
+        selectedProperty?.name ||
+        selectedProperty?.property_name ||
+        selectedProperty?.title ||
+        propertyName;
+    const activePropertyCity =
+        selectedProperty?.city || selectedProperty?.state || propertyCity;
     const selectedUnit =
-        unitsList.find((u) => String(u.id || u._id) === String(watchedUnitId)) ||
-        null;
+        availableUnits.find(
+            (u) => String(u.id || u._id) === String(watchedUnitId)
+        ) || null;
+
+    useEffect(() => {
+        const cleanId = String(watchedPropertyId || "").trim();
+        if (cleanId === lastLoadedPropertyIdRef.current) return;
+        lastLoadedPropertyIdRef.current = cleanId;
+        setValue("unitId", "", { shouldValidate: false, shouldDirty: false });
+
+        if (!cleanId) {
+            setAvailableUnits([]);
+            setIsLoadingUnits(false);
+            return;
+        }
+
+        if (!isEditMode && !isLocationManuallyEditedRef.current) {
+            const matchedProp = propertiesList.find(
+                (p) => String(p.id || p._id) === cleanId
+            );
+            if (matchedProp) {
+                const nextLocation = [
+                    matchedProp.address,
+                    matchedProp.city,
+                    matchedProp.state,
+                    matchedProp.country,
+                ]
+                    .filter(Boolean)
+                    .join(", ");
+                if (nextLocation) {
+                    setValue("location", nextLocation, {
+                        shouldValidate: false,
+                        shouldDirty: false,
+                    });
+                }
+            }
+        }
+
+        let cancelled = false;
+        setIsLoadingUnits(true);
+        getPropertyUnitsForForm(cleanId)
+            .then((fetched) => {
+                if (cancelled) return;
+                const list = Array.isArray(fetched) ? fetched : [];
+                setAvailableUnits(list);
+                if (list.length === 1) {
+                    const onlyUnitId = String(
+                        list[0]?.id || list[0]?._id || ""
+                    ).trim();
+                    if (onlyUnitId) {
+                        setValue("unitId", onlyUnitId, {
+                            shouldValidate: false,
+                            shouldDirty: false,
+                        });
+                    }
+                }
+            })
+            .catch(() => {
+                if (!cancelled) setAvailableUnits([]);
+            })
+            .finally(() => {
+                if (!cancelled) setIsLoadingUnits(false);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [watchedPropertyId, isEditMode, propertiesList, setValue]);
 
     useEffect(() => {
         if (isEditMode || isTitleManuallyEditedRef.current || !selectedUnit) return;
         const generated = buildListingTitleFromUnit(
             selectedUnit,
             watchedListingType,
-            propertyName,
-            propertyCity
+            activePropertyName,
+            activePropertyCity
         );
         if (generated) {
             setValue("title", generated, {
@@ -364,8 +463,8 @@ export default function ListingForm({
         selectedUnit,
         watchedListingType,
         isEditMode,
-        propertyName,
-        propertyCity,
+        activePropertyName,
+        activePropertyCity,
         setValue,
     ]);
 
@@ -411,6 +510,10 @@ export default function ListingForm({
             data.deposit !== "" &&
             data.deposit !== null &&
             data.deposit !== undefined;
+        const hasMaxGuests =
+            data.maxGuests !== "" &&
+            data.maxGuests !== null &&
+            data.maxGuests !== undefined;
 
         const payload = {
             unitId: (data.unitId || "").trim(),
@@ -422,16 +525,21 @@ export default function ListingForm({
             price: data.price === "" ? 0 : Number(data.price),
             currency: data.currency || "NGN",
             ...(hasDeposit ? { deposit: Number(data.deposit) } : {}),
+            ...(hasMaxGuests ? { maxGuests: Number(data.maxGuests) } : {}),
             availability,
             amenities,
             ...(data.location?.trim() ? { location: data.location.trim() } : {}),
             ...(isEditMode && data.status ? { status: data.status } : {}),
         };
 
+        const targetPropertyId = String(
+            data.propertyId || initialPropertyId || ""
+        ).trim();
+
         const actionPromise =
             isEditMode && listingId
-                ? updateListing(listingId, payload, propertyId)
-                : createListing(payload, propertyId);
+                ? updateListing(listingId, payload, targetPropertyId)
+                : createListing(payload, targetPropertyId);
 
         setIsPending(true);
         toast.promise(actionPromise, {
@@ -459,15 +567,15 @@ export default function ListingForm({
                             res?._id ||
                             ""
                     ).trim();
-                    const targetPropertyId = String(
-                        propertyId ||
+                    const resolvedPropId = String(
+                        targetPropertyId ||
                             res?.data?.propertyId ||
                             res?.data?.listing?.propertyId ||
                             ""
                     ).trim();
                     nextHref = resolveListingDetailsHref(
                         createdListingId,
-                        targetPropertyId
+                        resolvedPropId
                     );
                 }
                 router.refresh();
@@ -550,8 +658,8 @@ export default function ListingForm({
                                                 const generated = buildListingTitleFromUnit(
                                                     selectedUnit,
                                                     watchedListingType,
-                                                    propertyName,
-                                                    propertyCity
+                                                    activePropertyName,
+                                                    activePropertyCity
                                                 );
                                                 if (!generated) return;
                                                 setValue("title", generated, {
@@ -570,6 +678,39 @@ export default function ListingForm({
                         </FormInput>
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                            <FormInput label="Property *" id="propertyId">
+                                <select
+                                    disabled={isReadOnly || isEditMode}
+                                    {...register("propertyId", {
+                                        required: isEditMode
+                                            ? false
+                                            : "Please select a property",
+                                    })}
+                                    id="propertyId"
+                                    className={`${selectClass} disabled:opacity-60`}
+                                >
+                                    <option value="">Select a property...</option>
+                                    {propertiesList.map((p) => {
+                                        const pid = p.id || p._id;
+                                        const label =
+                                            p.name ||
+                                            p.property_name ||
+                                            p.title ||
+                                            pid;
+                                        return (
+                                            <option key={pid} value={pid}>
+                                                {label}
+                                            </option>
+                                        );
+                                    })}
+                                </select>
+                                {errors.propertyId && (
+                                    <span className="-mt-2 text-xs text-error">
+                                        {errors.propertyId.message}
+                                    </span>
+                                )}
+                            </FormInput>
+
                             <FormInput label="Listing Type *" id="listingType">
                                 <select
                                     disabled={isReadOnly}
@@ -587,7 +728,29 @@ export default function ListingForm({
                                 </select>
                             </FormInput>
 
-                            {unitsList.length > 0 ? (
+                            {!watchedPropertyId ? (
+                                <FormInput label="Unit *" id="unitId">
+                                    <select
+                                        disabled
+                                        id="unitId"
+                                        className={`${selectClass} disabled:opacity-60`}
+                                        value=""
+                                    >
+                                        <option value="">Select a property first...</option>
+                                    </select>
+                                </FormInput>
+                            ) : isLoadingUnits ? (
+                                <FormInput label="Unit *" id="unitId">
+                                    <select
+                                        disabled
+                                        id="unitId"
+                                        className={`${selectClass} disabled:opacity-60`}
+                                        value=""
+                                    >
+                                        <option value="">Loading units...</option>
+                                    </select>
+                                </FormInput>
+                            ) : availableUnits.length > 0 ? (
                                 <FormInput label="Unit *" id="unitId">
                                     <select
                                         disabled={isReadOnly || isEditMode}
@@ -600,7 +763,7 @@ export default function ListingForm({
                                         className={`${selectClass} disabled:opacity-60`}
                                     >
                                         <option value="">Select a unit...</option>
-                                        {unitsList.map((u) => (
+                                        {availableUnits.map((u) => (
                                             <option
                                                 key={u.id || u._id}
                                                 value={u.id || u._id}
@@ -622,14 +785,12 @@ export default function ListingForm({
                                 <FormInput label="Unit *" id="unitId">
                                     <div className="rounded-lg border border-amber-300/60 bg-amber-50/70 dark:bg-amber-950/20 px-4 py-3 text-xs text-amber-800 dark:text-amber-200">
                                         No units found for this property.{" "}
-                                        {propertyId && (
-                                            <Link
-                                                href={`/admin/add-new-unit?propertyId=${encodeURIComponent(propertyId)}`}
-                                                className="font-semibold underline hover:text-primary"
-                                            >
-                                                Create a unit first
-                                            </Link>
-                                        )}
+                                        <Link
+                                            href={`/admin/add-new-unit?propertyId=${encodeURIComponent(watchedPropertyId)}`}
+                                            className="font-semibold underline hover:text-primary"
+                                        >
+                                            Create a unit first
+                                        </Link>
                                     </div>
                                 </FormInput>
                             )}
@@ -637,7 +798,11 @@ export default function ListingForm({
                             <FormInput label="Location" id="location">
                                 <input
                                     disabled={isReadOnly}
-                                    {...register("location")}
+                                    {...register("location", {
+                                        onChange: () => {
+                                            isLocationManuallyEditedRef.current = true;
+                                        },
+                                    })}
                                     type="text"
                                     id="location"
                                     placeholder="e.g. Lekki Phase 1, Lagos"
@@ -724,6 +889,39 @@ export default function ListingForm({
                                     placeholder="0"
                                     className={inputClass(errors.deposit)}
                                 />
+                            </FormInput>
+
+                            <FormInput label="Max Guests (optional)" id="maxGuests">
+                                <input
+                                    disabled={isReadOnly}
+                                    {...register("maxGuests", {
+                                        min: {
+                                            value: 1,
+                                            message: "Must be at least 1 guest",
+                                        },
+                                        validate: (v) =>
+                                            v === "" ||
+                                            v === null ||
+                                            v === undefined ||
+                                            Number.isInteger(Number(v)) ||
+                                            "Must be a whole number",
+                                    })}
+                                    type="number"
+                                    min="1"
+                                    step="1"
+                                    id="maxGuests"
+                                    placeholder="e.g. 4"
+                                    className={inputClass(errors.maxGuests)}
+                                />
+                                {errors.maxGuests ? (
+                                    <span className="-mt-2 text-xs text-error">
+                                        {errors.maxGuests.message}
+                                    </span>
+                                ) : (
+                                    <span className="-mt-1 text-xs text-mute">
+                                        Max guests allowed per reservation on this listing.
+                                    </span>
+                                )}
                             </FormInput>
 
                             <FormInput label="Available From (optional)" id="availableFrom">

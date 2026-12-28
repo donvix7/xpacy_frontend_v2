@@ -20,7 +20,6 @@ export default async function BookingList({ bookings }) {
       getMyBookings(),
       getInvoiceList().catch(() => []),
     ]);
-
     if (bookingsResult.status === "fulfilled") {
       bookingList = Array.isArray(bookingsResult.value)
         ? bookingsResult.value

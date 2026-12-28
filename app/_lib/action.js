@@ -6729,7 +6729,8 @@ export async function createListing(data, propertyId) {
       .toUpperCase();
     const price = numOrUndef(data?.price);
     const deposit = numOrUndef(data?.deposit);
-    const currency = String(data?.currency || "NGN")
+    const maxGuests = numOrUndef(data?.maxGuests);
+    const currency = String(data?.currency || "USD")
       .trim()
       .toUpperCase();
     const description = String(data?.description || "").trim();
@@ -6763,6 +6764,16 @@ export async function createListing(data, propertyId) {
         status: 400,
       };
     }
+    if (
+      maxGuests !== undefined &&
+      (!Number.isInteger(maxGuests) || maxGuests < 1)
+    ) {
+      return {
+        success: false,
+        message: "Max guests must be a whole number of at least 1.",
+        status: 400,
+      };
+    }
 
     const payload = {
       unitId,
@@ -6770,8 +6781,9 @@ export async function createListing(data, propertyId) {
       ...(description ? { description } : {}),
       listingType,
       price,
-      currency: currency || "NGN",
+      currency: currency || "USD",
       ...(deposit !== undefined ? { deposit } : {}),
+      ...(maxGuests !== undefined ? { maxGuests } : {}),
       availability:
         data?.availability &&
         typeof data.availability === "object" &&
@@ -6866,9 +6878,21 @@ export async function updateListing(id, data, propertyId = null) {
 
     const price = numOrUndef(data?.price);
     const deposit = numOrUndef(data?.deposit);
+    const maxGuests = numOrUndef(data?.maxGuests);
     const location = String(data?.location || "").trim();
     const description =
       data?.description !== undefined ? String(data.description).trim() : "";
+
+    if (
+      maxGuests !== undefined &&
+      (!Number.isInteger(maxGuests) || maxGuests < 1)
+    ) {
+      return {
+        success: false,
+        message: "Max guests must be a whole number of at least 1.",
+        status: 400,
+      };
+    }
 
     const payload = {
       ...(data?.title ? { title: String(data.title).trim() } : {}),
@@ -6877,6 +6901,7 @@ export async function updateListing(id, data, propertyId = null) {
       ...(price !== undefined ? { price } : {}),
       ...(data?.currency ? { currency: data.currency } : {}),
       ...(deposit !== undefined ? { deposit } : {}),
+      ...(maxGuests !== undefined ? { maxGuests } : {}),
       ...(data?.availability &&
       typeof data.availability === "object" &&
       !Array.isArray(data.availability)
@@ -6928,13 +6953,18 @@ export async function updateListing(id, data, propertyId = null) {
     }
 
     if (propertyId) {
-      revalidatePath(`/dashboard/property-owner/properties/${propertyId}`);
-      revalidatePath(`/dashboard/property-owner/properties/${propertyId}/listings`);
-      revalidatePath(
-        `/dashboard/property-owner/properties/${propertyId}/listings/${id}`
-      );
+      for (const base of [
+        "/dashboard/property-owner",
+        "/dashboard/facility-manager",
+        "/dashboard/property-manager",
+      ]) {
+        revalidatePath(`${base}/properties/${propertyId}`);
+        revalidatePath(`${base}/properties/${propertyId}/listings`);
+        revalidatePath(`${base}/properties/${propertyId}/listings/${id}`);
+      }
     }
     revalidatePath("/listings");
+    revalidatePath(`/listings/${id}`);
 
     return {
       success: true,
@@ -7053,13 +7083,18 @@ async function runListingLifecycleAction(id, action, fallbackStatus, propertyId 
     }
 
     if (propertyId) {
-      revalidatePath(`/dashboard/property-owner/properties/${propertyId}`);
-      revalidatePath(`/dashboard/property-owner/properties/${propertyId}/listings`);
-      revalidatePath(
-        `/dashboard/property-owner/properties/${propertyId}/listings/${id}`
-      );
+      for (const base of [
+        "/dashboard/property-owner",
+        "/dashboard/facility-manager",
+        "/dashboard/property-manager",
+      ]) {
+        revalidatePath(`${base}/properties/${propertyId}`);
+        revalidatePath(`${base}/properties/${propertyId}/listings`);
+        revalidatePath(`${base}/properties/${propertyId}/listings/${id}`);
+      }
     }
     revalidatePath("/listings");
+    revalidatePath(`/listings/${id}`);
 
     return {
       success: true,
@@ -8261,6 +8296,176 @@ export async function deleteUnitBlockedDate(
     return {
       success: false,
       message: err?.message || "Failed to remove blocked dates.",
+    };
+  }
+}
+
+export async function createUnitReview(unitId, dto, revalidateTarget = "") {
+  const cookieStore = await cookies();
+  const token = cookieStore.get("token")?.value;
+  if (!token) {
+    return { success: false, message: "Please log in to submit a review." };
+  }
+
+  const cleanUnitId = String(unitId || "").trim();
+  if (!cleanUnitId) {
+    return { success: false, message: "Unit ID is required." };
+  }
+
+  const rating = Number(dto?.rating);
+  if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
+    return { success: false, message: "Rating must be between 1 and 5." };
+  }
+
+  const bookingId = String(dto?.bookingId || "").trim();
+  const comment = String(dto?.comment || "").trim();
+
+  const payload = {
+    ...(bookingId ? { bookingId } : {}),
+    rating: Math.round(rating),
+    ...(comment ? { comment } : {}),
+  };
+
+  try {
+    const response = await safeFetch(
+      `https://services.xpacy.com/api/v1/units/${encodeURIComponent(cleanUnitId)}/reviews`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        },
+        body: JSON.stringify(payload),
+        cache: "no-store",
+      }
+    );
+
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result?.success === false || result?.error) {
+      const message = Array.isArray(result?.message)
+        ? result.message.join(", ")
+        : result?.message || result?.error;
+      return {
+        success: false,
+        message: message || `Failed to submit review (${response.status}).`,
+      };
+    }
+
+    if (revalidateTarget) revalidatePath(revalidateTarget);
+    const record = result?.data?.review || result?.data || result;
+    return { success: true, data: record };
+  } catch (err) {
+    return {
+      success: false,
+      message: err?.message || "Failed to submit review.",
+    };
+  }
+}
+
+export async function updateReview(reviewId, dto, revalidateTarget = "") {
+  const cookieStore = await cookies();
+  const token = cookieStore.get("token")?.value;
+  if (!token) {
+    return { success: false, message: "Please log in to update a review." };
+  }
+
+  const cleanReviewId = String(reviewId || "").trim();
+  if (!cleanReviewId) {
+    return { success: false, message: "Review ID is required." };
+  }
+
+  const payload = {};
+  if (dto?.rating !== undefined && dto?.rating !== null && dto?.rating !== "") {
+    const rating = Number(dto.rating);
+    if (!Number.isFinite(rating) || rating < 1 || rating > 5) {
+      return { success: false, message: "Rating must be between 1 and 5." };
+    }
+    payload.rating = Math.round(rating);
+  }
+  if (dto?.comment !== undefined) {
+    payload.comment = String(dto.comment || "").trim();
+  }
+
+  try {
+    const response = await safeFetch(
+      `https://services.xpacy.com/api/v1/reviews/${encodeURIComponent(cleanReviewId)}`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        },
+        body: JSON.stringify(payload),
+        cache: "no-store",
+      }
+    );
+
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result?.success === false || result?.error) {
+      const message = Array.isArray(result?.message)
+        ? result.message.join(", ")
+        : result?.message || result?.error;
+      return {
+        success: false,
+        message: message || `Failed to update review (${response.status}).`,
+      };
+    }
+
+    if (revalidateTarget) revalidatePath(revalidateTarget);
+    const record = result?.data?.review || result?.data || result;
+    return { success: true, data: record };
+  } catch (err) {
+    return {
+      success: false,
+      message: err?.message || "Failed to update review.",
+    };
+  }
+}
+
+export async function deleteReview(reviewId, revalidateTarget = "") {
+  const cookieStore = await cookies();
+  const token = cookieStore.get("token")?.value;
+  if (!token) {
+    return { success: false, message: "Please log in to delete a review." };
+  }
+
+  const cleanReviewId = String(reviewId || "").trim();
+  if (!cleanReviewId) {
+    return { success: false, message: "Review ID is required." };
+  }
+
+  try {
+    const response = await safeFetch(
+      `https://services.xpacy.com/api/v1/reviews/${encodeURIComponent(cleanReviewId)}`,
+      {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        },
+        cache: "no-store",
+      }
+    );
+
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result?.success === false || result?.error) {
+      const message = Array.isArray(result?.message)
+        ? result.message.join(", ")
+        : result?.message || result?.error;
+      return {
+        success: false,
+        message: message || `Failed to delete review (${response.status}).`,
+      };
+    }
+
+    if (revalidateTarget) revalidatePath(revalidateTarget);
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      message: err?.message || "Failed to delete review.",
     };
   }
 }

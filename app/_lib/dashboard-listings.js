@@ -88,7 +88,7 @@ export async function fetchAllDashboardListings({
   const perPropertyResults = await Promise.all(
     entries.map(async ([propId, property]) => {
       const settled = await Promise.allSettled([
-        getListingById(propId, token),
+        getListingById(propId, token, { includeAllStatuses: true }),
         getAllMedia(propId).catch(() => []),
       ]);
       return { propId, property, listingRes: settled[0], mediaRes: settled[1] };

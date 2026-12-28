@@ -1,6 +1,6 @@
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import EmptyState from "@/app/_components/EmptyState";
-import { getMyBookings } from "@/app/_lib/data-services";
+import { getPropertyOwnerBookings } from "@/app/_lib/data-services";
 import { cookies } from "next/headers";
 import DashboardMobileCards from "@/app/_components/DashboardMobileCards";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
@@ -11,7 +11,7 @@ const statusKey = (s) => (s || "").toLowerCase();
 export default async function Page() {
   const cookieStore = await cookies();
   const token = cookieStore.get("token");
-  const results = await Promise.allSettled([getMyBookings()]);
+  const results = await Promise.allSettled([getPropertyOwnerBookings(token)]);
   const dataErrorMessages = getSettledErrorMessages(results);
   const bookings =
     (results[0].status === "fulfilled" ? results[0].value : []) || [];

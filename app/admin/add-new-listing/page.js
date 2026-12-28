@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { cookies } from "next/headers";
 import ListingForm from "@/app/_components/ListingForm";
+import { fetchScopedDashboardProperties } from "@/app/_lib/dashboard-properties";
 import {
     getAllUnits,
     getSingleListing,
@@ -23,6 +24,11 @@ export default async function AddNewListingPage({ searchParams }) {
     const resolved = await searchParams;
     const cookieStore = await cookies();
     const userRole = cookieStore.get("userRole")?.value || "";
+    const organizationId = String(
+        cookieStore.get("organizationId")?.value ||
+            cookieStore.get("organization_id")?.value ||
+            ""
+    ).trim();
     const rawListingId = resolved?.listingId || resolved?.id || resolved?.edit;
     const listingId = Array.isArray(rawListingId) ? rawListingId[0] : rawListingId;
 
@@ -37,17 +43,19 @@ export default async function AddNewListingPage({ searchParams }) {
     let initialData = null;
     let isEditMode = false;
 
-    const [listingResult, unitsResult, propertyResult] = await Promise.allSettled([
-        listingId && typeof listingId === "string" && listingId.trim()
-            ? getSingleListing(listingId.trim())
-            : Promise.resolve(null),
-        propertyId && typeof propertyId === "string" && propertyId.trim()
-            ? getAllUnits(propertyId.trim())
-            : Promise.resolve([]),
-        propertyId && typeof propertyId === "string" && propertyId.trim()
-            ? getPropertyById(propertyId.trim())
-            : Promise.resolve(null),
-    ]);
+    const [listingResult, unitsResult, propertyResult, scopedPropsResult] =
+        await Promise.allSettled([
+            listingId && typeof listingId === "string" && listingId.trim()
+                ? getSingleListing(listingId.trim())
+                : Promise.resolve(null),
+            propertyId && typeof propertyId === "string" && propertyId.trim()
+                ? getAllUnits(propertyId.trim())
+                : Promise.resolve([]),
+            propertyId && typeof propertyId === "string" && propertyId.trim()
+                ? getPropertyById(propertyId.trim())
+                : Promise.resolve(null),
+            fetchScopedDashboardProperties(organizationId),
+        ]);
 
     const cleanListingId =
         listingId && typeof listingId === "string" && listingId.trim()
@@ -76,21 +84,66 @@ export default async function AddNewListingPage({ searchParams }) {
         }
     }
 
-    const rawUnits = unitsResult.status === "fulfilled" ? unitsResult.value : [];
+    const effectivePropertyId = String(
+        (propertyId && typeof propertyId === "string" ? propertyId.trim() : "") ||
+            initialData?.propertyId ||
+            initialData?.property?.id ||
+            initialData?.property?._id ||
+            ""
+    ).trim();
+
+    let rawUnits = unitsResult.status === "fulfilled" ? unitsResult.value : [];
+    let rawProp =
+        propertyResult.status === "fulfilled" ? propertyResult.value : null;
+
+    if (effectivePropertyId && !propertyId) {
+        const [fallbackUnitsRes, fallbackPropRes] = await Promise.allSettled([
+            getAllUnits(effectivePropertyId),
+            getPropertyById(effectivePropertyId),
+        ]);
+        if (fallbackUnitsRes.status === "fulfilled") {
+            rawUnits = fallbackUnitsRes.value;
+        }
+        if (fallbackPropRes.status === "fulfilled") {
+            rawProp = fallbackPropRes.value;
+        }
+    }
+
     const units = Array.isArray(rawUnits)
         ? rawUnits
         : Array.isArray(rawUnits?.data)
           ? rawUnits.data
           : [];
 
-    const rawProp =
-        propertyResult.status === "fulfilled" ? propertyResult.value : null;
     const property = rawProp?.data ?? rawProp?.property ?? rawProp ?? null;
     const defaultLocation = property
         ? [property.address, property.city, property.state, property.country]
               .filter(Boolean)
               .join(", ")
         : "";
+
+    const scopedProperties =
+        scopedPropsResult.status === "fulfilled" &&
+        Array.isArray(scopedPropsResult.value?.properties)
+            ? scopedPropsResult.value.properties
+            : [];
+
+    const propertiesMap = new Map();
+    for (const p of scopedProperties) {
+        const pid = String(p?.id || p?._id || "").trim();
+        if (pid && !propertiesMap.has(pid)) {
+            propertiesMap.set(pid, p);
+        }
+    }
+    if (property && typeof property === "object") {
+        const pid = String(
+            property.id || property._id || effectivePropertyId || ""
+        ).trim();
+        if (pid && !propertiesMap.has(pid)) {
+            propertiesMap.set(pid, property);
+        }
+    }
+    const properties = Array.from(propertiesMap.values());
 
     const resolvedUnitId =
         unitId ||
@@ -102,6 +155,8 @@ export default async function AddNewListingPage({ searchParams }) {
                 listingId={cleanListingId}
                 initialData={initialData}
                 isEditMode={isEditMode}
+                properties={properties}
+                defaultPropertyId={effectivePropertyId}
                 units={units}
                 defaultUnitId={resolvedUnitId}
                 defaultLocation={defaultLocation}

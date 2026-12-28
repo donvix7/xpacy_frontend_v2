@@ -51,7 +51,10 @@ function extractAmenityList(amenities) {
     return Object.entries(amenities)
       .filter(([, val]) => val !== false && val != null && val !== "")
       .map(([key, val]) => {
-        const cleanKey = key.replace(/[_-]+/g, " ");
+        const cleanKey = key
+          .replace(/[_-]+/g, " ")
+          .replace(/([a-z])([A-Z])/g, "$1 $2")
+          .trim();
         if (
           typeof val === "string" &&
           val.trim() &&
@@ -337,8 +340,8 @@ export default function ListingsDirectoryTab({
             listing.unit?.bedrooms ?? property.total_bedrooms ?? NaN
           );
           const maxGuestsCount = Number(
-            listing.unit?.maxGuests ??
-              listing.maxGuests ??
+            listing.maxGuests ??
+              listing.unit?.maxGuests ??
               (Number.isFinite(bedroomCount) && bedroomCount > 0
                 ? bedroomCount * 2
                 : NaN)
@@ -350,7 +353,11 @@ export default function ListingsDirectoryTab({
           } else if (resolvedUnitType !== "Not specified") {
             specParts.push(resolvedUnitType);
           }
-          if (categoryName === "Shortlet" && Number.isFinite(maxGuestsCount) && maxGuestsCount > 0) {
+          if (
+            (categoryName === "Shortlet" || listing.maxGuests != null) &&
+            Number.isFinite(maxGuestsCount) &&
+            maxGuestsCount > 0
+          ) {
             specParts.push(`${maxGuestsCount} guests`);
           } else if (city || address) {
             specParts.push(city || address);
@@ -563,8 +570,8 @@ export default function ListingsDirectoryTab({
 
     const minGuests = Number(guests);
     const itemCapacity = Number(
-      item.unit?.maxGuests ??
-        item.maxGuests ??
+      item.maxGuests ??
+        item.unit?.maxGuests ??
         (Number.isFinite(itemBedrooms) && itemBedrooms > 0
           ? itemBedrooms * 2
           : NaN)
@@ -1187,6 +1194,8 @@ export default function ListingsDirectoryTab({
                       status={listing.status || "PUBLISHED"}
                       price={listing.price}
                       deposit={listing.deposit}
+                      maxGuests={listing.maxGuests}
+                      currency={listing.currency}
                       unitDisplay={
                         listing.unit?.unitNumber
                           ? `Unit ${listing.unit.unitNumber}`

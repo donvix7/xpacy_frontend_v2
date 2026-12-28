@@ -16,6 +16,7 @@ import {
   Check,
   Sparkles,
   ArrowUpRight,
+  Users,
 } from "lucide-react";
 import { RiHotelBedLine } from "react-icons/ri";
 import { LuBath } from "react-icons/lu";
@@ -25,12 +26,16 @@ import Footer from "@/app/_components/Footer";
 import PropertyDetailsHeader from "@/app/_components/PropertyDetailsHeader";
 import PropertySavedIcon from "@/app/_components/ProperySavedIcon";
 import ListingMediaGallery from "@/app/_components/ListingMediaGallery";
-import ListingCommentsSection from "@/app/_components/ListingCommentsSection";
+import ListingReviewsSection from "@/app/_components/ListingReviewsSection";
 import ListingBookingModal from "@/app/_components/ListingBookingModal";
+import VideoLinkPreview from "@/app/_components/VideoLinkPreview";
 import {
   getSingleListing,
   getPropertyById,
   getAllUnits,
+  getUnitById,
+  getUnitReviews,
+  getUnitReviewSummary,
   getAllMedia,
   getPublicListingsForProperty,
 } from "@/app/_lib/data-services";
@@ -179,6 +184,7 @@ export default async function PublicListingDetailsPage({ params, searchParams })
   const token = cookieStore.get("token");
   const isAuthenticated = Boolean(token?.value);
   const userEmail = cookieStore.get("userEmail")?.value || "";
+  const currentUserId = cookieStore.get("userId")?.value || "";
   const currentUserName = userEmail
     ? userEmail
         .split("@")[0]
@@ -255,6 +261,12 @@ export default async function PublicListingDetailsPage({ params, searchParams })
     listing.deposit != null && Number(listing.deposit) > 0
       ? formatCurrency(listing.deposit, currency)
       : null;
+  const maxGuests =
+    listing.maxGuests != null && Number(listing.maxGuests) > 0
+      ? Number(listing.maxGuests)
+      : unit?.maxGuests != null && Number(unit.maxGuests) > 0
+        ? Number(unit.maxGuests)
+        : null;
 
   const amenities = normalizeAmenities(listing.amenities);
   const availability = formatAvailability(listing.availability);
@@ -314,6 +326,31 @@ export default async function PublicListingDetailsPage({ params, searchParams })
 
   const effectiveUnitId =
     resolvedUnitId || propertyUnits[0]?.id || propertyUnits[0]?._id || "";
+  const matchedUnit =
+    propertyUnits.find(
+      (u) => String(u?.id || u?._id || "").trim() === String(effectiveUnitId).trim()
+    ) || null;
+  let videoUrl = String(
+    unit?.videoUrl ||
+      matchedUnit?.videoUrl ||
+      listing?.videoUrl ||
+      property?.videoUrl ||
+      property?.virtual_tour_url ||
+      ""
+  ).trim();
+  if (!videoUrl && effectiveUnitId) {
+    try {
+      const fetchedUnit = await getUnitById(effectiveUnitId).catch(() => null);
+      videoUrl = String(
+        fetchedUnit?.data?.videoUrl ||
+          fetchedUnit?.unit?.videoUrl ||
+          fetchedUnit?.videoUrl ||
+          ""
+      ).trim();
+    } catch {
+      videoUrl = "";
+    }
+  }
 
   const unitSpecificMedia = resolvedUnitId
     ? fetchedPropertyMedia.filter(
@@ -340,6 +377,11 @@ export default async function PublicListingDetailsPage({ params, searchParams })
     ...(Array.isArray(property?.media) ? property.media : []),
     ...(Array.isArray(property?.images) ? property.images : []),
   ].filter(Boolean);
+
+  const [unitReviews, unitReviewSummary] = await Promise.all([
+    effectiveUnitId ? getUnitReviews(effectiveUnitId).catch(() => []) : Promise.resolve([]),
+    effectiveUnitId ? getUnitReviewSummary(effectiveUnitId).catch(() => null) : Promise.resolve(null),
+  ]);
 
   const bedrooms = unit?.bedrooms ?? property?.total_bedrooms ?? null;
   const bathrooms = unit?.bathrooms ?? property?.total_bathrooms ?? null;
@@ -416,6 +458,18 @@ export default async function PublicListingDetailsPage({ params, searchParams })
               </p>
             </div>
 
+            {videoUrl && (
+              <>
+                <div className="border-b border-neutral-200" />
+                <div className="flex flex-col gap-4">
+                  <h2 className="text-lg font-semibold text-primary-900 sm:text-[1.375rem]">
+                    Video Tour
+                  </h2>
+                  <VideoLinkPreview url={videoUrl} title={`${title} video tour`} />
+                </div>
+              </>
+            )}
+
             {/* Units in this Property */}
             <div className="border-b border-neutral-200" />
            
@@ -445,18 +499,18 @@ export default async function PublicListingDetailsPage({ params, searchParams })
               </>
             )}
 
-            {/* Likes & comments section */}
-            <ListingCommentsSection
-              listingKey={String(resolvedListingId)}
-              initialLikes={Number(
-                listing.likesCount ??
-                  listing._count?.likes ??
-                  (Array.isArray(listing.likes) ? listing.likes.length : listing.likes) ??
-                  0
-              )}
-              initialLiked={Boolean(listing.isLiked)}
-              initialComments={Array.isArray(listing.comments) ? listing.comments : []}
-              currentUserName={currentUserName}
+            {/* Reviews section */}
+            <ListingReviewsSection
+              unitId={String(effectiveUnitId || "")}
+              initialReviews={unitReviews}
+              initialSummary={unitReviewSummary}
+              isAuthenticated={isAuthenticated}
+              currentUserId={currentUserId}
+              currentUserEmail={userEmail}
+              revalidateTarget={`/listings/${resolvedListingId}`}
+              allowCreate={false}
+              allowManageAll={false}
+              title="Reviews"
             />
 
             {/* Interactive action bar */}
@@ -518,6 +572,18 @@ export default async function PublicListingDetailsPage({ params, searchParams })
                     </div>
                   )}
 
+                  {maxGuests && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-mute">
+                        <Users className="h-4 w-4 text-mute" />
+                        Max guests
+                      </span>
+                      <span className="font-medium text-ink">
+                        Up to {maxGuests} guest{maxGuests === 1 ? "" : "s"}
+                      </span>
+                    </div>
+                  )}
+
                   {listing.publishedAt && (
                     <div className="flex items-center justify-between gap-2">
                       <span className="flex items-center gap-1.5 text-mute">
@@ -526,6 +592,18 @@ export default async function PublicListingDetailsPage({ params, searchParams })
                       </span>
                       <span className="font-medium text-ink">
                         {formatDate(listing.publishedAt)}
+                      </span>
+                    </div>
+                  )}
+
+                  {listing.expiresAt && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5 text-mute">
+                        <Calendar className="h-4 w-4 text-mute" />
+                        Expires
+                      </span>
+                      <span className="font-medium text-ink">
+                        {formatDate(listing.expiresAt)}
                       </span>
                     </div>
                   )}
@@ -581,6 +659,7 @@ export default async function PublicListingDetailsPage({ params, searchParams })
                         listingType={kind}
                         price={listing.price ?? null}
                         currency={currency}
+                        maxGuests={maxGuests}
                         isAuthenticated={isAuthenticated}
                         availability={listing?.availability ?? null}
                         expiresAt={listing?.expiresAt ?? null}
@@ -660,6 +739,22 @@ export default async function PublicListingDetailsPage({ params, searchParams })
                         </p>
                         <p className="mt-0.5 text-sm font-semibold text-ink">
                           {furnished}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {maxGuests && (
+                    <div className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <Users className="h-4 w-4" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-mute">
+                          Maximum Guests
+                        </p>
+                        <p className="mt-0.5 text-sm font-semibold text-ink">
+                          Up to {maxGuests} guest{maxGuests === 1 ? "" : "s"}
                         </p>
                       </div>
                     </div>

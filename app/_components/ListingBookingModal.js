@@ -70,6 +70,7 @@ function ListingBookingDayPicker({
   listingType,
   price,
   currency = "NGN",
+  maxGuests = null,
   availability = null,
   expiresAt = null,
   availableFrom = null,
@@ -81,6 +82,10 @@ function ListingBookingDayPicker({
   const isShortlet = flowType === "shortlet";
   const isBuy = flowType === "buy";
   const isInspection = !isShortlet;
+  const resolvedMaxGuests =
+    maxGuests != null && Number(maxGuests) >= 1
+      ? Math.floor(Number(maxGuests))
+      : null;
 
   const [selected, setSelected] = useState(
     isInspection ? undefined : { from: undefined, to: undefined }
@@ -297,6 +302,12 @@ function ListingBookingDayPicker({
       ? Math.max(0, Math.floor(Number(children) || 0))
       : 0;
     const totalGuests = Math.max(1, parsedAdults + parsedChildren);
+    if (isShortlet && resolvedMaxGuests && totalGuests > resolvedMaxGuests) {
+      toast.error(
+        `Maximum ${resolvedMaxGuests} guest${resolvedMaxGuests === 1 ? "" : "s"} allowed for this listing.`
+      );
+      return;
+    }
 
     let checkInDate;
     let checkOutDate;
@@ -554,6 +565,7 @@ function ListingBookingDayPicker({
                       id="booking-adults"
                       type="number"
                       min={1}
+                      max={resolvedMaxGuests || undefined}
                       value={adults}
                       onChange={(e) => setAdults(e.target.value)}
                       className="rounded-lg border border-line bg-card px-3 py-2.5 text-sm text-ink focus:border-primary focus:outline-none"
@@ -567,12 +579,26 @@ function ListingBookingDayPicker({
                       id="booking-children"
                       type="number"
                       min={0}
+                      max={
+                        resolvedMaxGuests
+                          ? Math.max(
+                              0,
+                              resolvedMaxGuests - Math.max(1, Number(adults) || 1)
+                            )
+                          : undefined
+                      }
                       value={children}
                       onChange={(e) => setChildren(e.target.value)}
                       className="rounded-lg border border-line bg-card px-3 py-2.5 text-sm text-ink focus:border-primary focus:outline-none"
                     />
                   </div>
                 </div>
+                {resolvedMaxGuests && (
+                  <p className="-mt-2 font-sans text-[11px] text-mute">
+                    Maximum {resolvedMaxGuests} guest
+                    {resolvedMaxGuests === 1 ? "" : "s"} allowed per reservation.
+                  </p>
+                )}
 
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="booking-reason" className="text-xs text-mute">
@@ -769,6 +795,7 @@ export default function ListingBookingModal({
   listingType = "RENT",
   price = null,
   currency = "NGN",
+  maxGuests = null,
   isAuthenticated = false,
   availability = null,
   expiresAt = null,
@@ -817,6 +844,7 @@ export default function ListingBookingModal({
           listingType={listingType}
           price={price}
           currency={currency}
+          maxGuests={maxGuests}
           availability={availability}
           expiresAt={expiresAt}
           availableFrom={availableFrom}

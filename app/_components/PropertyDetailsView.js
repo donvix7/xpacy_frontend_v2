@@ -29,6 +29,7 @@ import {
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import HeroBand from "@/app/_components/HeroBand";
 import AuditLogSection from "@/app/_components/AuditLogSection";
+import ListingReviewsSection from "@/app/_components/ListingReviewsSection";
 import EmptyState from "@/app/_components/EmptyState";
 import DataTable from "@/app/_components/DataTable";
 import BuildingOptionsMenu from "@/app/_components/BuildingOptionsMenu";
@@ -341,6 +342,7 @@ export default function PropertyDetailsView({
     tenants = [],
     maintenanceRequests = [],
     auditLogs = [],
+    reviews = [],
     availableOwners = [],
     availableMembers = [],
     organizationName = null,
@@ -1012,6 +1014,15 @@ export default function PropertyDetailsView({
                 )}
             </DashboardGridItem>
             */}
+            {/* ---------- Property Reviews ---------- */}
+            <ListingReviewsSection
+                initialReviews={Array.isArray(reviews) ? reviews : []}
+                revalidateTarget={`${basePath}/properties/${property.id}`}
+                allowCreate={false}
+                allowManageAll={canManage}
+                title={`Property Reviews (${Array.isArray(reviews) ? reviews.length : 0})`}
+            />
+
             {/* ---------- Audit Log ---------- */}
             <AuditLogSection
                 logs={auditLogs}
