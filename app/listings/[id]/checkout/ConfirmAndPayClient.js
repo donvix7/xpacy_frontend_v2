@@ -30,27 +30,8 @@ import CancellationPolicyModal, {
 import LoginForm from "@/app/_components/LoginForm";
 import Modal from "@/app/_components/Modal";
 import SpinnerMini from "@/app/_components/SpinnerMini";
-import {
-  createInvoice,
-  createPropertyBooking,
-  initializeBookingPayment,
-} from "@/app/_lib/action";
+import { createPropertyBooking } from "@/app/_lib/action";
 import { formatCurrency } from "@/app/_lib/utils";
-
-const PAYMENT_OPTIONS = [
-  {
-    id: "CARD",
-    label: "Online Checkout (Nomba / Paystack)",
-    subtitle: "Pay instantly via card, Apple Pay, USSD, or bank checkout",
-    icon: CreditCard,
-  },
-  {
-    id: "BANK_TRANSFER",
-    label: "Direct Bank Transfer",
-    subtitle: "Transfer directly into your dedicated Xpacy virtual account",
-    icon: Landmark,
-  },
-];
 
 function formatDateRangeLabel(checkInStr, checkOutStr, isInspection, slotLabel) {
   if (!checkInStr) {
@@ -120,7 +101,6 @@ export default function ConfirmAndPayClient({
   const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
 
-  const [paymentMethod, setPaymentMethod] = useState("CARD");
   const [showPolicyModal, setShowPolicyModal] = useState(false);
   const [showBreakdown, setShowBreakdown] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
@@ -254,14 +234,6 @@ export default function ConfirmAndPayClient({
           bookingRecord?.bookingId ||
           "";
 
-        let invoiceId = pendingPayment.current.invoiceId ||
-          bookingRecord?.invoiceId ||
-          bookingRecord?.invoice?.id ||
-          bookingRecord?.invoice?._id ||
-          bookingRes?.invoiceId ||
-          bookingRes?.data?.invoice?.id ||
-          "";
-
         // Inspections with 0 fee complete right away
         if (isInspection || computedTotal <= 0) {
           toast.success(
@@ -280,88 +252,15 @@ export default function ConfirmAndPayClient({
           return;
         }
 
-        // Create invoice if the booking response did not auto-attach one
-        if (!invoiceId && computedTotal > 0) {
-          try {
-            const invRes = await createInvoice(
-              {
-                propertyId,
-                unitId,
-                customerId: bookingRecord?.guestId || bookingRecord?.guest?.id || undefined,
-                type: "BOOKING",
-                items: [
-                  {
-                    description: `Shortlet booking (${effectiveNights} night${effectiveNights > 1 ? "s" : ""}) - ${listingTitle}`,
-                    quantity: effectiveNights,
-                    unitPrice:
-                      unitPrice > 0
-                        ? unitPrice
-                        : Math.round(computedTotal / effectiveNights),
-                  },
-                ],
-                subtotal: computedTotal,
-                tax: 0,
-                discount: 0,
-                total: computedTotal,
-                currency,
-                dueDate: new Date().toISOString().split("T")[0],
-              },
-              organizationId || undefined
-            );
-
-            invoiceId =
-              invRes?.id ||
-              invRes?._id ||
-              invRes?.invoiceId ||
-              invRes?.data?.id ||
-              invRes?.data?._id ||
-              "";
-          } catch (invErr) {
-            toast.error(invErr?.message || "Could not create the booking invoice.");
-            return;
-          }
-        }
-
-        if (!invoiceId) {
-          toast.error("Booking saved, but no invoice was returned. Please try again.");
-          return;
-        }
-
-        pendingPayment.current.invoiceId = String(invoiceId);
-        const paymentAmount = Number(bookingRecord?.total ?? computedTotal);
-        const paymentCurrency = bookingRecord?.currency || currency;
-
-        const payRes = await initializeBookingPayment({
-          invoiceId: String(invoiceId),
-          amount: paymentAmount,
-          currency: paymentCurrency,
-          method: paymentMethod,
-          idempotencyKey: pendingPayment.current.idempotencyKey,
-          allowNoCheckoutUrl: paymentMethod === "BANK_TRANSFER",
-        });
-
-        if (!payRes?.success) {
-          toast.error(payRes?.message || "Payment initialization failed.");
-          return;
-        }
-
-        if (payRes.checkoutUrl) {
-          toast.success("Booking created! Redirecting to secure payment...");
-          window.location.href = payRes.checkoutUrl;
-          return;
-        }
-
         toast.success(
-          "Booking confirmed! Complete bank transfer using your details."
+          "Booking submitted! You can pay via Nomba from My Bookings in your dashboard."
         );
         setConfirmedState({
           bookingId,
-          invoiceId,
-          reference: payRes?.reference || "",
-          title: "Reservation held pending transfer",
+          title: "Booking submitted",
           subtitle:
-            "Transfer the exact total into your virtual account to finalize this reservation.",
-          amountDue: computedTotal,
+            "Your reservation has been saved. You can pay via Nomba checkout from My Bookings in your dashboard once your invoice is issued.",
+          amountDue: 0,
         });
       } catch (err) {
         console.error("Confirm and pay error:", err);
@@ -527,7 +426,7 @@ export default function ConfirmAndPayClient({
                 Xpacy Secure Checkout
               </p>
               <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-                {isInspection ? "Confirm inspection" : "Confirm and pay"}
+                {isInspection ? "Confirm inspection" : "Confirm booking"}
               </h1>
             </div>
           </div>
@@ -551,7 +450,7 @@ export default function ConfirmAndPayClient({
               2
             </span>
             <span className="truncate font-bold">
-              {isInspection ? "2. Review details" : "2. Review & pay"}
+              {isInspection ? "2. Review details" : "2. Review & confirm"}
             </span>
           </li>
           <li className="flex items-center gap-2 text-mute">
@@ -656,123 +555,21 @@ export default function ConfirmAndPayClient({
                 </div>
               </div>
             ) : (
-              <div className="space-y-4">
+              <div className="flex items-start gap-3.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <CreditCard className="h-5 w-5" aria-hidden="true" />
+                </div>
                 <div>
                   <h2 className="text-base font-bold text-ink sm:text-lg">
-                    Choose how to pay
+                    Pay from your Bookings dashboard
                   </h2>
-                  <p className="mt-0.5 text-xs text-mute">
-                    Select a verified payment method to complete your{" "}
-                    {currency} reservation.
+                  <p className="mt-1 text-sm leading-relaxed text-mute">
+                    Confirming submits your booking request without charging you
+                    now. Once your booking invoice is issued, you can complete
+                    payment via <strong className="text-ink">Nomba checkout</strong>{" "}
+                    directly from <strong className="text-ink">My Bookings</strong>{" "}
+                    in your dashboard.
                   </p>
-                </div>
-
-                <div className="space-y-3">
-                  {PAYMENT_OPTIONS.map((option) => {
-                    const Icon = option.icon;
-                    const selected = paymentMethod === option.id;
-                    return (
-                      <button
-                        key={option.id}
-                        type="button"
-                        onClick={() => setPaymentMethod(option.id)}
-                        className={`flex w-full cursor-pointer items-center justify-between gap-4 rounded-xl border p-4 text-left transition-all ${
-                          selected
-                            ? "border-primary bg-primary/[0.04] ring-1 ring-primary"
-                            : "border-line bg-canvas/60 hover:border-primary/40 hover:bg-soft/50"
-                        }`}
-                      >
-                        <div className="flex items-center gap-3.5">
-                          <span
-                            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
-                              selected
-                                ? "border-primary/30 bg-primary/10 text-primary"
-                                : "border-line bg-card text-mute"
-                            }`}
-                          >
-                            <Icon className="h-5 w-5" aria-hidden="true" />
-                          </span>
-                          <div>
-                            <p className="text-sm font-bold text-ink">
-                              {option.label}
-                            </p>
-                            <p className="mt-0.5 text-xs text-mute">
-                              {option.subtitle}
-                            </p>
-                          </div>
-                        </div>
-                        <span
-                          className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 ${
-                            selected
-                              ? "border-primary bg-primary text-white"
-                              : "border-line bg-card"
-                          }`}
-                        >
-                          {selected && <Check className="h-3 w-3" />}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {paymentMethod === "BANK_TRANSFER" &&
-                  virtualAccount?.accountNumber && (
-                    <div className="rounded-xl border border-line bg-soft/60 p-4 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="font-bold text-ink">
-                          Your dedicated virtual account
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleCopy(
-                              "Account number",
-                              virtualAccount.accountNumber
-                            )
-                          }
-                          className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
-                        >
-                          {copiedField === "Account number" ? (
-                            <>
-                              <Check className="h-3.5 w-3.5" />
-                              Copied
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3.5 w-3.5" />
-                              Copy number
-                            </>
-                          )}
-                        </button>
-                      </div>
-                      <p className="mt-1.5 text-mute">
-                        {virtualAccount.bankName || "Xpacy Virtual Bank"} ·{" "}
-                        <span className="font-mono font-bold text-ink">
-                          {virtualAccount.accountNumber}
-                        </span>
-                        {virtualAccount.accountName
-                          ? ` · ${virtualAccount.accountName}`
-                          : ""}
-                      </p>
-                    </div>
-                  )}
-
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {[
-                    "Nomba",
-                    "Paystack",
-                    "VISA",
-                    "Mastercard",
-                    "Verve",
-                    "Bank Transfer",
-                  ].map((badge) => (
-                    <span
-                      key={badge}
-                      className="inline-flex items-center rounded-md border border-line bg-soft/50 px-2.5 py-1 text-[11px] font-bold tracking-wide text-mute"
-                    >
-                      {badge}
-                    </span>
-                  ))}
                 </div>
               </div>
             )}
@@ -841,7 +638,7 @@ export default function ConfirmAndPayClient({
                   ? "Processing..."
                   : isInspection
                     ? "Confirm inspection booking"
-                    : `Confirm and pay · ${formatCurrency(computedTotal, currency)}`}
+                    : `Confirm booking · ${formatCurrency(computedTotal, currency)}`}
               </span>
             </button>
 

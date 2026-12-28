@@ -93,6 +93,7 @@ export default function ListingGradientCard({
   const resolvedLocation =
     location ||
     listing?.address ||
+    (typeof listing?.location === "string" ? listing.location.trim() : "") ||
     [
       listing?.city || listing?.property?.city,
       listing?.state || listing?.property?.state,
@@ -157,7 +158,7 @@ export default function ListingGradientCard({
     resolvedPrice !== undefined &&
     resolvedPrice !== "";
   const formattedPrice = hasPrice
-    ? formatCurrency(resolvedPrice)
+    ? formatCurrency(resolvedPrice, listing?.currency || "NGN")
     : "Price on request";
 
   const handleCardKeyDown = (event) => {

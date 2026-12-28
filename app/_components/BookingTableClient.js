@@ -2,10 +2,13 @@
 
 import { useState } from "react";
 import { format } from "date-fns";
+import { CreditCard, Loader2 } from "lucide-react";
+import toast from "react-hot-toast";
 import DataTable from "./DataTable";
 import StatusChips from "./StatusChips";
 import BookingOptionsMenu from "./BookingOptionsMenu";
 import BookingPreviewModal from "./BookingPreviewModal";
+import { initializeBookingPayment } from "@/app/_lib/action";
 import { formatCurrency } from "@/app/_lib/utils";
 
 const tableHeadings = [
@@ -17,6 +20,21 @@ const tableHeadings = [
   { heading: "Payment Status", center: true },
   { heading: "" },
 ];
+
+const NON_PAYABLE_BOOKING_STATUSES = new Set([
+  "CANCELLED",
+  "CANCELED",
+  "REJECTED",
+  "DECLINED",
+]);
+
+const PAID_STATUSES = new Set([
+  "PAID",
+  "COMPLETED",
+  "SUCCESS",
+  "SUCCESSFUL",
+  "SUCCEEDED",
+]);
 
 function formatTableDate(value) {
   if (!value) return "N/A";
@@ -42,14 +60,89 @@ function getSubtotalValue(booking) {
   return Number.isFinite(num) ? num : null;
 }
 
+function getBookingPaymentState(booking) {
+  const status = String(booking?.status || "PENDING").trim().toUpperCase();
+  const paymentStatus = String(
+    booking?.paymentStatus || booking?.payment_status || "UNPAID"
+  )
+    .trim()
+    .toUpperCase();
+  const invoiceId = String(
+    booking?.resolvedInvoiceId ||
+      booking?.invoiceId ||
+      booking?.invoice?.id ||
+      booking?.invoice?._id ||
+      ""
+  ).trim();
+  const rawAmount =
+    booking?.resolvedInvoiceAmount ??
+    booking?.total ??
+    booking?.subtotal ??
+    booking?.subTotal ??
+    booking?.amount ??
+    0;
+  const amount = Number(rawAmount);
+  const currency =
+    booking?.resolvedInvoiceCurrency || booking?.currency || "NGN";
+
+  const canPay =
+    !NON_PAYABLE_BOOKING_STATUSES.has(status) &&
+    !PAID_STATUSES.has(paymentStatus) &&
+    Number.isFinite(amount) &&
+    amount > 0;
+
+  return {
+    canPay,
+    hasInvoice: Boolean(invoiceId),
+    invoiceId,
+    amount,
+    currency,
+  };
+}
+
 export default function BookingTableClient({
   bookings = [],
   readOnly = false,
   hideAdminLinks = false,
+  enableNombaPayment = false,
 }) {
   const [previewBooking, setPreviewBooking] = useState(null);
+  const [payingBookingId, setPayingBookingId] = useState("");
+
+  const handlePayWithNomba = async (booking) => {
+    const bookingId = String(booking?.id || booking?._id || "").trim();
+    const { invoiceId, amount, currency } = getBookingPaymentState(booking);
+
+    if (!invoiceId) {
+      toast.error("An invoice has not been issued for this booking yet.");
+      return;
+    }
+
+    setPayingBookingId(bookingId);
+    try {
+      const res = await initializeBookingPayment({
+        invoiceId,
+        amount,
+        currency,
+        method: "CARD",
+      });
+
+      if (res?.success && res?.checkoutUrl) {
+        toast.success("Redirecting to Nomba checkout...");
+        window.location.assign(res.checkoutUrl);
+        return;
+      }
+
+      toast.error(res?.message || "Could not start Nomba checkout.");
+    } catch (error) {
+      toast.error(error?.message || "Could not start Nomba checkout.");
+    } finally {
+      setPayingBookingId("");
+    }
+  };
 
   const renderRow = (booking) => {
+    const bookingId = String(booking.id || booking._id || "");
     const propertyName = getPropertyName(booking);
     const subtotal = getSubtotalValue(booking);
     const currency = booking?.currency || "NGN";
@@ -58,6 +151,8 @@ export default function BookingTableClient({
     const status = booking?.status || "PENDING";
     const paymentStatus =
       booking?.paymentStatus || booking?.payment_status || "UNPAID";
+    const paymentState = getBookingPaymentState(booking);
+    const isPaying = payingBookingId === bookingId;
 
     return (
       <tr
@@ -80,9 +175,37 @@ export default function BookingTableClient({
             <StatusChips status={status} />
           </div>
         </td>
-        <td className="p-4 text-center">
-          <div className="flex justify-center">
+        <td
+          className="p-4 text-center"
+          onClick={(e) => {
+            if (enableNombaPayment && paymentState.canPay) {
+              e.stopPropagation();
+            }
+          }}
+        >
+          <div className="flex flex-col items-center gap-1.5">
             <StatusChips status={paymentStatus} />
+            {enableNombaPayment && paymentState.canPay && (
+              paymentState.hasInvoice ? (
+                <button
+                  type="button"
+                  disabled={isPaying}
+                  onClick={() => void handlePayWithNomba(booking)}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-2.5 py-1 font-sans text-[11px] font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {isPaying ? (
+                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <CreditCard className="h-3 w-3" aria-hidden="true" />
+                  )}
+                  <span>{isPaying ? "Starting..." : "Pay with Nomba"}</span>
+                </button>
+              ) : (
+                <span className="font-sans text-[10.5px] text-mute">
+                  Awaiting invoice
+                </span>
+              )
+            )}
           </div>
         </td>
         <td
@@ -94,6 +217,11 @@ export default function BookingTableClient({
             readOnly={readOnly}
             hideAdminLinks={hideAdminLinks}
             onPreview={() => setPreviewBooking(booking)}
+            onPayWithNomba={
+              enableNombaPayment && paymentState.canPay && paymentState.hasInvoice
+                ? () => void handlePayWithNomba(booking)
+                : undefined
+            }
           />
         </td>
       </tr>
@@ -101,6 +229,7 @@ export default function BookingTableClient({
   };
 
   const renderMobileCard = (booking) => {
+    const bookingId = String(booking.id || booking._id || "");
     const propertyName = getPropertyName(booking);
     const subtotal = getSubtotalValue(booking);
     const currency = booking?.currency || "NGN";
@@ -109,6 +238,8 @@ export default function BookingTableClient({
     const status = booking?.status || "PENDING";
     const paymentStatus =
       booking?.paymentStatus || booking?.payment_status || "UNPAID";
+    const paymentState = getBookingPaymentState(booking);
+    const isPaying = payingBookingId === bookingId;
 
     return (
       <div
@@ -124,6 +255,11 @@ export default function BookingTableClient({
               readOnly={readOnly}
               hideAdminLinks={hideAdminLinks}
               onPreview={() => setPreviewBooking(booking)}
+              onPayWithNomba={
+                enableNombaPayment && paymentState.canPay && paymentState.hasInvoice
+                  ? () => void handlePayWithNomba(booking)
+                  : undefined
+              }
             />
           </div>
         </div>
@@ -154,6 +290,33 @@ export default function BookingTableClient({
           <span className="text-mute">Payment Status</span>
           <StatusChips status={paymentStatus} />
         </div>
+
+        {enableNombaPayment && paymentState.canPay && (
+          <div
+            className="border-t border-line pt-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {paymentState.hasInvoice ? (
+              <button
+                type="button"
+                disabled={isPaying}
+                onClick={() => void handlePayWithNomba(booking)}
+                className="inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 font-sans text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isPaying ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <CreditCard className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>{isPaying ? "Starting Nomba..." : "Pay with Nomba"}</span>
+              </button>
+            ) : (
+              <p className="text-center font-sans text-xs text-mute">
+                Awaiting invoice before payment
+              </p>
+            )}
+          </div>
+        )}
       </div>
     );
   };
@@ -173,6 +336,9 @@ export default function BookingTableClient({
         booking={previewBooking}
         onClose={() => setPreviewBooking(null)}
         hideAdminLinks={hideAdminLinks}
+        enableNombaPayment={enableNombaPayment}
+        onPayWithNomba={handlePayWithNomba}
+        payingBookingId={payingBookingId}
       />
     </>
   );

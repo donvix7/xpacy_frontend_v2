@@ -582,6 +582,8 @@ export default async function PublicListingDetailsPage({ params, searchParams })
                         price={listing.price ?? null}
                         currency={currency}
                         isAuthenticated={isAuthenticated}
+                        availability={listing?.availability ?? null}
+                        expiresAt={listing?.expiresAt ?? null}
                         availableFrom={
                           rawAvailableFrom ? String(rawAvailableFrom) : null
                         }
@@ -590,6 +592,9 @@ export default async function PublicListingDetailsPage({ params, searchParams })
                             ? listing.bookings
                             : []),
                           ...(Array.isArray(unit?.bookings) ? unit.bookings : []),
+                          ...(Array.isArray(property?.bookings)
+                            ? property.bookings
+                            : []),
                         ]}
                       />
                     );

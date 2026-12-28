@@ -1,11 +1,18 @@
-import { eachDayOfInterval, isBefore, parse, format, isSameDay, differenceInCalendarDays, startOfDay } from "date-fns";
+import { isBefore, format, differenceInCalendarDays, startOfDay } from "date-fns";
 import toast from "react-hot-toast";
 import { useEffect, useState, useTransition, useMemo } from "react";
 import { DayPicker } from "react-day-picker";
 import "react-day-picker/style.css";
-import { createInvoice, createPropertyBooking, initializeBookingPayment } from "../_lib/action";
+import { createPropertyBooking } from "../_lib/action";
 import BookingListingSelect from "./BookingListingSelect";
-import { getPropertyForInspection } from "../_lib/form-data-actions";
+import { getPropertyBookingsForCalendar, getPropertyForInspection } from "../_lib/form-data-actions";
+import {
+    buildDisabledDayMatchers,
+    extractUnavailableDatesFromBookings,
+    isDateUnavailable,
+    parseCalendarDate,
+    rangeContainsUnavailableDate,
+} from "../_lib/booking-calendar";
 import { formatCurrency } from "../_lib/utils";
 import { useRouter } from "next/navigation";
 import CustomCheckbox from "./CustomCheckbox";
@@ -21,39 +28,14 @@ const selectOptions = [
     { label: "Others" }
 ];
 
-function parseAvailableFromDate(value) {
-    if (!value) return null;
-    if (value instanceof Date) {
-        return Number.isNaN(value.getTime()) ? null : startOfDay(value);
-    }
-    const str = String(value).trim();
-    if (!str) return null;
-    const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str);
-    if (isoMatch) {
-        const localDate = new Date(
-            Number(isoMatch[1]),
-            Number(isoMatch[2]) - 1,
-            Number(isoMatch[3])
-        );
-        return Number.isNaN(localDate.getTime()) ? null : startOfDay(localDate);
-    }
-    if (/^\d{2}-\d{2}-\d{4}$/.test(str)) {
-        const parsed = parse(str, "dd-MM-yyyy", new Date());
-        return Number.isNaN(parsed.getTime()) ? null : startOfDay(parsed);
-    }
-    const parsed = new Date(str);
-    return Number.isNaN(parsed.getTime()) ? null : startOfDay(parsed);
-}
-
 function BookDayPicker({ onClose, property_id, organizationId, property_status, price = 0, currency = "NGN", availableFrom = null, cancellationPolicy = null }) {
     const isInspection = property_status !== "Shortlet";
     const [selected, setSelected] = useState(isInspection ? undefined : { from: undefined, to: undefined });
     const [isPending, startTransition] = useTransition();
     const [isLoadingDates, setIsLoadingDates] = useState(true);
-    const [bookedDates, setBookedDates] = useState([]);
+    const [bookings, setBookings] = useState([]);
     const [bookingReason, setBookingReason] = useState("");
     const [listingSelection, setListingSelection] = useState(null);
-    const [paymentMethod, setPaymentMethod] = useState("NOMBA");
     const [showCancelPolicyModal, setShowCancelPolicyModal] = useState(false);
     const [pendingBookingPayload, setPendingBookingPayload] = useState(null);
     const router = useRouter();
@@ -63,46 +45,37 @@ function BookDayPicker({ onClose, property_id, organizationId, property_status, 
     const bookingTotal = Number(price) > 0 && nights > 0 ? Number(price) * nights : 0;
 
     useEffect(() => {
+        let active = true;
         async function fetchBookedDates() {
             try {
                 setIsLoadingDates(true);
-                const property = await getPropertyForInspection(property_id);
-
-                if (property?.bookings?.length > 0) {
-                    const allBookedDays = property.bookings.flatMap(booking => {
-                        if (!booking.start_date || !booking.end_date) return [];
-
-                        // Parse dates using the format we send to the backend
-                        const formatStr = "dd-MM-yyyy";
-                        const start = parse(booking.start_date, formatStr, new Date());
-                        const end = parse(booking.end_date, formatStr, new Date());
-
-                        if (isNaN(start) || isNaN(end)) {
-                            // Fallback to standard Date constructor if parse fails
-                            const fallbackStart = new Date(booking.start_date);
-                            const fallbackEnd = new Date(booking.end_date);
-                            if (isNaN(fallbackStart) || isNaN(fallbackEnd)) return [];
-                            return eachDayOfInterval({ start: fallbackStart, end: fallbackEnd });
-                        }
-
-                        return eachDayOfInterval({ start, end });
-                    });
-                    setBookedDates(allBookedDays);
-                }
+                const [calendarBookings, property] = await Promise.all([
+                    getPropertyBookingsForCalendar(property_id).catch(() => []),
+                    getPropertyForInspection(property_id).catch(() => null),
+                ]);
+                if (!active) return;
+                const combined = [
+                    ...(Array.isArray(calendarBookings) ? calendarBookings : []),
+                    ...(Array.isArray(property?.bookings) ? property.bookings : []),
+                ];
+                setBookings(combined);
             } catch (error) {
                 console.error("Error fetching booked dates:", error);
-                // Non-blocking error, user can still try to book
             } finally {
-                setIsLoadingDates(false);
+                if (active) setIsLoadingDates(false);
             }
         }
 
         if (property_id) fetchBookedDates();
+        else setIsLoadingDates(false);
+        return () => {
+            active = false;
+        };
     }, [property_id]);
 
     const today = useMemo(() => startOfDay(new Date()), []);
     const availableFromDate = useMemo(
-        () => parseAvailableFromDate(availableFrom),
+        () => parseCalendarDate(availableFrom),
         [availableFrom]
     );
     const isFutureAvailableFrom = Boolean(
@@ -110,12 +83,20 @@ function BookDayPicker({ onClose, property_id, organizationId, property_status, 
     );
     const minSelectableDate = isFutureAvailableFrom ? availableFromDate : today;
 
-    const disabledDays = useMemo(() => {
-        return [
-            (currDate) => isBefore(startOfDay(currDate), minSelectableDate),
-            ...bookedDates
-        ];
-    }, [bookedDates, minSelectableDate]);
+    const bookedDates = useMemo(
+        () => extractUnavailableDatesFromBookings(bookings, listingSelection?.unitId || ""),
+        [bookings, listingSelection?.unitId]
+    );
+
+    const calendarConstraints = useMemo(
+        () => ({ minDate: minSelectableDate, unavailableDates: bookedDates }),
+        [minSelectableDate, bookedDates]
+    );
+
+    const disabledDays = useMemo(
+        () => buildDisabledDayMatchers(calendarConstraints),
+        [calendarConstraints]
+    );
 
     const handleSubmit = (e) => {
         e.preventDefault();
@@ -184,47 +165,13 @@ function BookDayPicker({ onClose, property_id, organizationId, property_status, 
                 if (data.success) {
                     setShowCancelPolicyModal(false);
                     setPendingBookingPayload(null);
-                    if (!isInspection && bookingTotal > 0) {
-                        const booking = data?.data?.booking || data?.data || data?.booking || data;
-                        const bookingId = booking?.id || booking?._id || booking?.bookingId || "";
-                        if (!bookingId) {
-                            toast.error("Booking was saved, but no booking reference was returned for payment. Contact the property team to complete payment.", { duration: 8000 });
-                            onClose?.();
-                            router.refresh();
-                            return;
-                        }
-                        let invoiceId = booking?.invoiceId || booking?.invoice?.id;
-                        if (!invoiceId) {
-                            const invoice = await createInvoice({
-                                propertyId: property_id,
-                                unitId: bookingData.unitId,
-                                customerId: booking?.guestId || booking?.guest?.id,
-                                type: "BOOKING",
-                                items: [{ description: "Shortlet booking", quantity: nights, unitPrice: Number(price) }],
-                                subtotal: bookingTotal, tax: 0, discount: 0, total: bookingTotal,
-                                currency, dueDate: new Date().toISOString().split("T")[0],
-                            }, organizationId);
-                            invoiceId = invoice?.id || invoice?._id || invoice?.invoiceId;
-                        }
-                        if (!invoiceId) throw new Error("Booking saved, but no invoice was returned.");
-                        const payment = await initializeBookingPayment({
-                            invoiceId,
-                            amount: bookingTotal,
-                            currency,
-                            method: paymentMethod,
-                        });
-                        if (!payment?.success || !payment?.checkoutUrl) {
-                            toast.error(`Booking was saved but checkout could not start: ${payment?.message || "payment link unavailable"}. Contact the property team to complete payment.`, { duration: 8000 });
-                            onClose?.();
-                            router.refresh();
-                            return;
-                        }
-                        toast.success("Booking saved. Complete payment to confirm your stay.");
-                        window.location.assign(payment.checkoutUrl);
-                        return;
-                    }
-                    toast.success(data.message || "Booking created successfully!");
-                    router.push("/dashboard/user/my-properties");
+                    toast.success(
+                        !isInspection
+                            ? "Booking created! You can pay for it from your Bookings dashboard."
+                            : data.message || "Inspection scheduled successfully!"
+                    );
+                    onClose?.();
+                    router.push("/dashboard/user/bookings");
                 } else {
                     toast.error(data.message || "Failed to create booking. This date may already be taken.");
                 }
@@ -252,6 +199,7 @@ function BookDayPicker({ onClose, property_id, organizationId, property_status, 
                             animate
                             defaultMonth={minSelectableDate}
                             mode={isInspection ? "single" : "range"}
+                            excludeDisabled={!isInspection}
                             selected={selected}
                             onSelect={(val) => {
                                 if (isInspection) {
@@ -263,8 +211,8 @@ function BookDayPicker({ onClose, property_id, organizationId, property_status, 
                                                     : "You cannot select a past date."
                                             );
                                         }
-                                        if (bookedDates.some(booked => isSameDay(booked, val))) {
-                                            toast.error("You cannot select a date that is already booked or taken.");
+                                        if (isDateUnavailable(val, calendarConstraints)) {
+                                            toast.error("You cannot select a date that is unavailable or already booked.");
                                             return;
                                         }
                                     }
@@ -278,28 +226,33 @@ function BookDayPicker({ onClose, property_id, organizationId, property_status, 
                                                 : "You cannot select a past date."
                                         );
                                     }
-                                    if (range?.from && range?.to) {
-                                        const days = eachDayOfInterval({ start: range.from, end: range.to });
-                                        const isInvalid = days.some(day => {
-                                            if (isBefore(startOfDay(day), minSelectableDate)) return true;
-                                            return bookedDates.some(booked => isSameDay(booked, day));
-                                        });
-                                        if (isInvalid) {
-                                            toast.error(
-                                                isFutureAvailableFrom
-                                                    ? `Dates must be on or after ${format(minSelectableDate, "dd MMM yyyy")} and exclude already booked dates.`
-                                                    : "You cannot select a range that includes already booked dates."
-                                            );
-                                            return;
-                                        }
+                                    if (range?.from && range?.to && rangeContainsUnavailableDate(range.from, range.to, calendarConstraints)) {
+                                        toast.error(
+                                            isFutureAvailableFrom
+                                                ? `Dates must be on or after ${format(minSelectableDate, "dd MMM yyyy")} and exclude unavailable or already booked dates.`
+                                                : "You cannot select a range that includes unavailable or already booked dates."
+                                        );
+                                        return;
                                     }
                                     setSelected(range);
                                 }
                             }}
                             disabled={disabledDays}
+                            modifiers={{ unavailable: bookedDates }}
+                            modifiersClassNames={{
+                                unavailable: "line-through opacity-45 text-red-500/80 dark:text-red-400/80",
+                            }}
                         />
                     )}
                 </div>
+                {bookedDates.length > 0 && (
+                    <div className="flex items-center gap-1.5 px-1 text-[11px] text-mute">
+                        <span className="inline-block line-through font-semibold text-red-500/80 dark:text-red-400/80">
+                            12
+                        </span>
+                        <span>Unavailable / booked dates are disabled</span>
+                    </div>
+                )}
                 {!isInspection && <div className="flex-1 flex-col flex gap-2">
                     <label className="text-gray-700">Reason for booking</label>
                     <select name="bookingReason" className="px-3 py-3.5 border border-gray-300 rounded-lg placeholder:text-gray-500" onChange={(e) => { setBookingReason(e.target.value); }}>
@@ -308,13 +261,8 @@ function BookDayPicker({ onClose, property_id, organizationId, property_status, 
                     </select>
                 </div>}
                 {!isInspection && bookingTotal > 0 && (
-                    <div className="flex flex-col gap-2">
-                        <label htmlFor="booking-payment-provider" className="text-xs text-gray-700">Payment provider</label>
-                        <select id="booking-payment-provider" value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="rounded-lg border border-gray-300 px-3 py-2.5 text-sm">
-                            <option value="NOMBA">Nomba</option>
-                            <option value="PAYSTACK">Paystack</option>
-                        </select>
-                        <p className="text-xs text-gray-500">Estimated total: {formatCurrency(bookingTotal, currency)}. Your stay is confirmed after provider payment verification.</p>
+                    <div className="rounded-lg border border-line bg-soft/50 px-3 py-2.5 text-xs text-mute">
+                        Estimated total: <span className="font-semibold text-ink">{formatCurrency(bookingTotal, currency)}</span>. After booking, you can pay via Nomba from your Bookings dashboard once your invoice is issued.
                     </div>
                 )}
                 <div className="mb-2">

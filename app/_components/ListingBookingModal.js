@@ -7,11 +7,10 @@ import { DayPicker } from "react-day-picker";
 import "react-day-picker/style.css";
 import {
   differenceInCalendarDays,
-  eachDayOfInterval,
   format,
+  isAfter,
   isBefore,
   isSameDay,
-  parse,
   startOfDay,
 } from "date-fns";
 import toast from "react-hot-toast";
@@ -22,6 +21,14 @@ import LoginForm from "@/app/_components/LoginForm";
 import CustomCheckbox from "@/app/_components/CustomCheckbox";
 import SpinnerMini from "@/app/_components/SpinnerMini";
 import { getPropertyBookingsForCalendar } from "@/app/_lib/form-data-actions";
+import {
+  buildDisabledDayMatchers,
+  dedupeCalendarDates,
+  extractAvailabilityConstraints,
+  extractUnavailableDatesFromBookings,
+  isDateUnavailable,
+  rangeContainsUnavailableDate,
+} from "@/app/_lib/booking-calendar";
 import { formatCurrency } from "@/app/_lib/utils";
 
 const BOOKING_REASON_OPTIONS = [
@@ -45,13 +52,6 @@ const PURCHASE_FINANCING_OPTIONS = [
   "Undecided / Need Advisory",
 ];
 
-const IGNORED_BOOKING_STATUSES = new Set([
-  "CANCELLED",
-  "CANCELED",
-  "REJECTED",
-  "DECLINED",
-]);
-
 function resolveFlowType(listingType) {
   const normalized = String(listingType || "").trim().toUpperCase();
   if (normalized.includes("SHORT")) return "shortlet";
@@ -59,72 +59,6 @@ function resolveFlowType(listingType) {
     return "buy";
   }
   return "rent";
-}
-
-function parseFlexibleDate(value) {
-  if (!value) return null;
-  if (value instanceof Date) {
-    return Number.isNaN(value.getTime()) ? null : startOfDay(value);
-  }
-  const str = String(value).trim();
-  if (!str) return null;
-
-  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str);
-  if (isoMatch) {
-    const localDate = new Date(
-      Number(isoMatch[1]),
-      Number(isoMatch[2]) - 1,
-      Number(isoMatch[3])
-    );
-    if (!Number.isNaN(localDate.getTime())) return startOfDay(localDate);
-  }
-
-  if (/^\d{2}-\d{2}-\d{4}$/.test(str)) {
-    const parsed = parse(str, "dd-MM-yyyy", new Date());
-    if (!Number.isNaN(parsed.getTime())) return startOfDay(parsed);
-  }
-
-  const parsed = new Date(str);
-  if (!Number.isNaN(parsed.getTime())) return startOfDay(parsed);
-  return null;
-}
-
-function extractBookedDates(bookings, unitId) {
-  if (!Array.isArray(bookings) || bookings.length === 0) return [];
-  const cleanUnitId = String(unitId || "").trim();
-
-  return bookings.flatMap((booking) => {
-    if (!booking || typeof booking !== "object") return [];
-    const status = String(booking.status || "").trim().toUpperCase();
-    if (IGNORED_BOOKING_STATUSES.has(status)) return [];
-
-    const bookingUnitId = String(
-      booking.unitId || booking.unit?.id || booking.unit?._id || ""
-    ).trim();
-    if (cleanUnitId && bookingUnitId && bookingUnitId !== cleanUnitId) {
-      return [];
-    }
-
-    const start = parseFlexibleDate(
-      booking.checkIn ||
-        booking.check_in ||
-        booking.startDate ||
-        booking.start_date
-    );
-    const end = parseFlexibleDate(
-      booking.checkOut ||
-        booking.check_out ||
-        booking.endDate ||
-        booking.end_date
-    );
-
-    if (!start && !end) return [];
-    const rangeStart = start || end;
-    const rangeEnd = end || start;
-    if (rangeEnd < rangeStart) return [rangeStart];
-
-    return eachDayOfInterval({ start: rangeStart, end: rangeEnd });
-  });
 }
 
 function ListingBookingDayPicker({
@@ -136,6 +70,8 @@ function ListingBookingDayPicker({
   listingType,
   price,
   currency = "NGN",
+  availability = null,
+  expiresAt = null,
   availableFrom = null,
   cancellationPolicy = null,
   initialBookings = [],
@@ -214,26 +150,51 @@ function ListingBookingDayPicker({
   }, [propertyId]);
 
   const today = useMemo(() => startOfDay(new Date()), []);
-  const availableFromDate = useMemo(
-    () => parseFlexibleDate(availableFrom),
-    [availableFrom]
+  const availabilityConstraints = useMemo(
+    () =>
+      extractAvailabilityConstraints(availability, {
+        availableFrom,
+        expiresAt,
+      }),
+    [availability, availableFrom, expiresAt]
   );
+
   const isFutureAvailableFrom = Boolean(
-    availableFromDate && isBefore(today, availableFromDate)
+    availabilityConstraints.minAvailableDate &&
+      isBefore(today, availabilityConstraints.minAvailableDate)
   );
-  const minSelectableDate = isFutureAvailableFrom ? availableFromDate : today;
+  const minSelectableDate = isFutureAvailableFrom
+    ? availabilityConstraints.minAvailableDate
+    : today;
+  const maxSelectableDate = availabilityConstraints.maxAvailableDate;
 
   const bookedDates = useMemo(
-    () => extractBookedDates(bookings, unitId),
+    () => extractUnavailableDatesFromBookings(bookings, unitId),
     [bookings, unitId]
   );
 
-  const disabledDays = useMemo(() => {
-    return [
-      (currDate) => isBefore(startOfDay(currDate), minSelectableDate),
-      ...bookedDates,
-    ];
-  }, [bookedDates, minSelectableDate]);
+  const unavailableDates = useMemo(
+    () =>
+      dedupeCalendarDates([
+        ...bookedDates,
+        ...availabilityConstraints.unavailableDates,
+      ]),
+    [bookedDates, availabilityConstraints.unavailableDates]
+  );
+
+  const calendarConstraints = useMemo(
+    () => ({
+      minDate: minSelectableDate,
+      maxDate: maxSelectableDate,
+      unavailableDates,
+    }),
+    [minSelectableDate, maxSelectableDate, unavailableDates]
+  );
+
+  const disabledDays = useMemo(
+    () => buildDisabledDayMatchers(calendarConstraints),
+    [calendarConstraints]
+  );
 
   const nightsCount = useMemo(() => {
     if (isInspection || !selected?.from || !selected?.to) return 0;
@@ -274,6 +235,16 @@ function ListingBookingDayPicker({
         );
         return;
       }
+      if (maxSelectableDate && isAfter(startOfDay(selected), maxSelectableDate)) {
+        toast.error(
+          `This listing is only available until ${format(maxSelectableDate, "dd MMM yyyy")}.`
+        );
+        return;
+      }
+      if (unavailableDates.some((blocked) => isSameDay(blocked, selected))) {
+        toast.error("Selected date is unavailable. Please choose another date.");
+        return;
+      }
     } else {
       if (!selected?.from || !selected?.to) {
         toast.error("Please choose check-in and check-out dates");
@@ -284,6 +255,24 @@ function ListingBookingDayPicker({
           isFutureAvailableFrom
             ? `This listing is available from ${format(minSelectableDate, "dd MMM yyyy")}.`
             : "You cannot select a past date."
+        );
+        return;
+      }
+      if (maxSelectableDate && isAfter(startOfDay(selected.to), maxSelectableDate)) {
+        toast.error(
+          `This listing is only available until ${format(maxSelectableDate, "dd MMM yyyy")}.`
+        );
+        return;
+      }
+      if (
+        rangeContainsUnavailableDate(
+          selected.from,
+          selected.to,
+          calendarConstraints
+        )
+      ) {
+        toast.error(
+          "Your selected range includes unavailable or already booked dates."
         );
         return;
       }
@@ -429,6 +418,7 @@ function ListingBookingDayPicker({
               animate
               defaultMonth={minSelectableDate}
               mode={isInspection ? "single" : "range"}
+              excludeDisabled={!isInspection}
               selected={selected}
               onSelect={(val) => {
                 if (isInspection) {
@@ -441,9 +431,18 @@ function ListingBookingDayPicker({
                       );
                       return;
                     }
-                    if (bookedDates.some((booked) => isSameDay(booked, val))) {
+                    if (
+                      maxSelectableDate &&
+                      isAfter(startOfDay(val), maxSelectableDate)
+                    ) {
                       toast.error(
-                        "You cannot select a date that is already booked or taken."
+                        `This listing is only available until ${format(maxSelectableDate, "dd MMM yyyy")}.`
+                      );
+                      return;
+                    }
+                    if (isDateUnavailable(val, calendarConstraints)) {
+                      toast.error(
+                        "You cannot select a date that is unavailable or already booked."
                       );
                       return;
                     }
@@ -451,7 +450,10 @@ function ListingBookingDayPicker({
                   setSelected(val);
                 } else {
                   const range = val;
-                  if (range?.from && isBefore(startOfDay(range.from), minSelectableDate)) {
+                  if (
+                    range?.from &&
+                    isBefore(startOfDay(range.from), minSelectableDate)
+                  ) {
                     toast.error(
                       isFutureAvailableFrom
                         ? `This listing is available from ${format(minSelectableDate, "dd MMM yyyy")}.`
@@ -459,33 +461,52 @@ function ListingBookingDayPicker({
                     );
                     return;
                   }
-                  if (range?.from && range?.to) {
-                    const days = eachDayOfInterval({
-                      start: range.from,
-                      end: range.to,
-                    });
-                    const isInvalid = days.some((day) => {
-                      if (isBefore(startOfDay(day), minSelectableDate)) return true;
-                      return bookedDates.some((booked) =>
-                        isSameDay(booked, day)
-                      );
-                    });
-                    if (isInvalid) {
-                      toast.error(
-                        isFutureAvailableFrom
-                          ? `Dates must be on or after ${format(minSelectableDate, "dd MMM yyyy")} and exclude already booked dates.`
-                          : "You cannot select a range that includes already booked dates."
-                      );
-                      return;
-                    }
+                  if (
+                    range?.from &&
+                    range?.to &&
+                    rangeContainsUnavailableDate(
+                      range.from,
+                      range.to,
+                      calendarConstraints
+                    )
+                  ) {
+                    toast.error(
+                      isFutureAvailableFrom
+                        ? `Dates must be on or after ${format(minSelectableDate, "dd MMM yyyy")} and exclude unavailable or already booked dates.`
+                        : "You cannot select a range that includes unavailable or already booked dates."
+                    );
+                    return;
                   }
                   setSelected(range);
                 }
               }}
               disabled={disabledDays}
+              modifiers={{ unavailable: unavailableDates }}
+              modifiersClassNames={{
+                unavailable:
+                  "line-through opacity-45 text-red-500/80 dark:text-red-400/80",
+              }}
             />
           )}
         </div>
+
+        {(unavailableDates.length > 0 || maxSelectableDate) && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-mute">
+            {unavailableDates.length > 0 && (
+              <span className="inline-flex items-center gap-1.5">
+                <span className="inline-block line-through font-semibold text-red-500/80 dark:text-red-400/80">
+                  12
+                </span>
+                <span>Unavailable / booked dates are disabled</span>
+              </span>
+            )}
+            {maxSelectableDate && (
+              <span>
+                Available until {format(maxSelectableDate, "dd MMM yyyy")}
+              </span>
+            )}
+          </div>
+        )}
 
         {isInspection && selected && (
           <div className="rounded-xl border border-line bg-soft/60 px-3.5 py-2.5 text-xs text-ink">
@@ -745,6 +766,8 @@ export default function ListingBookingModal({
   price = null,
   currency = "NGN",
   isAuthenticated = false,
+  availability = null,
+  expiresAt = null,
   availableFrom = null,
   cancellationPolicy = null,
   initialBookings = [],
@@ -790,6 +813,8 @@ export default function ListingBookingModal({
           listingType={listingType}
           price={price}
           currency={currency}
+          availability={availability}
+          expiresAt={expiresAt}
           availableFrom={availableFrom}
           cancellationPolicy={cancellationPolicy}
           initialBookings={initialBookings}

@@ -34,16 +34,36 @@ function listingImage(property, listing) {
 function extractAmenityList(amenities) {
   if (!amenities) return [];
   if (Array.isArray(amenities)) {
-    return amenities.map((item) => String(item || "").trim()).filter(Boolean);
+    return amenities
+      .map((item) => {
+        if (item == null || item === false) return "";
+        if (typeof item === "string" || typeof item === "number") {
+          return String(item).trim();
+        }
+        if (typeof item === "object") {
+          return String(item.name || item.label || item.title || "").trim();
+        }
+        return "";
+      })
+      .filter(Boolean);
   }
   if (typeof amenities === "object") {
     return Object.entries(amenities)
-      .filter(([, val]) => Boolean(val))
-      .map(([key, val]) =>
-        typeof val === "string" && val.trim() && val.trim().toLowerCase() !== "true"
-          ? `${key.replace(/[_-]+/g, " ")}: ${val.trim()}`
-          : key.replace(/[_-]+/g, " ")
-      );
+      .filter(([, val]) => val !== false && val != null && val !== "")
+      .map(([key, val]) => {
+        const cleanKey = key.replace(/[_-]+/g, " ");
+        if (
+          typeof val === "string" &&
+          val.trim() &&
+          val.trim().toLowerCase() !== "true"
+        ) {
+          return `${cleanKey}: ${val.trim()}`;
+        }
+        if (typeof val === "number") {
+          return `${cleanKey}: ${val}`;
+        }
+        return cleanKey;
+      });
   }
   if (typeof amenities === "string") {
     return amenities
@@ -82,17 +102,20 @@ function categoryToMode(cat) {
   return "all";
 }
 
-function formatNaira(amount) {
+function formatListingPrice(amount, currency = "NGN") {
   const numeric = Number(amount);
   if (!Number.isFinite(numeric) || numeric <= 0) return "Price on request";
+  const code = String(currency || "NGN").trim().toUpperCase();
   try {
-    return new Intl.NumberFormat("en-NG", {
+    return new Intl.NumberFormat(code === "NGN" ? "en-NG" : "en-US", {
       style: "currency",
-      currency: "NGN",
+      currency: code,
       maximumFractionDigits: 0,
     }).format(numeric);
   } catch {
-    return `₦${numeric.toLocaleString()}`;
+    return code === "NGN"
+      ? `₦${numeric.toLocaleString()}`
+      : `${code} ${numeric.toLocaleString()}`;
   }
 }
 
@@ -243,16 +266,36 @@ export default function ListingsDirectoryTab({
                       .replace(/\b\w/g, (c) => c.toUpperCase())
                   : "Property";
           const name =
+            listing.title ||
             property.property_name ||
             property.name ||
             property.title ||
-            listing.title ||
             "Property listing";
-          const city = property.city || listing.location?.city || "";
-          const state = property.state || listing.location?.state || "";
-          const address = [property.address, city, state]
-            .filter(Boolean)
-            .join(", ");
+          const locationString =
+            typeof listing.location === "string" ? listing.location.trim() : "";
+          const locationParts = locationString
+            ? locationString
+                .split(",")
+                .map((part) => part.trim())
+                .filter(Boolean)
+            : [];
+          const city =
+            property.city ||
+            (listing.location && typeof listing.location === "object"
+              ? listing.location.city
+              : "") ||
+            (locationParts.length >= 2
+              ? locationParts[1]
+              : locationParts[0] || "");
+          const state =
+            property.state ||
+            (listing.location && typeof listing.location === "object"
+              ? listing.location.state
+              : "") ||
+            (locationParts.length >= 3 ? locationParts[2] : "");
+          const address =
+            locationString ||
+            [property.address, city, state].filter(Boolean).join(", ");
           const listingId = listing.id || listing._id;
           const slug = property.property_slug || property.slug;
           const route =
@@ -541,11 +584,11 @@ export default function ListingsDirectoryTab({
         ? billing.includes("month")
         : billing.includes("year") || billing.includes("ann"));
 
-    const matchesAvailability =
-      availability === "all" ||
-      (availability === "specified"
-        ? item.availability != null && item.availability !== ""
-        : item.availability == null || item.availability === "");
+          const matchesAvailability =
+            availability === "all" ||
+            (availability === "specified"
+              ? item.availabilityText !== "Not specified"
+              : item.availabilityText === "Not specified");
 
     return (
       matchesSearch &&
@@ -1118,7 +1161,7 @@ export default function ListingsDirectoryTab({
                             {listing.specSummary}
                           </p>
                           <p className="pt-0.5 text-sm font-bold text-ink">
-                            {formatNaira(listing.price)}
+                            {formatListingPrice(listing.price, listing.currency)}
                             {listing.price ? (
                               <span className="font-normal text-mute">
                                 {getPriceSuffix(listing)}

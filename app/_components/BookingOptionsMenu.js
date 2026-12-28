@@ -3,7 +3,7 @@
 import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { usePathname } from "next/navigation";
-import { Eye, X } from "lucide-react";
+import { CreditCard, Eye, X } from "lucide-react";
 import { CiEdit } from "react-icons/ci";
 import { MdOutlineReceipt } from "react-icons/md";
 import TableItemOptionsMenu from "./TableItemOptionsMenu";
@@ -51,6 +51,7 @@ export default function BookingOptionsMenu({
     id,
     readOnly = false,
     onPreview,
+    onPayWithNomba,
     hideAdminLinks = false,
 }) {
     const pathname = usePathname() || "";
@@ -70,6 +71,15 @@ export default function BookingOptionsMenu({
                       label: "Preview booking",
                       onClick: onPreview,
                       icon: <Eye className="h-4 w-4 text-primary" aria-hidden="true" />,
+                  },
+              ]
+            : []),
+        ...(typeof onPayWithNomba === "function"
+            ? [
+                  {
+                      label: "Pay with Nomba",
+                      onClick: onPayWithNomba,
+                      icon: <CreditCard className="h-4 w-4 text-primary" aria-hidden="true" />,
                   },
               ]
             : []),

@@ -2996,12 +2996,12 @@ export async function getPublicListingsForProperty(propertyId = "") {
         `${SERVICE_URL}/listings?page=${page}&limit=20&sortBy=createdAt&sortOrder=desc`,
         { method: "GET", headers, cache: "no-store" }
       );
-      console.log(response)
       await logApiFailure(response, "getPublicListingsForProperty");
       if (!response.ok) return null;
       return safeJson(response);
     };
     const firstPage = await fetchPage(1);
+    console.log(firstPage)
     if (!firstPage) return { listings: [], meta: null };
     const extractListings = (payload) => {
       if (Array.isArray(payload)) return payload;

@@ -2,28 +2,44 @@ import MobileDashboardHeader from "@/app/_components/MobileDashboardHeader";
 import EmptyState from "@/app/_components/EmptyState";
 import HeroBand from "@/app/_components/HeroBand";
 import BookingTableClient from "@/app/_components/BookingTableClient";
-import { getMyBookings } from "@/app/_lib/data-services";
+import { getInvoiceList, getMyBookings } from "@/app/_lib/data-services";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { toDataServiceError } from "@/app/_lib/api-error";
 import { computeBookingHeroStats, formatHeroDate } from "@/app/_lib/booking-stats";
+import { attachInvoicesToBookings } from "@/app/_lib/booking-invoices";
 
 export default async function BookingList({ bookings }) {
   let bookingList = bookings;
   let dataErrorMessages = [];
 
   if (!bookingList) {
-    try {
-      bookingList = await getMyBookings();
-    } catch (error) {
-      dataErrorMessages.push(toDataServiceError(error, "getMyBookings").message);
+    const [bookingsResult, invoicesResult] = await Promise.allSettled([
+      getMyBookings(),
+      getInvoiceList().catch(() => []),
+    ]);
+
+    if (bookingsResult.status === "fulfilled") {
+      bookingList = Array.isArray(bookingsResult.value)
+        ? bookingsResult.value
+        : [];
+    } else {
+      dataErrorMessages.push(
+        toDataServiceError(bookingsResult.reason, "getMyBookings").message
+      );
       bookingList = [];
     }
-  }
 
-  bookingList = Array.isArray(bookingList) ? bookingList : [];
+    const invoiceList =
+      invoicesResult.status === "fulfilled" && Array.isArray(invoicesResult.value)
+        ? invoicesResult.value
+        : [];
+    bookingList = attachInvoicesToBookings(bookingList, invoiceList);
+  } else {
+    bookingList = Array.isArray(bookingList) ? bookingList : [];
+  }
 
   // ---- Hero stats ----------------------------------------------------------
   const heroStats = computeBookingHeroStats(bookingList, { includeRevenue: false });
@@ -63,6 +79,7 @@ export default async function BookingList({ bookings }) {
             bookings={bookingList}
             readOnly={true}
             hideAdminLinks={true}
+            enableNombaPayment={true}
           />
         )}
       </DashboardGridItem>

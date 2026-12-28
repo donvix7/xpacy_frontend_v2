@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   ArrowUpRight,
   Calendar,
+  CreditCard,
   Hash,
   Home,
   Loader2,
@@ -65,7 +66,13 @@ function Stat({ icon: Icon, label, children }) {
   );
 }
 
-export default function BookingPreviewModal({ booking, onClose }) {
+export default function BookingPreviewModal({
+  booking,
+  onClose,
+  enableNombaPayment = false,
+  onPayWithNomba,
+  payingBookingId = "",
+}) {
   const pathname = usePathname();
   const [names, setNames] = useState(null);
   const [loadingNames, setLoadingNames] = useState(false);
@@ -189,6 +196,23 @@ export default function BookingPreviewModal({ booking, onClose }) {
   const detailsHref = id
     ? `/dashboard/${scope}/bookings/${encodeURIComponent(id)}`
     : null;
+  const invoiceId = String(
+    booking.resolvedInvoiceId ||
+      booking.invoiceId ||
+      booking.invoice?.id ||
+      booking.invoice?._id ||
+      ""
+  ).trim();
+  const canPay =
+    enableNombaPayment &&
+    !["CANCELLED", "CANCELED", "REJECTED", "DECLINED"].includes(
+      String(status).toUpperCase()
+    ) &&
+    !["PAID", "COMPLETED", "SUCCESS", "SUCCESSFUL", "SUCCEEDED"].includes(
+      String(paymentStatus).toUpperCase()
+    ) &&
+    Number(total) > 0;
+  const isPayingThis = Boolean(id) && payingBookingId === String(id);
 
   return (
     <Modal.Window
@@ -307,7 +331,27 @@ export default function BookingPreviewModal({ booking, onClose }) {
         </div>
 
         {/* Footer */}
-        <footer className="flex items-center justify-end gap-3 border-t border-line px-6 py-4">
+        <footer className="flex flex-wrap items-center justify-end gap-3 border-t border-line px-6 py-4">
+          {canPay &&
+            (invoiceId && typeof onPayWithNomba === "function" ? (
+              <button
+                type="button"
+                disabled={isPayingThis}
+                onClick={() => void onPayWithNomba(booking)}
+                className="mr-auto inline-flex cursor-pointer items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isPayingThis ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <CreditCard className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span>{isPayingThis ? "Starting Nomba..." : "Pay with Nomba"}</span>
+              </button>
+            ) : (
+              <span className="mr-auto text-xs text-mute">
+                Awaiting invoice to pay
+              </span>
+            ))}
           <button
             type="button"
             onClick={onClose}

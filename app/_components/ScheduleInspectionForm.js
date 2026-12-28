@@ -1,12 +1,17 @@
 "use client"
-import { eachDayOfInterval, isPast, parse, format, isSameDay } from "date-fns";
+import { isPast, startOfDay } from "date-fns";
 import toast from "react-hot-toast"
 import { useEffect, useState, useTransition, useMemo } from "react"
 import { DayPicker } from "react-day-picker";
 import "react-day-picker/style.css";
 import { createPropertyBooking } from "../_lib/action";
 import BookingListingSelect from "./BookingListingSelect";
-import { getPropertyForInspection } from "../_lib/form-data-actions";
+import { getPropertyBookingsForCalendar, getPropertyForInspection } from "../_lib/form-data-actions";
+import {
+    buildDisabledDayMatchers,
+    extractUnavailableDatesFromBookings,
+    isDateUnavailable,
+} from "../_lib/booking-calendar";
 import { useRouter } from "next/navigation";
 import CustomCheckbox from "./CustomCheckbox";
 import Link from "next/link";
@@ -18,57 +23,55 @@ function ScheduleInspectionForm({ onClose, properties = [] }) {
     const [listingSelection, setListingSelection] = useState(null);
     const [isPending, startTransition] = useTransition();
     const [isLoadingDates, setIsLoadingDates] = useState(false);
-    const [bookedDates, setBookedDates] = useState([]);
+    const [bookings, setBookings] = useState([]);
     const router = useRouter();
 
     useEffect(() => {
+        let active = true;
         async function fetchBookedDates() {
             if (!selectedPropertyId) {
                 setIsLoadingDates(false);
-                setBookedDates([]);
+                setBookings([]);
                 return;
             }
             try {
                 setIsLoadingDates(true);
-                const property = await getPropertyForInspection(selectedPropertyId);
-
-                if (property?.bookings?.length > 0) {
-                    const allBookedDays = property.bookings.flatMap(booking => {
-                        if (!booking.start_date || !booking.end_date) return [];
-
-                        const formatStr = "dd-MM-yyyy";
-                        const start = parse(booking.start_date, formatStr, new Date());
-                        const end = parse(booking.end_date, formatStr, new Date());
-
-                        if (isNaN(start) || isNaN(end)) {
-                            const fallbackStart = new Date(booking.start_date);
-                            const fallbackEnd = new Date(booking.end_date);
-                            if (isNaN(fallbackStart) || isNaN(fallbackEnd)) return [];
-                            return eachDayOfInterval({ start: fallbackStart, end: fallbackEnd });
-                        }
-
-                        return eachDayOfInterval({ start, end });
-                    });
-                    setBookedDates(allBookedDays);
-                } else {
-                    setBookedDates([]);
-                }
+                const [calendarBookings, property] = await Promise.all([
+                    getPropertyBookingsForCalendar(selectedPropertyId).catch(() => []),
+                    getPropertyForInspection(selectedPropertyId).catch(() => null),
+                ]);
+                if (!active) return;
+                setBookings([
+                    ...(Array.isArray(calendarBookings) ? calendarBookings : []),
+                    ...(Array.isArray(property?.bookings) ? property.bookings : []),
+                ]);
             } catch (error) {
                 console.error("Error fetching booked dates:", error);
             } finally {
-                setIsLoadingDates(false);
+                if (active) setIsLoadingDates(false);
             }
         }
 
         fetchBookedDates();
+        return () => {
+            active = false;
+        };
     }, [selectedPropertyId]);
 
-    const disabledDays = useMemo(() => {
-        return [
-            (currDate) => isPast(currDate),
-            ...bookedDates
-        ];
-    }, [bookedDates]);
+    const bookedDates = useMemo(
+        () => extractUnavailableDatesFromBookings(bookings, listingSelection?.unitId || ""),
+        [bookings, listingSelection?.unitId]
+    );
+
+    const calendarConstraints = useMemo(
+        () => ({ minDate: startOfDay(new Date()), unavailableDates: bookedDates }),
+        [bookedDates]
+    );
+
+    const disabledDays = useMemo(
+        () => buildDisabledDayMatchers(calendarConstraints),
+        [calendarConstraints]
+    );
 
     const handleSubmit = (e) => {
         e.preventDefault();
@@ -139,17 +142,29 @@ function ScheduleInspectionForm({ onClose, properties = [] }) {
                             onSelect={(val) => {
                                 if (val) {
                                     if (isPast(val)) return toast.error("You cannot select a past date.");
-                                    if (bookedDates.some(booked => isSameDay(booked, val))) {
-                                        toast.error("You cannot select a date that is already booked or taken.");
+                                    if (isDateUnavailable(val, calendarConstraints)) {
+                                        toast.error("You cannot select a date that is unavailable or already booked.");
                                         return;
                                     }
                                 }
                                 setSelected(val);
                             }}
                             disabled={disabledDays}
+                            modifiers={{ unavailable: bookedDates }}
+                            modifiersClassNames={{
+                                unavailable: "line-through opacity-45 text-red-500/80 dark:text-red-400/80",
+                            }}
                         />
                     )}
                 </div>
+                {bookedDates.length > 0 && (
+                    <div className="flex items-center gap-1.5 px-1 text-[11px] text-gray-500">
+                        <span className="inline-block line-through font-semibold text-red-500/80">
+                            12
+                        </span>
+                        <span>Unavailable / booked dates are disabled</span>
+                    </div>
+                )}
                 <div className="mb-2">
                     <CustomCheckbox labelSize="text-md" label={<p>I agree to the <Link href={"#"} className="text-primary font-bold"> Terms and Conditions</Link> </p>} />
                 </div>

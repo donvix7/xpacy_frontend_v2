@@ -1545,21 +1545,197 @@ export async function verifyPayment(reference) {
 }
 
 export async function initializeBookingPayment(options) {
-  const result = await initializeGatewayPayment(options);
+  const { invoiceDraft, ...gatewayOptions } = options || {};
+  const result = await initializeGatewayPayment(gatewayOptions);
   const data = result.data;
   const reference = data?.reference || data?.paymentReference || data?.transactionReference ||
-    data?.transaction?.reference || data?.payment?.reference;
-  if (result.success && reference) {
+    data?.transaction?.reference || data?.payment?.reference || result?.reference;
+  if (result.success) {
     const cookieStore = await cookies();
-    cookieStore.set("pendingBookingPaymentReference", String(reference), {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      maxAge: 60 * 60 * 24,
-    });
+    if (reference) {
+      cookieStore.set("pendingBookingPaymentReference", String(reference), {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 24,
+      });
+    }
+    if (
+      invoiceDraft &&
+      typeof invoiceDraft === "object" &&
+      !gatewayOptions.invoiceId
+    ) {
+      cookieStore.set(
+        "pendingBookingInvoice",
+        JSON.stringify({
+          ...invoiceDraft,
+          reference: String(reference || ""),
+        }),
+        {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === "production",
+          sameSite: "lax",
+          path: "/",
+          maxAge: 60 * 60 * 24,
+        }
+      );
+    }
   }
   return result;
+}
+
+export async function verifyBookingPaymentAndCreateInvoice(reference) {
+  const cookieStore = await cookies();
+  const cleanReference = String(
+    reference || cookieStore.get("pendingBookingPaymentReference")?.value || ""
+  ).trim();
+
+  if (!cleanReference) {
+    return {
+      status: "unavailable",
+      invoiceId: "",
+      message:
+        "No payment reference was found. Return to your bookings to check your reservation.",
+    };
+  }
+
+  let status = "unavailable";
+  let message = "Payment verification is unavailable. Please try again.";
+  let payment = null;
+
+  try {
+    const result = await verifyPayment(cleanReference);
+    payment =
+      result?.data?.payment ||
+      result?.payment ||
+      result?.data?.data ||
+      result?.data ||
+      result;
+    const state = String(
+      payment?.status ||
+        payment?.paymentStatus ||
+        payment?.payment_status ||
+        payment?.transactionStatus ||
+        ""
+    ).toUpperCase();
+
+    if (
+      ["PAID", "SUCCESS", "SUCCESSFUL", "SUCCEEDED", "COMPLETED"].includes(state) ||
+      payment?.paid === true ||
+      payment?.isPaid === true
+    ) {
+      status = "paid";
+      message = "Your payment has been verified successfully.";
+    } else if (
+      ["FAILED", "CANCELLED", "CANCELED", "EXPIRED", "REFUNDED"].includes(state)
+    ) {
+      status = "failed";
+      message =
+        "The payment service reported that this payment was not completed.";
+    } else {
+      status = "pending";
+      message =
+        "Your payment has not been confirmed yet. You can check again shortly.";
+    }
+  } catch (error) {
+    return {
+      status: "unavailable",
+      invoiceId: "",
+      message:
+        error?.message || "Payment verification is unavailable. Please try again.",
+    };
+  }
+
+  if (status !== "paid") {
+    return { status, invoiceId: "", message };
+  }
+
+  const existingInvoiceId = String(
+    payment?.invoiceId || payment?.invoice?.id || payment?.invoice?._id || ""
+  ).trim();
+
+  let pendingDraft = null;
+  const rawDraft = cookieStore.get("pendingBookingInvoice")?.value;
+  if (rawDraft) {
+    try {
+      const parsed = JSON.parse(rawDraft);
+      if (parsed && typeof parsed === "object") {
+        pendingDraft = parsed;
+      }
+    } catch {
+      pendingDraft = null;
+    }
+  }
+
+  if (
+    !existingInvoiceId &&
+    pendingDraft &&
+    (!pendingDraft.reference || pendingDraft.reference === cleanReference)
+  ) {
+    const customerId = String(
+      pendingDraft.customerId || cookieStore.get("userId")?.value || ""
+    ).trim();
+
+    try {
+      const invRes = await createInvoice(
+        {
+          propertyId: pendingDraft.propertyId,
+          unitId: pendingDraft.unitId,
+          customerId,
+          type: pendingDraft.type || "BOOKING",
+          items: pendingDraft.items,
+          subtotal: pendingDraft.subtotal,
+          tax: pendingDraft.tax ?? 0,
+          discount: pendingDraft.discount ?? 0,
+          total: pendingDraft.total,
+          currency: pendingDraft.currency || "NGN",
+          dueDate:
+            pendingDraft.dueDate || new Date().toISOString().split("T")[0],
+        },
+        pendingDraft.organizationId || undefined
+      );
+
+      const createdInvoiceId = String(
+        invRes?.id ||
+          invRes?._id ||
+          invRes?.invoiceId ||
+          invRes?.data?.id ||
+          invRes?.data?._id ||
+          ""
+      ).trim();
+
+      cookieStore.delete("pendingBookingInvoice");
+      cookieStore.delete("pendingBookingPaymentReference");
+
+      return {
+        status: "paid",
+        invoiceId: createdInvoiceId,
+        bookingId: String(pendingDraft.bookingId || ""),
+        message:
+          "Your Nomba payment has been verified and your booking invoice has been created.",
+      };
+    } catch (err) {
+      return {
+        status: "paid",
+        invoiceId: "",
+        bookingId: String(pendingDraft.bookingId || ""),
+        invoiceError:
+          err?.message || "Invoice could not be created automatically.",
+        message:
+          "Your Nomba payment was verified, but we could not create the invoice automatically. Please contact support or check your bookings.",
+      };
+    }
+  }
+
+  cookieStore.delete("pendingBookingPaymentReference");
+  cookieStore.delete("pendingBookingInvoice");
+
+  return {
+    status: "paid",
+    invoiceId: existingInvoiceId,
+    message,
+  };
 }
 
 
@@ -7089,7 +7265,7 @@ function normalizePaymentMethod(rawMethod) {
 
 export async function initializeGatewayPayment({
   amount,
-  currency = "USD",
+  currency = "NGN",
   method = "CARD",
   invoiceId = "",
   idempotencyKey = "",
@@ -7119,7 +7295,7 @@ export async function initializeGatewayPayment({
   const payload = {
     invoiceId: resolvedInvoiceId,
     amount: numericAmount,
-    currency: String(currency || "USD").trim().toUpperCase(),
+    currency: String(currency || "NGN").trim().toUpperCase(),
     method: resolvedMethod,
     idempotencyKey: paymentKey,
   };

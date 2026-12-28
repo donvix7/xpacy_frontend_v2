@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import {
+  getAllMedia,
   getOrganizationById,
   getPublicListingsForProperty,
   getPublicOrganizationById,
@@ -121,11 +122,87 @@ export default async function AdminListingsPage({ searchParams }) {
   }
 
   const seenListingIds = new Set();
-  const listings = scopedListings.filter((listing) => {
+  const baseListings = scopedListings.filter((listing) => {
     const lid = String(listing?.id || listing?._id || "").trim();
     if (lid && seenListingIds.has(lid)) return false;
     if (lid) seenListingIds.add(lid);
     return true;
+  });
+
+  // Enrich media only for published listings that don't already include images
+  const propertyIdsNeedingMedia = [
+    ...new Set(
+      baseListings
+        .filter((listing) => {
+          const hasListingMedia =
+            Array.isArray(listing?.media) && listing.media.length > 0;
+          const hasUnitMedia =
+            Array.isArray(listing?.unit?.media) && listing.unit.media.length > 0;
+          const hasDirectImage = Boolean(listing?.image || listing?.coverImage);
+          return !hasListingMedia && !hasUnitMedia && !hasDirectImage;
+        })
+        .map((listing) =>
+          String(
+            listing?.propertyId ||
+              listing?.property_id ||
+              listing?.property?.id ||
+              listing?.unit?.propertyId ||
+              ""
+          ).trim()
+        )
+        .filter(Boolean)
+    ),
+  ];
+
+  const mediaByPropertyId = new Map();
+  if (propertyIdsNeedingMedia.length > 0) {
+    const mediaResults = await Promise.allSettled(
+      propertyIdsNeedingMedia.map((propId) => getAllMedia(propId).catch(() => []))
+    );
+    propertyIdsNeedingMedia.forEach((propId, index) => {
+      const result = mediaResults[index];
+      const items =
+        result.status === "fulfilled" && Array.isArray(result.value)
+          ? result.value
+          : [];
+      mediaByPropertyId.set(propId, items);
+    });
+  }
+
+  const listings = baseListings.map((listing) => {
+    const propId = String(
+      listing?.propertyId ||
+        listing?.property_id ||
+        listing?.property?.id ||
+        listing?.unit?.propertyId ||
+        ""
+    ).trim();
+    const fetchedPropertyMedia = mediaByPropertyId.get(propId) || [];
+    if (fetchedPropertyMedia.length === 0) return listing;
+
+    const listingUnitId = String(
+      listing?.unitId || listing?.unit?.id || listing?.unit?._id || ""
+    ).trim();
+    const unitSpecificMedia = listingUnitId
+      ? fetchedPropertyMedia.filter(
+          (m) => String(m?.unitId || m?.unit?.id || "").trim() === listingUnitId
+        )
+      : [];
+    const otherPropertyMedia = listingUnitId
+      ? fetchedPropertyMedia.filter(
+          (m) => String(m?.unitId || m?.unit?.id || "").trim() !== listingUnitId
+        )
+      : fetchedPropertyMedia;
+
+    return {
+      ...listing,
+      media: [
+        ...unitSpecificMedia,
+        ...(Array.isArray(listing?.media) ? listing.media : []),
+        ...(Array.isArray(listing?.unit?.media) ? listing.unit.media : []),
+        ...otherPropertyMedia,
+      ],
+    };
   });
 
   return (

@@ -16,6 +16,7 @@ import Link from "next/link";
 import { Plus, Search } from "lucide-react";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
+import { attachInvoicesToBookings } from "@/app/_lib/booking-invoices";
 
 function toArray(value) {
   if (Array.isArray(value)) return value;
@@ -35,8 +36,11 @@ export default async function Page() {
   const dataErrorMessages = getSettledErrorMessages(results);
 
   const dashboardData = results[0].status === "fulfilled" ? results[0].value : null;
-  const bookingList = results[1].status === "fulfilled" ? toArray(results[1].value) : [];
-  const invoices = results[2].status === "fulfilled" ? toArray(results[2].value) : [];
+  const bookingList =
+    results[1].status === "fulfilled" ? toArray(results[1].value) : [];
+  const invoices =
+    results[2].status === "fulfilled" ? toArray(results[2].value) : [];
+  const bookingsWithInvoices = attachInvoicesToBookings(bookingList, invoices);
   const notifications = results[3].status === "fulfilled" ? toArray(results[3].value) : [];
   const profileRaw = results[4].status === "fulfilled" ? results[4].value : null;
   const profile =
@@ -165,9 +169,10 @@ export default async function Page() {
           viewAllLink="/dashboard/user/bookings"
         >
           <BookingTableClient
-            bookings={bookingList.slice(0, 5)}
+            bookings={bookingsWithInvoices.slice(0, 5)}
             readOnly={true}
             hideAdminLinks={true}
+            enableNombaPayment={true}
           />
         </DashboardGridItem>
       )}
