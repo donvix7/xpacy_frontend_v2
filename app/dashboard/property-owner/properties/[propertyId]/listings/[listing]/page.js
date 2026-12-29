@@ -450,6 +450,7 @@ export default async function ViewListingDetailsPage({ params }) {
                         <div className="flex flex-wrap items-center gap-2">
                             <ReserveDatesButton
                                 unitId={resolvedUnitId}
+                                propertyId={id}
                                 unitLabel={inventoryUnitLabel}
                                 revalidateTarget={listingPagePath}
                                 initialBlockedDates={unitBlockedDates}

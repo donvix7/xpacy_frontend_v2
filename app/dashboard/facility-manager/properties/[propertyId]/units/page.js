@@ -14,6 +14,7 @@ import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DataTable from "@/app/_components/DataTable";
 import EmptyState from "@/app/_components/EmptyState";
 import StatusChips from "@/app/_components/StatusChips";
+import UnitOptionsMenu from "@/app/_components/UnitOptionsMenu";
 import { getAllUnits, getBuildingById } from "@/app/_lib/data-services";
 import { formatCurrency } from "@/app/_lib/utils";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
@@ -200,6 +201,9 @@ export default async function PropertyUnitsPage({ params, searchParams }) {
     const renderRow = (unit, index) => {
         const unitId = unit.id || unit._id;
         const detailsHref = `${baseHref}/units/${unitId}`;
+        const listReturnTo = buildingId
+            ? `${baseHref}/units?buildingId=${encodeURIComponent(buildingId)}`
+            : `${baseHref}/units`;
 
         return (
             <tr
@@ -227,12 +231,16 @@ export default async function PropertyUnitsPage({ params, searchParams }) {
                     </div>
                 </td>
                 <td className="p-4 text-right">
-                    <Link
-                        href={detailsHref}
-                        className="inline-flex items-center gap-1 rounded-md bg-primary-50 px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary-100"
-                    >
-                        View details
-                    </Link>
+                    <div className="inline-flex items-center justify-end">
+                        <UnitOptionsMenu
+                            propertyId={id}
+                            buildingId={unit.buildingId || unit.building?.id || buildingId || ""}
+                            unitId={unitId}
+                            unitLabel={unitNumber(unit, index)}
+                            baseHref={baseHref}
+                            returnTo={listReturnTo}
+                        />
+                    </div>
                 </td>
             </tr>
         );
@@ -241,6 +249,9 @@ export default async function PropertyUnitsPage({ params, searchParams }) {
     const renderMobileCard = (unit, index) => {
         const unitId = unit.id || unit._id;
         const detailsHref = `${baseHref}/units/${unitId}`;
+        const listReturnTo = buildingId
+            ? `${baseHref}/units?buildingId=${encodeURIComponent(buildingId)}`
+            : `${baseHref}/units`;
 
         return (
             <article
@@ -279,12 +290,14 @@ export default async function PropertyUnitsPage({ params, searchParams }) {
                 </dl>
 
                 <div className="mt-4 flex justify-end border-t border-gray-100 pt-3">
-                    <Link
-                        href={detailsHref}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
-                    >
-                        View details
-                    </Link>
+                    <UnitOptionsMenu
+                        propertyId={id}
+                        buildingId={unit.buildingId || unit.building?.id || buildingId || ""}
+                        unitId={unitId}
+                        unitLabel={unitNumber(unit, index)}
+                        baseHref={baseHref}
+                        returnTo={listReturnTo}
+                    />
                 </div>
             </article>
         );

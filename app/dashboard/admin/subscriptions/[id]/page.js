@@ -159,7 +159,7 @@ export default async function Page({ params }) {
                 tagline="Subscription Plan"
                 title={name}
                 description={plan.description || "No description provided."}
-                actions={<StatusChips status={status} />}
+                badge={<StatusChips status={status} />}
                 stats={[
                     { label: "Monthly", value: monthlyPrice, hint: "Per month" },
                     { label: "Quarterly", value: quarterlyPrice, hint: "Per quarter" },

@@ -27,6 +27,7 @@ import DataTable from "@/app/_components/DataTable";
 import StatusChips from "@/app/_components/StatusChips";
 import CopyButton from "@/app/_components/CopyButton";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
+import DeleteOrganizationButton from "@/app/_components/DeleteOrganizationButton";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
 
 // ---------- Helpers ----------
@@ -317,8 +318,8 @@ export default async function Page({ params }) {
             {/* ---------- Hero ---------- */}
             <section className="relative overflow-hidden rounded-2xl border border-line bg-side text-side-ink">
                 <div className="relative z-10 flex flex-col gap-6 p-5 sm:p-7">
-                    <div className="flex flex-wrap items-start justify-between gap-5">
-                        <div className="min-w-0">
+                    <div className="flex items-start justify-between gap-4">
+                        <div className="min-w-0 flex-1">
                             <p className="text-[11px] font-medium uppercase tracking-[0.2em] text-side-mute">
                                 Organization profile · {today}
                             </p>
@@ -332,7 +333,7 @@ export default async function Page({ params }) {
                             </p>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
                             <StatusChips status={status} />
                         </div>
                     </div>
@@ -387,6 +388,17 @@ export default async function Page({ params }) {
                                 Website
                             </a>
                         )}
+                        <DeleteOrganizationButton
+                            organizationId={orgId}
+                            organizationName={organization.name || ""}
+                            organizationSlug={organization.slug || ""}
+                            isArchived={
+                                status === "archived" ||
+                                status === "deleted" ||
+                                Boolean(organization.deletedAt || organization.archivedAt)
+                            }
+                            redirectTo="/dashboard/property-owner/organizations"
+                        />
                     </div>
                 </div>
             </section>

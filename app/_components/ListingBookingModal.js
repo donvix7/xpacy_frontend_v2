@@ -20,14 +20,16 @@ import CancellationPolicyModal from "@/app/_components/CancellationPolicyModal";
 import LoginForm from "@/app/_components/LoginForm";
 import CustomCheckbox from "@/app/_components/CustomCheckbox";
 import SpinnerMini from "@/app/_components/SpinnerMini";
-import { getPropertyBookingsForCalendar } from "@/app/_lib/form-data-actions";
+import { getUnitCalendarUnavailableData } from "@/app/_lib/form-data-actions";
 import {
   buildDisabledDayMatchers,
   dedupeCalendarDates,
   extractAvailabilityConstraints,
+  extractUnavailableDatesFromBlockedDates,
   extractUnavailableDatesFromBookings,
   isDateUnavailable,
   rangeContainsUnavailableDate,
+  UNAVAILABLE_DAY_CLASSNAME,
 } from "@/app/_lib/booking-calendar";
 import { formatCurrency } from "@/app/_lib/utils";
 
@@ -91,10 +93,13 @@ function ListingBookingDayPicker({
     isInspection ? undefined : { from: undefined, to: undefined }
   );
   const [isPending, startTransition] = useTransition();
-  const [isLoadingDates, setIsLoadingDates] = useState(Boolean(propertyId));
+  const [isLoadingDates, setIsLoadingDates] = useState(
+    Boolean(propertyId || unitId)
+  );
   const [bookings, setBookings] = useState(() =>
     Array.isArray(initialBookings) ? initialBookings : []
   );
+  const [blockedDates, setBlockedDates] = useState([]);
 
   // Shortlet fields
   const [bookingReason, setBookingReason] = useState("");
@@ -117,19 +122,23 @@ function ListingBookingDayPicker({
   useEffect(() => {
     let active = true;
     async function loadBookedDates() {
-      if (!propertyId) {
+      if (!propertyId && !unitId) {
         setIsLoadingDates(false);
         return;
       }
       try {
         setIsLoadingDates(true);
-        const fetched = await getPropertyBookingsForCalendar(propertyId);
+        const { bookings: fetchedBookings, blockedDates: fetchedBlocked } =
+          await getUnitCalendarUnavailableData(propertyId, unitId);
         if (!active) return;
-        if (Array.isArray(fetched) && fetched.length > 0) {
+        if (Array.isArray(fetchedBookings) && fetchedBookings.length > 0) {
           setBookings((prev) => {
             const seen = new Set();
             const merged = [];
-            for (const b of [...(Array.isArray(prev) ? prev : []), ...fetched]) {
+            for (const b of [
+              ...(Array.isArray(prev) ? prev : []),
+              ...fetchedBookings,
+            ]) {
               const bid = String(b?.id || b?._id || "").trim();
               if (bid) {
                 if (seen.has(bid)) continue;
@@ -140,8 +149,11 @@ function ListingBookingDayPicker({
             return merged;
           });
         }
+        if (Array.isArray(fetchedBlocked)) {
+          setBlockedDates(fetchedBlocked);
+        }
       } catch (error) {
-        console.error("Error fetching booked dates:", error);
+        console.error("Error fetching unavailable dates:", error);
       } finally {
         if (active) setIsLoadingDates(false);
       }
@@ -151,7 +163,7 @@ function ListingBookingDayPicker({
     return () => {
       active = false;
     };
-  }, [propertyId]);
+  }, [propertyId, unitId]);
 
   const today = useMemo(() => startOfDay(new Date()), []);
   const availabilityConstraints = useMemo(
@@ -177,13 +189,19 @@ function ListingBookingDayPicker({
     [bookings, unitId]
   );
 
+  const unitBlockedDates = useMemo(
+    () => extractUnavailableDatesFromBlockedDates(blockedDates),
+    [blockedDates]
+  );
+
   const unavailableDates = useMemo(
     () =>
       dedupeCalendarDates([
         ...bookedDates,
+        ...unitBlockedDates,
         ...availabilityConstraints.unavailableDates,
       ]),
-    [bookedDates, availabilityConstraints.unavailableDates]
+    [bookedDates, unitBlockedDates, availabilityConstraints.unavailableDates]
   );
 
   const calendarConstraints = useMemo(
@@ -502,30 +520,30 @@ function ListingBookingDayPicker({
                   disabled={disabledDays}
                   modifiers={{ unavailable: unavailableDates }}
                   modifiersClassNames={{
-                    unavailable:
-                      "line-through opacity-45 text-red-500/80 dark:text-red-400/80",
+                    unavailable: UNAVAILABLE_DAY_CLASSNAME,
                   }}
                 />
               )}
             </div>
 
-            {(unavailableDates.length > 0 || maxSelectableDate) && (
-              <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-mute">
-                {unavailableDates.length > 0 && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="inline-block line-through font-semibold text-red-500/80 dark:text-red-400/80">
-                      12
-                    </span>
-                    <span>Unavailable / booked dates are disabled</span>
-                  </span>
-                )}
-                {maxSelectableDate && (
-                  <span>
-                    Available until {format(maxSelectableDate, "dd MMM yyyy")}
-                  </span>
-                )}
-              </div>
-            )}
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-mute">
+              <span className="inline-flex items-center gap-2">
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full border border-red-500/30 bg-red-500/15 text-[11px] font-semibold text-red-600 line-through decoration-red-500/80 dark:bg-red-500/20 dark:text-red-400">
+                  12
+                </span>
+                <span>
+                  Unavailable / booked
+                  {unavailableDates.length > 0
+                    ? ` (${unavailableDates.length} day${unavailableDates.length === 1 ? "" : "s"})`
+                    : ""}
+                </span>
+              </span>
+              {maxSelectableDate && (
+                <span>
+                  Available until {format(maxSelectableDate, "dd MMM yyyy")}
+                </span>
+              )}
+            </div>
 
             {isInspection && selected && (
               <div className="rounded-xl border border-line bg-soft/60 px-3.5 py-2.5 text-xs text-ink">

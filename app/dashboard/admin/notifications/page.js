@@ -1,7 +1,8 @@
 import AdminNotificationList from "@/app/_components/AdminNotificationList";
+import AdminNotificationActions from "@/app/_components/AdminNotificationActions";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import AdminNotificationsSummary from "@/app/_components/AdminNotificationsSummary";
-import { getUserNotifications } from "@/app/_lib/data-services";
+import { getAllUsers, getUserNotifications } from "@/app/_lib/data-services";
 import { cookies } from "next/headers";
 import { Bell } from "lucide-react";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
@@ -19,9 +20,20 @@ function toList(payload) {
 export default async function Page() {
   const cookieStore = await cookies();
   const token = cookieStore.get("token");
-  const results = await Promise.allSettled([getUserNotifications(token)]);
-  const dataErrorMessages = getSettledErrorMessages(results);
+  const results = await Promise.allSettled([
+    getUserNotifications(token),
+    getAllUsers(token).catch(() => []),
+  ]);
+  const dataErrorMessages = getSettledErrorMessages(results.slice(0, 1));
   const notifications = results[0].status === "fulfilled" ? results[0].value : null;
+  const usersRaw = results[1].status === "fulfilled" ? results[1].value : [];
+  const usersList = Array.isArray(usersRaw)
+    ? usersRaw
+    : Array.isArray(usersRaw?.users)
+      ? usersRaw.users
+      : Array.isArray(usersRaw?.data)
+        ? usersRaw.data
+        : [];
   const list = toList(notifications);
 
   // ---- Hero stats ----------------------------------------------------------
@@ -84,6 +96,10 @@ export default async function Page() {
               </div>
             ))}
           </dl>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-4">
+            <AdminNotificationActions users={usersList} />
+          </div>
         </div>
       </section>
 

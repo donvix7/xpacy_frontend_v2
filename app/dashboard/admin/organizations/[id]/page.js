@@ -28,6 +28,7 @@ import DataTable from "@/app/_components/DataTable";
 import StatusChips from "@/app/_components/StatusChips";
 import CopyButton from "@/app/_components/CopyButton";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
+import DeleteOrganizationButton from "@/app/_components/DeleteOrganizationButton";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
 
 // ---------- Helpers ----------
@@ -78,6 +79,9 @@ function statusOf(org) {
     if (!org) return "active";
     const explicit = org.status || org.org_status;
     if (explicit) return String(explicit).toLowerCase();
+    if (org.deletedAt || org.deleted_at || org.archivedAt || org.archived_at) {
+        return "archived";
+    }
     const flag = org.isActive ?? org.is_active;
     if (typeof flag === "boolean") {
         return flag ? "active" : "inactive";
@@ -379,11 +383,7 @@ export default async function Page({ params }) {
         year: "numeric",
     });
 
-    const hasContactActions = Boolean(
-        organization.email || organization.phone || organization.website
-    );
-
-    const heroActions = hasContactActions ? (
+    const heroActions = (
         <>
             {organization.email && (
                 <a
@@ -418,8 +418,27 @@ export default async function Page({ params }) {
                     Website
                 </a>
             )}
+            <DeleteOrganizationButton
+                organizationId={orgId}
+                organizationName={organization.name || ""}
+                organizationSlug={organization.slug || ""}
+                isArchived={
+                    status === "archived" ||
+                    status === "deleted" ||
+                    status === "inactive" ||
+                    organization.isActive === false ||
+                    organization.is_active === false ||
+                    Boolean(
+                        organization.deletedAt ||
+                            organization.deleted_at ||
+                            organization.archivedAt ||
+                            organization.archived_at
+                    )
+                }
+                redirectTo="/dashboard/admin/organizations"
+            />
         </>
-    ) : null;
+    );
 
     return (
         <div className="space-y-8 p-2 sm:p-4">

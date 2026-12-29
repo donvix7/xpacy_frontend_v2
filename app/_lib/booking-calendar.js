@@ -1,11 +1,16 @@
 import {
+  differenceInCalendarDays,
   eachDayOfInterval,
   isAfter,
   isBefore,
   isSameDay,
   parse,
   startOfDay,
+  subDays,
 } from "date-fns";
+
+export const UNAVAILABLE_DAY_CLASSNAME =
+  "!opacity-100 [&>button]:bg-red-500/15 [&>button]:text-red-600 dark:[&>button]:bg-red-500/20 dark:[&>button]:text-red-400 [&>button]:line-through [&>button]:decoration-red-500/80 [&>button]:font-semibold [&>button]:border [&>button]:border-red-500/30";
 
 const IGNORED_BOOKING_STATUSES = new Set([
   "CANCELLED",
@@ -28,6 +33,7 @@ const UNAVAILABLE_ARRAY_KEYS = [
 ];
 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const ISO_MIDNIGHT_UTC_RE = /^(\d{4})-(\d{2})-(\d{2})T00:00:00(?:\.0+)?Z$/;
 const DMY_DATE_KEY_RE = /^(\d{2})-(\d{2})-(\d{4})$/;
 const UNAVAILABLE_STATUS_VALUES = new Set([
   "unavailable",
@@ -47,7 +53,7 @@ export function parseCalendarDate(value) {
   const str = String(value).trim();
   if (!str) return null;
 
-  const isoMatch = ISO_DATE_KEY_RE.exec(str);
+  const isoMatch = ISO_DATE_KEY_RE.exec(str) || ISO_MIDNIGHT_UTC_RE.exec(str);
   if (isoMatch) {
     const localDate = new Date(
       Number(isoMatch[1]),
@@ -162,6 +168,29 @@ export function extractUnavailableDatesFromBookings(bookings, unitId = "") {
   });
 
   return dedupeCalendarDates(dates);
+}
+
+export function extractUnavailableDatesFromBlockedDates(blockedDates) {
+  if (!Array.isArray(blockedDates) || blockedDates.length === 0) return [];
+  const expanded = [];
+  for (const item of blockedDates) {
+    if (!item || typeof item !== "object") continue;
+    const start = parseCalendarDate(item.startDate || item.start_date);
+    const end = parseCalendarDate(item.endDate || item.end_date);
+    if (!start) continue;
+    if (!end) {
+      expanded.push(start);
+      continue;
+    }
+    const diff = differenceInCalendarDays(end, start);
+    if (diff <= 0) {
+      expanded.push(start);
+      continue;
+    }
+    const lastBlocked = diff >= 1 ? subDays(end, 1) : start;
+    expanded.push(...eachDayOfInterval({ start, end: lastBlocked }));
+  }
+  return dedupeCalendarDates(expanded);
 }
 
 export function extractAvailabilityConstraints(

@@ -221,7 +221,7 @@ export default async function MaintenanceDetailsPage({ params }) {
                 tagline="Maintenance Request"
                 title={title}
                 description={[category, propertyName].filter(Boolean).join(" · ")}
-                actions={<StatusChips status={status} />}
+                badge={<StatusChips status={status} />}
                 stats={[
                     { label: "Category", value: category, hint: "Work order type" },
                     { label: "Priority", value: priority, hint: "Severity" },

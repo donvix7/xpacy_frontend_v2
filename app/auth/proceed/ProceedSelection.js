@@ -569,6 +569,14 @@ export default function ProceedSelection({
                     </div>
                 )}
 
+                {/* ── Organizations header & create action ── */}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-xs font-semibold uppercase tracking-[0.14em] text-white/75 dark:text-mute">
+                        Organizations
+                    </p>
+                    <CreateOrganizationButton canCreate={canCreateOrganization} onHero />
+                </div>
+
                 {/* ── Organizations list ── */}
                 {!hasLoadError && hasOrganizations && (
                     <div

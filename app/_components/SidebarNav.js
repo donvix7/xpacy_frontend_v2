@@ -290,66 +290,13 @@ export default function SidebarNav({
             link: "/dashboard/facility-manager/properties",
             icon: <BiBuildingHouse />
         },
-        {
-            text: "Tenants",
-            link: "/dashboard/facility-manager/tenants",
-            icon: <User2 />
-        },
-        {
-            text: "Inventory",
-            link: "/dashboard/facility-manager/inventory",
-            icon: <MdInventory2 className="w-5 h-5" />
-        },
-        {
-            text: "Maintenance",
-            link: "/dashboard/facility-manager/maintenance",
-            icon: <FaWrench className="w-5 h-5" />
-        },
-        {
-            text: "Housekeeping",
-            link: "/dashboard/facility-manager/housekeeping",
-            icon: <FaBroom className="w-5 h-5" />
-        },
-        {
-            text: "Check-ins",
-            link: "/dashboard/facility-manager/check-ins",
-            icon: <IoLogInOutline className="w-5 h-5" />
-        },
-        {
-            text: "Vendor",
-            link: "/dashboard/facility-manager/vendor",
-            icon: <FaHandshake className="w-5 h-5" />
-        },
+       
         {
             text: "Bookings",
             link: "/dashboard/facility-manager/bookings",
             icon: <FaCheck />
         },
-        {
-            text: "Inspections",
-            link: "/dashboard/facility-manager/inspections",
-            icon: <HiOutlineClipboardList />
-        },
-        {
-            text: "Rents",
-            link: "/dashboard/facility-manager/rents",
-            icon: <GiTakeMyMoney />
-        },
-        {
-            text: "Security",
-            link: "/dashboard/facility-manager/security",
-            icon: <BiShield />
-        },
-        {
-            text: "Utilities",
-            link: "/dashboard/facility-manager/utility-management",
-            icon: <BiBuildingHouse />
-        },
-        {
-            text: "Services Requests",
-            link: "/dashboard/facility-manager/services",
-            icon: <IoCalendarOutline />
-        },
+     
         {
             text: "Subscriptions",
             link: "/dashboard/facility-manager/subscriptions",

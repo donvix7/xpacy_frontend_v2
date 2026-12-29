@@ -452,14 +452,15 @@ export default async function ViewListingDetailsPage({ params }) {
                 description={[`${listingType} listing`, unitNumber !== "—" ? unitNumber : null, propertyName]
                     .filter(Boolean)
                     .join(" · ")}
+                badge={<StatusChips status={status} />}
                 backgroundImage={heroImage}
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
-                        <StatusChips status={status} />
                         {resolvedUnitId && (
                             <>
                                 <ReserveDatesButton
                                     unitId={resolvedUnitId}
+                                    propertyId={id}
                                     unitLabel={inventoryUnitLabel}
                                     revalidateTarget={listingPagePath}
                                     initialBlockedDates={unitBlockedDates}

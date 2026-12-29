@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import {
@@ -13,6 +13,7 @@ import {
     AlertTriangle,
     Percent,
 } from "lucide-react";
+import Modal from "./Modal";
 import {
     archiveProperty,
     addManagerTOProperty,
@@ -21,8 +22,8 @@ import {
 } from "@/app/_lib/action";
 
 const MANAGER_ROLES = [
-    { value: "PROPERTY_MANAGER", label: "Property Manager" },
     { value: "FACILITY_MANAGER", label: "Facility Manager" },
+    { value: "PROPERTY_MANAGER", label: "Property Manager" },
 ];
 
 function memberDisplayName(m) {
@@ -159,12 +160,48 @@ export function AddManagerButton({
     availableMembers = [],
 }) {
     const router = useRouter();
+    const memberOptions = useMemo(() => {
+        const list = Array.isArray(availableMembers) ? availableMembers : [];
+        const seen = new Set();
+        const result = [];
+        for (const m of list) {
+            const uid = String(
+                m?.userId ||
+                    m?.user_id ||
+                    m?.user?.id ||
+                    m?.user?._id ||
+                    m?.member?.userId ||
+                    m?.id ||
+                    ""
+            ).trim();
+            if (!uid || seen.has(uid)) continue;
+            seen.add(uid);
+            const email = m?.user?.email || m?.email || "";
+            result.push({
+                id: uid,
+                label: `${memberDisplayName(m)}${email ? ` (${email})` : ""}`,
+            });
+        }
+        return result;
+    }, [availableMembers]);
+
     const [open, setOpen] = useState(false);
     const [isPending, setIsPending] = useState(false);
     const [userId, setUserId] = useState("");
     const [role, setRole] = useState("FACILITY_MANAGER");
+    const [useManualId, setUseManualId] = useState(memberOptions.length === 0);
 
-    const members = Array.isArray(availableMembers) ? availableMembers : [];
+    const handleOpen = () => {
+        setUseManualId(memberOptions.length === 0);
+        setOpen(true);
+    };
+
+    const handleClose = () => {
+        if (isPending) return;
+        setOpen(false);
+        setUserId("");
+        setRole("FACILITY_MANAGER");
+    };
 
     const handleSubmit = (e) => {
         e.preventDefault();
@@ -184,6 +221,7 @@ export function AddManagerButton({
                     }
                     setOpen(false);
                     setUserId("");
+                    setRole("FACILITY_MANAGER");
                     router.refresh();
                     return res?.message || "Manager added to property!";
                 },
@@ -199,148 +237,154 @@ export function AddManagerButton({
         <>
             <button
                 type="button"
-                onClick={() => setOpen(true)}
+                onClick={handleOpen}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-1.5 text-xs font-semibold text-ink shadow-xs transition-colors hover:border-primary hover:text-primary cursor-pointer"
             >
                 <ShieldPlus className="h-3.5 w-3.5" />
                 Add manager
             </button>
 
-            {open && (
-                <div
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
-                    role="dialog"
-                    aria-modal="true"
-                    onClick={() => !isPending && setOpen(false)}
-                >
-                    <div
-                        className="w-full max-w-md rounded-2xl border border-line bg-card p-6 text-left text-ink shadow-2xl"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="flex items-start justify-between gap-4">
-                            <div className="flex items-center gap-3">
-                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                                    <ShieldPlus className="h-5 w-5" />
-                                </div>
-                                <div>
-                                    <h3 className="text-base font-semibold text-ink">
-                                        Add Manager
-                                    </h3>
-                                    <p className="text-xs text-mute">
-                                        Assign a user to manage this property.
-                                    </p>
-                                </div>
+            <Modal.Window
+                open={open}
+                onClose={handleClose}
+                hideCloseButton
+                closeOnOverlayClick={!isPending}
+                closeOnEscape={!isPending}
+                className="max-w-md"
+                ariaLabel="Add Manager"
+            >
+                <div className="bg-card p-6 text-left text-ink">
+                    <div className="flex items-start justify-between gap-4">
+                        <div className="flex items-center gap-3">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                                <ShieldPlus className="h-5 w-5" />
                             </div>
-                            <button
-                                type="button"
-                                disabled={isPending}
-                                onClick={() => setOpen(false)}
-                                className="rounded-lg p-1.5 text-mute hover:bg-soft hover:text-ink cursor-pointer"
-                            >
-                                <X className="h-4 w-4" />
-                            </button>
+                            <div>
+                                <h3 className="text-base font-semibold text-ink">
+                                    Add Manager
+                                </h3>
+                                <p className="text-xs text-mute">
+                                    Assign a user to manage this property.
+                                </p>
+                            </div>
                         </div>
+                        <button
+                            type="button"
+                            disabled={isPending}
+                            onClick={handleClose}
+                            className="rounded-lg p-1.5 text-mute hover:bg-soft hover:text-ink cursor-pointer"
+                        >
+                            <X className="h-4 w-4" />
+                        </button>
+                    </div>
 
-                        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-                            {members.length > 0 ? (
-                                <div className="space-y-1.5">
-                                    <label
-                                        htmlFor="manager-user-select"
-                                        className="block text-xs font-semibold text-ink"
-                                    >
-                                        Select Organization Member *
-                                    </label>
-                                    <select
-                                        id="manager-user-select"
-                                        disabled={isPending}
-                                        value={userId}
-                                        onChange={(e) => setUserId(e.target.value)}
-                                        className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 text-xs text-ink focus:border-primary focus:outline-none"
-                                    >
-                                        <option value="">Choose a member...</option>
-                                        {members.map((m, idx) => {
-                                            const uid = String(
-                                                m?.userId || m?.user?.id || m?.id || ""
-                                            );
-                                            const email = m?.user?.email || m?.email || "";
-                                            if (!uid) return null;
-                                            return (
-                                                <option key={uid || idx} value={uid}>
-                                                    {memberDisplayName(m)}
-                                                    {email ? ` (${email})` : ""}
-                                                </option>
-                                            );
-                                        })}
-                                    </select>
-                                </div>
-                            ) : (
-                                <div className="space-y-1.5">
-                                    <label
-                                        htmlFor="manager-user-id"
-                                        className="block text-xs font-semibold text-ink"
-                                    >
-                                        User ID *
-                                    </label>
-                                    <input
-                                        id="manager-user-id"
-                                        type="text"
-                                        disabled={isPending}
-                                        value={userId}
-                                        onChange={(e) => setUserId(e.target.value)}
-                                        placeholder="Enter user UUID"
-                                        className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 text-xs font-mono text-ink placeholder:font-sans placeholder:text-mute focus:border-primary focus:outline-none"
-                                    />
-                                </div>
-                            )}
-
-                            <div className="space-y-1.5">
+                    <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+                        <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
                                 <label
-                                    htmlFor="manager-role"
+                                    htmlFor={
+                                        !useManualId && memberOptions.length > 0
+                                            ? "manager-user-select"
+                                            : "manager-user-id"
+                                    }
                                     className="block text-xs font-semibold text-ink"
                                 >
-                                    Role *
+                                    {!useManualId && memberOptions.length > 0
+                                        ? "Select Organization Member *"
+                                        : "User ID *"}
                                 </label>
+                                {memberOptions.length > 0 && (
+                                    <button
+                                        type="button"
+                                        disabled={isPending}
+                                        onClick={() => {
+                                            setUseManualId((prev) => !prev);
+                                            setUserId("");
+                                        }}
+                                        className="cursor-pointer text-[11px] font-medium text-primary hover:underline"
+                                    >
+                                        {useManualId
+                                            ? "Choose from list"
+                                            : "Enter user ID manually"}
+                                    </button>
+                                )}
+                            </div>
+
+                            {!useManualId && memberOptions.length > 0 ? (
                                 <select
-                                    id="manager-role"
+                                    id="manager-user-select"
                                     disabled={isPending}
-                                    value={role}
-                                    onChange={(e) => setRole(e.target.value)}
+                                    value={userId}
+                                    onChange={(e) => setUserId(e.target.value)}
                                     className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 text-xs text-ink focus:border-primary focus:outline-none"
                                 >
-                                    {MANAGER_ROLES.map((r) => (
-                                        <option key={r.value} value={r.value}>
-                                            {r.label}
+                                    <option value="">Choose a member...</option>
+                                    {memberOptions.map((m) => (
+                                        <option key={m.id} value={m.id}>
+                                            {m.label}
                                         </option>
                                     ))}
                                 </select>
-                            </div>
+                            ) : (
+                                <input
+                                    id="manager-user-id"
+                                    type="text"
+                                    disabled={isPending}
+                                    value={userId}
+                                    onChange={(e) => setUserId(e.target.value)}
+                                    placeholder="Enter user UUID"
+                                    className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 text-xs font-mono text-ink placeholder:font-sans placeholder:text-mute focus:border-primary focus:outline-none"
+                                />
+                            )}
+                        </div>
 
-                            <div className="flex items-center justify-end gap-2 border-t border-line pt-4">
-                                <button
-                                    type="button"
-                                    disabled={isPending}
-                                    onClick={() => setOpen(false)}
-                                    className="rounded-lg border border-line bg-card px-4 py-2 text-xs font-semibold text-mute hover:bg-soft hover:text-ink cursor-pointer"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={isPending}
-                                    className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-primary/90 cursor-pointer disabled:opacity-60"
-                                >
-                                    {isPending ? (
-                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                    ) : (
-                                        <ShieldPlus className="h-3.5 w-3.5" />
-                                    )}
-                                    <span>{isPending ? "Assigning..." : "Assign Manager"}</span>
-                                </button>
-                            </div>
-                        </form>
-                    </div>
+                        <div className="space-y-1.5">
+                            <label
+                                htmlFor="manager-role"
+                                className="block text-xs font-semibold text-ink"
+                            >
+                                Role *
+                            </label>
+                            <select
+                                id="manager-role"
+                                disabled={isPending}
+                                value={role}
+                                onChange={(e) => setRole(e.target.value)}
+                                className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 text-xs text-ink focus:border-primary focus:outline-none"
+                            >
+                                {MANAGER_ROLES.map((r) => (
+                                    <option key={r.value} value={r.value}>
+                                        {r.label}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2 border-t border-line pt-4">
+                            <button
+                                type="button"
+                                disabled={isPending}
+                                onClick={handleClose}
+                                className="rounded-lg border border-line bg-card px-4 py-2 text-xs font-semibold text-mute hover:bg-soft hover:text-ink cursor-pointer"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={isPending}
+                                className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-primary/90 cursor-pointer disabled:opacity-60"
+                            >
+                                {isPending ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                    <ShieldPlus className="h-3.5 w-3.5" />
+                                )}
+                                <span>{isPending ? "Assigning..." : "Assign Manager"}</span>
+                            </button>
+                        </div>
+                    </form>
                 </div>
-            )}
+            </Modal.Window>
         </>
     );
 }
@@ -423,12 +467,30 @@ export function AddOwnerButton({
     availableOwners = [],
 }) {
     const router = useRouter();
+    const ownerOptions = useMemo(() => {
+        const list = Array.isArray(availableOwners) ? availableOwners : [];
+        const seen = new Set();
+        const result = [];
+        for (const o of list) {
+            const oid = String(
+                o?.ownerProfileId || o?.ownerProfile?.id || o?.id || o?._id || ""
+            ).trim();
+            if (!oid || seen.has(oid)) continue;
+            seen.add(oid);
+            const email = o?.email || o?.user?.email || "";
+            result.push({
+                id: oid,
+                label: `${memberDisplayName(o)}${email ? ` (${email})` : ""}`,
+            });
+        }
+        return result;
+    }, [availableOwners]);
+
     const [open, setOpen] = useState(false);
     const [isPending, setIsPending] = useState(false);
     const [ownerProfileId, setOwnerProfileId] = useState("");
-    const [ownershipPercentage, setOwnershipPercentage] = useState("100");
-
-    const owners = Array.isArray(availableOwners) ? availableOwners : [];
+    const [ownershipPercentage, setOwnershipPercentage] = useState("0");
+    const [useManualId, setUseManualId] = useState(ownerOptions.length === 0);
 
     useEffect(() => {
         if (typeof window === "undefined") return;
@@ -444,15 +506,28 @@ export function AddOwnerButton({
         }
     }, []);
 
+    const handleOpen = () => {
+        setUseManualId(ownerOptions.length === 0);
+        setOpen(true);
+    };
+
+    const handleClose = () => {
+        if (isPending) return;
+        setOpen(false);
+        setOwnerProfileId("");
+        setOwnershipPercentage("0");
+    };
+
     const handleSubmit = (e) => {
         e.preventDefault();
         if (!ownerProfileId.trim()) {
-            toast.error("Please select or enter an owner.");
+            toast.error("Please select or enter an owner profile ID.");
             return;
         }
-        const pct = Number(ownershipPercentage);
-        if (!Number.isFinite(pct) || pct <= 0 || pct > 100) {
-            toast.error("Ownership percentage must be between 1 and 100.");
+        const pct =
+            ownershipPercentage === "" ? 0 : Number(ownershipPercentage);
+        if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+            toast.error("Ownership percentage must be between 0 and 100.");
             return;
         }
         setIsPending(true);
@@ -470,7 +545,7 @@ export function AddOwnerButton({
                     }
                     setOpen(false);
                     setOwnerProfileId("");
-                    setOwnershipPercentage("100");
+                    setOwnershipPercentage("0");
                     router.refresh();
                     return res?.message || "Owner assigned to property!";
                 },
@@ -486,155 +561,161 @@ export function AddOwnerButton({
         <>
             <button
                 type="button"
-                onClick={() => setOpen(true)}
+                onClick={handleOpen}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-primary/90 cursor-pointer"
             >
                 <UserPlus className="h-3.5 w-3.5" />
                 Add owner
             </button>
 
-            {open && (
-                <div
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
-                    role="dialog"
-                    aria-modal="true"
-                    onClick={() => !isPending && setOpen(false)}
-                >
-                    <div
-                        className="w-full max-w-md rounded-2xl border border-line bg-card p-6 text-left text-ink shadow-2xl"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="flex items-start justify-between gap-4">
-                            <div className="flex items-center gap-3">
-                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                                    <UserPlus className="h-5 w-5" />
-                                </div>
-                                <div>
-                                    <h3 className="text-base font-semibold text-ink">
-                                        Assign Property Owner
-                                    </h3>
-                                    <p className="text-xs text-mute">
-                                        Link an owner profile and set their ownership stake.
-                                    </p>
-                                </div>
+            <Modal.Window
+                open={open}
+                onClose={handleClose}
+                hideCloseButton
+                closeOnOverlayClick={!isPending}
+                closeOnEscape={!isPending}
+                className="max-w-md"
+                ariaLabel="Assign Property Owner"
+            >
+                <div className="bg-card p-6 text-left text-ink">
+                    <div className="flex items-start justify-between gap-4">
+                        <div className="flex items-center gap-3">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                                <UserPlus className="h-5 w-5" />
                             </div>
+                            <div>
+                                <h3 className="text-base font-semibold text-ink">
+                                    Assign Property Owner
+                                </h3>
+                                <p className="text-xs text-mute">
+                                    Link an owner profile and set their ownership stake.
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            disabled={isPending}
+                            onClick={handleClose}
+                            className="rounded-lg p-1.5 text-mute hover:bg-soft hover:text-ink cursor-pointer"
+                        >
+                            <X className="h-4 w-4" />
+                        </button>
+                    </div>
+
+                    <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+                        <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                                <label
+                                    htmlFor={
+                                        !useManualId && ownerOptions.length > 0
+                                            ? "owner-profile-select"
+                                            : "owner-profile-id"
+                                    }
+                                    className="block text-xs font-semibold text-ink"
+                                >
+                                    {!useManualId && ownerOptions.length > 0
+                                        ? "Select Owner *"
+                                        : "Owner Profile ID *"}
+                                </label>
+                                {ownerOptions.length > 0 && (
+                                    <button
+                                        type="button"
+                                        disabled={isPending}
+                                        onClick={() => {
+                                            setUseManualId((prev) => !prev);
+                                            setOwnerProfileId("");
+                                        }}
+                                        className="cursor-pointer text-[11px] font-medium text-primary hover:underline"
+                                    >
+                                        {useManualId
+                                            ? "Choose from list"
+                                            : "Enter owner profile ID manually"}
+                                    </button>
+                                )}
+                            </div>
+
+                            {!useManualId && ownerOptions.length > 0 ? (
+                                <select
+                                    id="owner-profile-select"
+                                    disabled={isPending}
+                                    value={ownerProfileId}
+                                    onChange={(e) => setOwnerProfileId(e.target.value)}
+                                    className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 text-xs text-ink focus:border-primary focus:outline-none"
+                                >
+                                    <option value="">Choose an owner...</option>
+                                    {ownerProfileId &&
+                                        !ownerOptions.some(
+                                            (o) => o.id === String(ownerProfileId)
+                                        ) && (
+                                            <option value={ownerProfileId}>
+                                                Newly created owner profile
+                                            </option>
+                                        )}
+                                    {ownerOptions.map((o) => (
+                                        <option key={o.id} value={o.id}>
+                                            {o.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            ) : (
+                                <input
+                                    id="owner-profile-id"
+                                    type="text"
+                                    disabled={isPending}
+                                    value={ownerProfileId}
+                                    onChange={(e) => setOwnerProfileId(e.target.value)}
+                                    placeholder="Enter owner profile UUID"
+                                    className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 text-xs font-mono text-ink placeholder:font-sans placeholder:text-mute focus:border-primary focus:outline-none"
+                                />
+                            )}
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <label
+                                htmlFor="ownership-percentage"
+                                className="flex items-center gap-1.5 text-xs font-semibold text-ink"
+                            >
+                                <Percent className="h-3.5 w-3.5 text-mute" />
+                                Ownership Percentage (0 – 100) *
+                            </label>
+                            <input
+                                id="ownership-percentage"
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="any"
+                                disabled={isPending}
+                                value={ownershipPercentage}
+                                onChange={(e) => setOwnershipPercentage(e.target.value)}
+                                className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 text-xs font-mono text-ink focus:border-primary focus:outline-none"
+                            />
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2 border-t border-line pt-4">
                             <button
                                 type="button"
                                 disabled={isPending}
-                                onClick={() => setOpen(false)}
-                                className="rounded-lg p-1.5 text-mute hover:bg-soft hover:text-ink cursor-pointer"
+                                onClick={handleClose}
+                                className="rounded-lg border border-line bg-card px-4 py-2 text-xs font-semibold text-mute hover:bg-soft hover:text-ink cursor-pointer"
                             >
-                                <X className="h-4 w-4" />
+                                Cancel
+                            </button>
+                            <button
+                                type="submit"
+                                disabled={isPending}
+                                className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-primary/90 cursor-pointer disabled:opacity-60"
+                            >
+                                {isPending ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                    <UserPlus className="h-3.5 w-3.5" />
+                                )}
+                                <span>{isPending ? "Assigning..." : "Assign Owner"}</span>
                             </button>
                         </div>
-
-                        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-                            {owners.length > 0 ? (
-                                <div className="space-y-1.5">
-                                    <label
-                                        htmlFor="owner-profile-select"
-                                        className="block text-xs font-semibold text-ink"
-                                    >
-                                        Select Owner *
-                                    </label>
-                                    <select
-                                        id="owner-profile-select"
-                                        disabled={isPending}
-                                        value={ownerProfileId}
-                                        onChange={(e) => setOwnerProfileId(e.target.value)}
-                                        className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 text-xs text-ink focus:border-primary focus:outline-none"
-                                    >
-                                        <option value="">Choose an owner...</option>
-                                        {ownerProfileId &&
-                                            !owners.some(
-                                                (o) =>
-                                                    String(o?.id || o?._id || "") ===
-                                                    String(ownerProfileId)
-                                            ) && (
-                                                <option value={ownerProfileId}>
-                                                    Newly created owner profile
-                                                </option>
-                                            )}
-                                        {owners.map((o, idx) => {
-                                            const oid = String(o?.id || o?._id || "");
-                                            const email = o?.email || o?.user?.email || "";
-                                            if (!oid) return null;
-                                            return (
-                                                <option key={oid || idx} value={oid}>
-                                                    {memberDisplayName(o)}
-                                                    {email ? ` (${email})` : ""}
-                                                </option>
-                                            );
-                                        })}
-                                    </select>
-                                </div>
-                            ) : (
-                                <div className="space-y-1.5">
-                                    <label
-                                        htmlFor="owner-profile-id"
-                                        className="block text-xs font-semibold text-ink"
-                                    >
-                                        Owner Profile ID *
-                                    </label>
-                                    <input
-                                        id="owner-profile-id"
-                                        type="text"
-                                        disabled={isPending}
-                                        value={ownerProfileId}
-                                        onChange={(e) => setOwnerProfileId(e.target.value)}
-                                        placeholder="Enter owner profile UUID"
-                                        className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 text-xs font-mono text-ink placeholder:font-sans placeholder:text-mute focus:border-primary focus:outline-none"
-                                    />
-                                </div>
-                            )}
-
-                            <div className="space-y-1.5">
-                                <label
-                                    htmlFor="ownership-percentage"
-                                    className="flex items-center gap-1.5 text-xs font-semibold text-ink"
-                                >
-                                    <Percent className="h-3.5 w-3.5 text-mute" />
-                                    Ownership Percentage (1 – 100) *
-                                </label>
-                                <input
-                                    id="ownership-percentage"
-                                    type="number"
-                                    min="1"
-                                    max="100"
-                                    step="1"
-                                    disabled={isPending}
-                                    value={ownershipPercentage}
-                                    onChange={(e) => setOwnershipPercentage(e.target.value)}
-                                    className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 text-xs font-mono text-ink focus:border-primary focus:outline-none"
-                                />
-                            </div>
-
-                            <div className="flex items-center justify-end gap-2 border-t border-line pt-4">
-                                <button
-                                    type="button"
-                                    disabled={isPending}
-                                    onClick={() => setOpen(false)}
-                                    className="rounded-lg border border-line bg-card px-4 py-2 text-xs font-semibold text-mute hover:bg-soft hover:text-ink cursor-pointer"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={isPending}
-                                    className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white hover:bg-primary/90 cursor-pointer disabled:opacity-60"
-                                >
-                                    {isPending ? (
-                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                    ) : (
-                                        <UserPlus className="h-3.5 w-3.5" />
-                                    )}
-                                    <span>{isPending ? "Assigning..." : "Assign Owner"}</span>
-                                </button>
-                            </div>
-                        </form>
-                    </div>
+                    </form>
                 </div>
-            )}
+            </Modal.Window>
         </>
     );
 }

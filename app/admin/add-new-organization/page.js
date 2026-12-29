@@ -1,15 +1,111 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { useMemo, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { Building2 } from "lucide-react";
 import { createOrganization } from "@/app/_lib/action";
 import { buildAutoSlug, randomAlphaNum } from "@/app/_lib/slug";
+import {
+    NIGERIA_STATES,
+    getCitiesForState,
+} from "@/app/_lib/nigeria-locations";
 import AdminHeader from "@/app/_components/AdminHeader";
 import FormInput from "@/app/_components/FormInput";
 import SpinnerMini from "@/app/_components/SpinnerMini";
+
+const COUNTRY_OPTIONS = [
+    "Nigeria",
+    "Ghana",
+    "Kenya",
+    "South Africa",
+    "Egypt",
+    "Morocco",
+    "Ivory Coast",
+    "United Kingdom",
+    "United States",
+    "Canada",
+];
+
+const OTHER_COUNTRY_LOCATIONS = {
+    Ghana: {
+        "Greater Accra": ["Accra", "Tema", "Madina", "Ashaiman"],
+        Ashanti: ["Kumasi", "Obuasi", "Ejisu"],
+        Western: ["Sekondi-Takoradi", "Tarkwa"],
+        Central: ["Cape Coast", "Kasoa", "Winneba"],
+        Northern: ["Tamale", "Yendi"],
+    },
+    Kenya: {
+        Nairobi: ["Nairobi", "Westlands", "Karen", "Kilimani"],
+        Mombasa: ["Mombasa", "Nyali", "Likoni"],
+        Kisumu: ["Kisumu"],
+        Nakuru: ["Nakuru", "Naivasha"],
+        Kiambu: ["Thika", "Ruiru", "Kikuyu"],
+    },
+    "South Africa": {
+        Gauteng: ["Johannesburg", "Pretoria", "Sandton", "Centurion", "Midrand"],
+        "Western Cape": ["Cape Town", "Stellenbosch", "Paarl", "George"],
+        "KwaZulu-Natal": ["Durban", "Pietermaritzburg", "Umhlanga"],
+        "Eastern Cape": ["Gqeberha", "East London"],
+    },
+    Egypt: {
+        Cairo: ["Cairo", "New Cairo", "Heliopolis", "Maadi"],
+        Giza: ["Giza", "6th of October City", "Sheikh Zayed"],
+        Alexandria: ["Alexandria", "Borg El Arab"],
+    },
+    Morocco: {
+        "Casablanca-Settat": ["Casablanca", "Mohammedia", "El Jadida"],
+        "Rabat-Salé-Kénitra": ["Rabat", "Salé", "Kénitra"],
+        "Marrakesh-Safi": ["Marrakesh", "Safi"],
+        "Tanger-Tétouan-Al Hoceïma": ["Tangier", "Tétouan"],
+    },
+    "Ivory Coast": {
+        Abidjan: ["Abidjan", "Cocody", "Plateau", "Marcory", "Yopougon"],
+        "Yamoussoukro District": ["Yamoussoukro"],
+        "Bas-Sassandra": ["San-Pédro"],
+        "Vallée du Bandama": ["Bouaké"],
+    },
+    "United Kingdom": {
+        England: ["London", "Manchester", "Birmingham", "Leeds", "Liverpool", "Bristol"],
+        Scotland: ["Edinburgh", "Glasgow", "Aberdeen"],
+        Wales: ["Cardiff", "Swansea"],
+        "Northern Ireland": ["Belfast", "Derry"],
+    },
+    "United States": {
+        California: ["Los Angeles", "San Francisco", "San Diego", "San Jose"],
+        "New York": ["New York City", "Buffalo", "Albany", "Rochester"],
+        Texas: ["Houston", "Dallas", "Austin", "San Antonio"],
+        Florida: ["Miami", "Orlando", "Tampa", "Jacksonville"],
+        Illinois: ["Chicago", "Naperville"],
+        Georgia: ["Atlanta", "Savannah"],
+    },
+    Canada: {
+        Ontario: ["Toronto", "Ottawa", "Mississauga", "Hamilton"],
+        "British Columbia": ["Vancouver", "Victoria", "Surrey"],
+        Quebec: ["Montreal", "Quebec City", "Laval"],
+        Alberta: ["Calgary", "Edmonton"],
+    },
+};
+
+function getStatesForCountry(country) {
+    const clean = String(country || "").trim();
+    if (!clean) return [];
+    if (clean === "Nigeria") return NIGERIA_STATES;
+    const regions = OTHER_COUNTRY_LOCATIONS[clean];
+    return regions ? Object.keys(regions).sort((a, b) => a.localeCompare(b)) : [];
+}
+
+function getCitiesForCountryState(country, state) {
+    const cleanCountry = String(country || "").trim();
+    const cleanState = String(state || "").trim();
+    if (!cleanCountry || !cleanState) return [];
+    if (cleanCountry === "Nigeria") return getCitiesForState(cleanState);
+    const cities = OTHER_COUNTRY_LOCATIONS[cleanCountry]?.[cleanState];
+    return Array.isArray(cities)
+        ? [...cities].sort((a, b) => a.localeCompare(b))
+        : [];
+}
 
 const inputClass = (hasError) =>
     `rounded-lg border px-4 py-3 focus:outline-none focus:border-primary bg-card text-ink ${
@@ -63,11 +159,47 @@ function AddNewOrganizationContent() {
     const [isPending, setIsPending] = useState(false);
     const [errors, setErrors] = useState({});
 
+    const stateOptions = useMemo(
+        () => getStatesForCountry(form.country),
+        [form.country]
+    );
+
+    const cityOptions = useMemo(
+        () => getCitiesForCountryState(form.country, form.state),
+        [form.country, form.state]
+    );
+
     const handleChange = (e) => {
         const { name, value } = e.target;
         setForm((prev) => ({ ...prev, [name]: value }));
         if (errors[name]) {
             setErrors((prev) => ({ ...prev, [name]: "" }));
+        }
+    };
+
+    const handleCountryChange = (e) => {
+        const nextCountry = e.target.value;
+        setForm((prev) => ({
+            ...prev,
+            country: nextCountry,
+            state: "",
+            city: "",
+        }));
+        if (errors.country || errors.state || errors.city) {
+            setErrors((prev) => ({ ...prev, country: "", state: "", city: "" }));
+        }
+    };
+
+    const handleStateChange = (e) => {
+        const nextState = e.target.value;
+        const nextCities = getCitiesForCountryState(form.country, nextState);
+        setForm((prev) => ({
+            ...prev,
+            state: nextState,
+            city: nextCities.includes(prev.city) ? prev.city : "",
+        }));
+        if (errors.state || errors.city) {
+            setErrors((prev) => ({ ...prev, state: "", city: "" }));
         }
     };
 
@@ -246,40 +378,68 @@ function AddNewOrganizationContent() {
                         </FormInput>
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-                            <FormInput label="City" id="city">
-                                <input
-                                    id="city"
-                                    name="city"
-                                    type="text"
-                                    value={form.city}
-                                    onChange={handleChange}
-                                    placeholder="Lagos"
-                                    className={inputClass(errors.city)}
-                                />
+                            <FormInput label="Country" id="country">
+                                <select
+                                    id="country"
+                                    name="country"
+                                    value={form.country}
+                                    onChange={handleCountryChange}
+                                    className={selectClass}
+                                >
+                                    <option value="">Select a country</option>
+                                    {COUNTRY_OPTIONS.map((countryName) => (
+                                        <option
+                                            key={countryName}
+                                            value={countryName}
+                                        >
+                                            {countryName}
+                                        </option>
+                                    ))}
+                                </select>
                             </FormInput>
 
                             <FormInput label="State" id="state">
-                                <input
+                                <select
                                     id="state"
                                     name="state"
-                                    type="text"
                                     value={form.state}
-                                    onChange={handleChange}
-                                    placeholder="Lagos"
-                                    className={inputClass(errors.state)}
-                                />
+                                    onChange={handleStateChange}
+                                    disabled={!form.country}
+                                    className={`${selectClass} disabled:cursor-not-allowed disabled:opacity-60`}
+                                >
+                                    <option value="">
+                                        {form.country
+                                            ? "Select a state"
+                                            : "Select a country first"}
+                                    </option>
+                                    {stateOptions.map((stateName) => (
+                                        <option key={stateName} value={stateName}>
+                                            {stateName}
+                                        </option>
+                                    ))}
+                                </select>
                             </FormInput>
 
-                            <FormInput label="Country" id="country">
-                                <input
-                                    id="country"
-                                    name="country"
-                                    type="text"
-                                    value={form.country}
+                            <FormInput label="City" id="city">
+                                <select
+                                    id="city"
+                                    name="city"
+                                    value={form.city}
                                     onChange={handleChange}
-                                    placeholder="Nigeria"
-                                    className={inputClass(errors.country)}
-                                />
+                                    disabled={!form.state}
+                                    className={`${selectClass} disabled:cursor-not-allowed disabled:opacity-60`}
+                                >
+                                    <option value="">
+                                        {form.state
+                                            ? "Select a city"
+                                            : "Select a state first"}
+                                    </option>
+                                    {cityOptions.map((cityName) => (
+                                        <option key={cityName} value={cityName}>
+                                            {cityName}
+                                        </option>
+                                    ))}
+                                </select>
                             </FormInput>
                         </div>
                     </div>

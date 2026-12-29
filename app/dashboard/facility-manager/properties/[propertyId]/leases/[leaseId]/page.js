@@ -305,9 +305,9 @@ export default async function ViewLeaseDetailsPage({ params }) {
                 tagline="Lease Agreement"
                 title={leaseNumber}
                 description={`Lease agreement for ${unitNumber !== "—" ? unitNumber : "unit"} · ${propertyName}`}
+                badge={<StatusChips status={status} />}
                 actions={
                     <div className="flex flex-wrap items-center gap-2">
-                        <StatusChips status={status} />
                         <LeaseStatusControls
                             leaseId={lease.id || lease._id || leaseId}
                             propertyId={id}

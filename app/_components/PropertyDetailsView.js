@@ -423,6 +423,16 @@ export default function PropertyDetailsView({
                 "bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300",
         },
         {
+            label: "Units",
+            href: `${basePath}/properties/${property.id}/units`,
+            value: property.counts.units,
+            icon: DoorOpen,
+            description: "Apartments & spaces",
+            cta: "View units",
+            badgeClass:
+                "bg-indigo-100 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300",
+        },
+        {
             label: "Listings",
             href: `${basePath}/properties/${property.id}/listings`,
             value: property.counts.listings,
@@ -451,6 +461,26 @@ export default function PropertyDetailsView({
             cta: "View bookings",
             badgeClass:
                 "bg-teal-100 text-teal-700 dark:bg-teal-950/40 dark:text-teal-300",
+        },
+        {
+            label: "Tenants",
+            href: `${basePath}/tenants`,
+            value: tenantsList.length,
+            icon: Users,
+            description: "Current occupants",
+            cta: "View tenants",
+            badgeClass:
+                "bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300",
+        },
+        {
+            label: "Maintenance Requests",
+            href: `${basePath}/properties/${property.id}/maintenance`,
+            value: maintenanceList.length,
+            icon: Wrench,
+            description: "Repairs & work orders",
+            cta: "View maintenance",
+            badgeClass:
+                "bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300",
         },
     ];
 
@@ -581,88 +611,13 @@ export default function PropertyDetailsView({
                     </div>
                 </DashboardGridItem>
 
-                <DashboardGridItem title={`Maintenance Requests (${maintenanceList.length})`}>
-                    {maintenanceList.length === 0 ? (
-                        <EmptyState
-                            compact
-                            message="No maintenance requests"
-                            description={`No maintenance requests have been logged for ${property.name} yet.`}
-                        />
-                    ) : (
-                        <div className="flex max-h-[400px] flex-col divide-y divide-line overflow-y-auto pr-1">
-                            {maintenanceList.map((req, index) => {
-                                const reqId = req.id || req._id;
-                                const unitLabel = req.unit?.unitNumber
-                                    ? `Unit ${req.unit.unitNumber}`
-                                    : req.unit?.name || null;
-                                const priority = String(req.priority || "MEDIUM").toUpperCase();
-                                const badgeClass =
-                                    priority === "URGENT" || priority === "HIGH"
-                                        ? "bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300"
-                                        : priority === "MEDIUM"
-                                          ? "bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"
-                                          : "bg-sky-100 text-sky-700 dark:bg-sky-950/40 dark:text-sky-300";
-                                const subtitle = [
-                                    unitLabel || req.description || "Entire property",
-                                    req.category ? titleCase(req.category) : null,
-                                    formatDate(req.scheduledAt || req.createdAt),
-                                ]
-                                    .filter((part) => part && part !== "—")
-                                    .join(" · ");
-                                const detailHref = reqId
-                                    ? `${basePath}/properties/${encodeURIComponent(property.id)}/maintenance/${encodeURIComponent(reqId)}`
-                                    : null;
-
-                                return (
-                                    <div
-                                        key={reqId ?? index}
-                                        className="flex items-center justify-between gap-4 py-3.5 first:pt-0 last:pb-0"
-                                    >
-                                        <div className="flex min-w-0 items-center gap-3">
-                                            <div
-                                                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${badgeClass}`}
-                                            >
-                                                <Wrench className="h-5 w-5" aria-hidden="true" />
-                                            </div>
-                                            <div className="min-w-0">
-                                                {detailHref ? (
-                                                    <Link
-                                                        href={detailHref}
-                                                        className="block truncate text-sm font-semibold text-ink transition-colors hover:text-primary hover:underline"
-                                                    >
-                                                        {req.title || "Maintenance Request"}
-                                                    </Link>
-                                                ) : (
-                                                    <p className="truncate text-sm font-semibold text-ink">
-                                                        {req.title || "Maintenance Request"}
-                                                    </p>
-                                                )}
-                                                <p className="truncate text-xs text-mute">
-                                                    {subtitle || "Entire property"}
-                                                </p>
-                                            </div>
-                                        </div>
-
-                                        <div className="flex shrink-0 items-center gap-2.5">
-                                            <StatusChips
-                                                status={(req.status || "open").toLowerCase()}
-                                            />
-                                            {detailHref && (
-                                                <Link
-                                                    href={detailHref}
-                                                    className="inline-flex items-center gap-1 rounded-lg border border-line bg-soft/50 px-2.5 py-1.5 text-xs font-semibold text-ink transition-colors hover:border-primary/40 hover:text-primary"
-                                                >
-                                                    <span>View</span>
-                                                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                                                </Link>
-                                            )}
-                                        </div>
-                                    </div>
-                                );
-                            })}
-                        </div>
-                    )}
-                </DashboardGridItem>
+                <ListingReviewsSection
+                    initialReviews={Array.isArray(reviews) ? reviews : []}
+                    revalidateTarget={`${basePath}/properties/${property.id}`}
+                    allowCreate={false}
+                    allowManageAll={canManage}
+                    title={`Property Reviews (${Array.isArray(reviews) ? reviews.length : 0})`}
+                />
             </div>
 
             {/* ---------- Description ---------- */}
@@ -685,186 +640,6 @@ export default function PropertyDetailsView({
                 />
             </DashboardGridItem>
 
-
-            {/* ---------- Buildings ---------- */}
-            <DashboardGridItem title={`Buildings (${buildingsList.length})`}>
-                {buildingErrorMessages.length > 0 ? (
-                    <DataErrorNotice messages={buildingErrorMessages} />
-                ) : buildingsList.length === 0 ? (
-                    <EmptyState
-                        icon={<Building2 className="h-10 w-10 text-primary" aria-hidden="true" />}
-                        title="No buildings yet"
-                        message={`No buildings have been added to ${property.name} yet.`}
-                    />
-                ) : (
-                    <DataTable
-                        data={buildingsList}
-                        showPagination={buildingsList.length > 10}
-                        className="p-0 border-none shadow-none"
-                        rowKey={(building, index) => building.id ?? building._id ?? index}
-                        columns={[
-                            {
-                                heading: "Building",
-                                render: (building, index) => (
-                                    <div className="flex items-center gap-3">
-                                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-soft text-ink">
-                                            <Building2 className="h-4 w-4 text-primary" />
-                                        </div>
-                                        <div>
-                                            <Link
-                                                href={`${basePath}/properties/${encodeURIComponent(property.id)}/buildings/${encodeURIComponent(building.id || building._id || "")}`}
-                                                className="font-semibold text-primary hover:underline"
-                                            >
-                                                {building.name || `Building ${index + 1}`}
-                                            </Link>
-                                        </div>
-                                    </div>
-                                ),
-                            },
-                            {
-                                heading: "Description",
-                                className: "text-xs text-mute",
-                                render: (building) => building.description || "—",
-                            },
-                            {
-                                heading: "Floors",
-                                render: (building) => building.totalFloors ?? "—",
-                            },
-                            {
-                                heading: "Units",
-                                center: true,
-                                render: (building) => (
-                                    <div className="flex justify-center">
-                                        {building._count?.units ?? building.totalUnits ?? "—"}
-                                    </div>
-                                ),
-                            },
-                            {
-                                heading: "Options",
-                                render: (building) => (
-                                    <BuildingOptionsMenu
-                                        propertyId={property.id}
-                                        buildingId={building.id || building._id}
-                                        basePath={basePath}
-                                    />
-                                ),
-                            },
-                        ]}
-                    />
-                )}
-            </DashboardGridItem>
-
-            {/* ---------- Property Tenants (DataTable) ---------- */}
-            <DashboardGridItem title={`Tenants (${tenantsList.length})`}>
-                {canManage && (
-                    <div className="mb-4 flex flex-wrap items-center justify-end gap-2">
-                        <Link
-                            href={`/admin/add-new-tenant?propertyId=${encodeURIComponent(property.id)}&returnTo=${encodeURIComponent(`${basePath}/properties/${property.id}`)}`}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-primary/90"
-                        >
-                            <Plus className="h-3.5 w-3.5" />
-                            Add tenant
-                        </Link>
-                    </div>
-                )}
-                {tenantsList.length === 0 ? (
-                    <EmptyState
-                        icon={<UserRound className="h-10 w-10 text-primary" aria-hidden="true" />}
-                        title="No tenants assigned"
-                        message={`No tenants are currently residing in ${property.name}.`}
-                    />
-                ) : (
-                    <DataTable
-                        data={tenantsList}
-                        showPagination={tenantsList.length > 10}
-                        className="p-0 border-none shadow-none"
-                        rowKey={(tenant, index) => tenant.id ?? tenant._id ?? index}
-                        columns={[
-                            {
-                                heading: "Tenant",
-                                render: (tenant) => {
-                                    const name = personName(tenant);
-                                    const email = personEmail(tenant);
-                                    const tId = tenant.id || tenant._id;
-                                    return (
-                                        <div className="flex items-center gap-3">
-                                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-xs font-bold text-primary">
-                                                {name.charAt(0).toUpperCase()}
-                                            </div>
-                                            <div className="min-w-0">
-                                                {tId ? (
-                                                    <Link
-                                                        href={`${basePath}/tenants/${tId}`}
-                                                        className="font-semibold text-ink hover:text-primary hover:underline block truncate"
-                                                    >
-                                                        {name}
-                                                    </Link>
-                                                ) : (
-                                                    <p className="font-semibold text-ink truncate">{name}</p>
-                                                )}
-                                                <p className="text-xs text-mute truncate">
-                                                    {email || "—"}
-                                                </p>
-                                            </div>
-                                        </div>
-                                    );
-                                },
-                            },
-                            {
-                                heading: "Phone",
-                                className: "font-mono text-xs text-mute",
-                                render: (tenant) => tenant.phone || tenant.phoneNumber || "—",
-                            },
-                            {
-                                heading: "Unit / Occupation",
-                                className: "text-xs text-ink",
-                                render: (tenant) => {
-                                    const unitLabel = tenant.unit?.unitNumber
-                                        ? `Unit ${tenant.unit.unitNumber}`
-                                        : tenant.unit?.name || null;
-                                    return (
-                                        <div>
-                                            <p className="font-medium">
-                                                {unitLabel || tenant.occupation || "—"}
-                                            </p>
-                                            {unitLabel && tenant.occupation && (
-                                                <p className="text-mute">{tenant.occupation}</p>
-                                            )}
-                                        </div>
-                                    );
-                                },
-                            },
-                            {
-                                heading: "Status",
-                                center: true,
-                                render: (tenant) => (
-                                    <div className="flex justify-center">
-                                        <StatusChips
-                                            status={(tenant.status || "active").toLowerCase()}
-                                        />
-                                    </div>
-                                ),
-                            },
-                            {
-                                heading: "",
-                                align: "right",
-                                render: (tenant) => {
-                                    const tId = tenant.id || tenant._id;
-                                    return tId ? (
-                                        <Link
-                                            href={`${basePath}/tenants/${tId}`}
-                                            className="inline-flex items-center gap-1 rounded-lg border border-line bg-card px-2.5 py-1 text-xs font-semibold text-ink transition-colors hover:border-primary hover:text-primary"
-                                        >
-                                            View
-                                            <ArrowUpRight className="h-3.5 w-3.5" />
-                                        </Link>
-                                    ) : null;
-                                },
-                            },
-                        ]}
-                    />
-                )}
-            </DashboardGridItem>
 
             {/* ---------- Managers & Owners (DataTable) ---------- */}
             <DashboardGridItem title={`Managers & Owners (${peopleList.length})`}>
@@ -1014,15 +789,6 @@ export default function PropertyDetailsView({
                 )}
             </DashboardGridItem>
             */}
-            {/* ---------- Property Reviews ---------- */}
-            <ListingReviewsSection
-                initialReviews={Array.isArray(reviews) ? reviews : []}
-                revalidateTarget={`${basePath}/properties/${property.id}`}
-                allowCreate={false}
-                allowManageAll={canManage}
-                title={`Property Reviews (${Array.isArray(reviews) ? reviews.length : 0})`}
-            />
-
             {/* ---------- Audit Log ---------- */}
             <AuditLogSection
                 logs={auditLogs}

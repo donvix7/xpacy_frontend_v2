@@ -108,7 +108,6 @@ export default function BookingTableClient({
   allowCancel = false,
 }) {
 
-  console.log(bookings)
   const [previewBooking, setPreviewBooking] = useState(null);
   const [payingBookingId, setPayingBookingId] = useState("");
 

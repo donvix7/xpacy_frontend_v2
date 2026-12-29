@@ -6,6 +6,7 @@ import {
   getMyBookings,
   getProperty,
   getPropertyBookings,
+  getUnitBlockedDates,
 } from "./data-services";
 
 export async function getPropertyForInspection(propertyId) {
@@ -104,4 +105,29 @@ export async function getPropertyUnitsForForm(propertyId) {
   } catch {
     return [];
   }
+}
+
+export async function getUnitCalendarUnavailableData(propertyId, unitId = "") {
+  const cleanPropertyId = String(propertyId || "").trim();
+  const cleanUnitId = String(unitId || "").trim();
+
+  const [bookingsRes, blockedDatesRes] = await Promise.allSettled([
+    cleanPropertyId
+      ? getPropertyBookingsForCalendar(cleanPropertyId)
+      : Promise.resolve([]),
+    cleanUnitId
+      ? getUnitBlockedDates(cleanUnitId, { limit: 100 }).catch(() => [])
+      : Promise.resolve([]),
+  ]);
+
+  return {
+    bookings:
+      bookingsRes.status === "fulfilled" && Array.isArray(bookingsRes.value)
+        ? bookingsRes.value
+        : [],
+    blockedDates:
+      blockedDatesRes.status === "fulfilled" && Array.isArray(blockedDatesRes.value)
+        ? blockedDatesRes.value
+        : [],
+  };
 }

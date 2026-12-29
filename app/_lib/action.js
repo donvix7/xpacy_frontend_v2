@@ -5381,8 +5381,14 @@ export async function deleteUnit(id, propertyId = null) {
     }
 
     if (propertyId) {
-      revalidatePath(`/dashboard/property-owner/properties/${propertyId}`);
-      revalidatePath(`/dashboard/property-owner/properties/${propertyId}/units`);
+      for (const base of [
+        "/dashboard/property-owner",
+        "/dashboard/facility-manager",
+        "/dashboard/property-manager",
+      ]) {
+        revalidatePath(`${base}/properties/${propertyId}`);
+        revalidatePath(`${base}/properties/${propertyId}/units`);
+      }
     }
 
     return {
@@ -5789,6 +5795,245 @@ export async function updateOrganization(id, data){
   return response.json(); 
 }
 
+export async function deleteOrganization(id, dto = {}) {
+  const cleanId = String(id || "").trim();
+  if (!cleanId) {
+    return {
+      success: false,
+      message: "Organization ID is required.",
+      status: 400,
+    };
+  }
+
+  const confirm = String(dto?.confirm || "").trim();
+  if (!confirm) {
+    return {
+      success: false,
+      message: "Organization confirmation slug is required.",
+      status: 400,
+    };
+  }
+
+  const VALID_MODES = ["auto", "soft", "hard"];
+  const rawMode = String(dto?.mode || "auto").trim().toLowerCase();
+  const mode = VALID_MODES.includes(rawMode) ? rawMode : "auto";
+
+  try {
+    const cookieStore = await cookies();
+    const tokenVal = cookieStore.get("token")?.value;
+    if (!tokenVal) {
+      return {
+        success: false,
+        message: "Please log in to delete an organization.",
+        status: 401,
+      };
+    }
+
+    const response = await safeFetch(
+      `https://services.xpacy.com/api/v1/organizations/${encodeURIComponent(cleanId)}`,
+      {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${tokenVal}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ confirm, mode }),
+        cache: "no-store",
+      }
+    );
+
+    let resData = null;
+    if (response.status !== 204) {
+      const text = await response.text().catch(() => "");
+      if (text) {
+        try {
+          resData = JSON.parse(text);
+        } catch {
+          resData = { message: text };
+        }
+      }
+    }
+
+    if (!response.ok) {
+      const errorMessage = Array.isArray(resData?.message)
+        ? resData.message.join(", ")
+        : resData?.message ||
+          resData?.error ||
+          `Failed to delete organization (${response.status}).`;
+      return {
+        success: false,
+        message: errorMessage,
+        status: response.status,
+      };
+    }
+
+    const dataObj = resData?.data && typeof resData.data === "object" ? resData.data : resData;
+    const responseMode = String(
+      dataObj?.mode || dataObj?.deletedMode || resData?.mode || ""
+    )
+      .trim()
+      .toLowerCase();
+    const responseStatus = String(
+      dataObj?.status || dataObj?.organization?.status || ""
+    )
+      .trim()
+      .toUpperCase();
+    const responseMsg = String(resData?.message || dataObj?.message || "")
+      .trim()
+      .toLowerCase();
+
+    let isSoftDeleted = true;
+    if (mode === "hard") {
+      isSoftDeleted = false;
+    } else if (mode === "soft") {
+      isSoftDeleted = true;
+    } else {
+      const explicitlyPermanent =
+        responseMode === "hard" ||
+        dataObj?.permanent === true ||
+        resData?.permanent === true ||
+        responseMsg.includes("permanently");
+      const explicitlySoft =
+        dataObj?.archived === true ||
+        resData?.archived === true ||
+        dataObj?.softDeleted === true ||
+        resData?.softDeleted === true ||
+        responseMode === "soft" ||
+        responseStatus === "ARCHIVED" ||
+        responseStatus === "DELETED" ||
+        Boolean(dataObj?.deletedAt || dataObj?.archivedAt) ||
+        responseMsg.includes("archiv") ||
+        responseMsg.includes("soft");
+      isSoftDeleted = explicitlyPermanent ? false : explicitlySoft ? true : true;
+    }
+
+    if (!isSoftDeleted) {
+      const activeOrgId = String(cookieStore.get("organizationId")?.value || "").trim();
+      const activeOrgIdAlt = String(cookieStore.get("organization_id")?.value || "").trim();
+      if (activeOrgId === cleanId) {
+        cookieStore.delete("organizationId");
+      }
+      if (activeOrgIdAlt === cleanId) {
+        cookieStore.delete("organization_id");
+      }
+    }
+
+    for (const base of [
+      "/dashboard/facility-manager/organizations",
+      "/dashboard/property-manager/organizations",
+      "/dashboard/property-owner/organizations",
+      "/dashboard/admin/organizations",
+      "/dashboard/user/organizations",
+    ]) {
+      revalidatePath(base);
+      revalidatePath(`${base}/${cleanId}`);
+    }
+    revalidatePath("/auth/proceed");
+
+    return {
+      success: true,
+      softDeleted: isSoftDeleted,
+      data: resData?.data ?? resData,
+      message:
+        resData?.message ||
+        (isSoftDeleted
+          ? "Organization archived successfully!"
+          : "Organization deleted successfully!"),
+    };
+  } catch (error) {
+    return {
+      success: false,
+      message: error?.message || "Failed to delete organization.",
+    };
+  }
+}
+
+export async function restoreOrganization(id) {
+  const cleanId = String(id || "").trim();
+  if (!cleanId) {
+    return {
+      success: false,
+      message: "Organization ID is required.",
+      status: 400,
+    };
+  }
+
+  try {
+    const cookieStore = await cookies();
+    const tokenVal = cookieStore.get("token")?.value;
+    if (!tokenVal) {
+      return {
+        success: false,
+        message: "Please log in to restore an organization.",
+        status: 401,
+      };
+    }
+
+    const response = await safeFetch(
+      `https://services.xpacy.com/api/v1/organizations/${encodeURIComponent(cleanId)}/restore`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${tokenVal}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({}),
+        cache: "no-store",
+      }
+    );
+
+    let resData = null;
+    if (response.status !== 204) {
+      const text = await response.text().catch(() => "");
+      if (text) {
+        try {
+          resData = JSON.parse(text);
+        } catch {
+          resData = { message: text };
+        }
+      }
+    }
+
+    if (!response.ok) {
+      const errorMessage = Array.isArray(resData?.message)
+        ? resData.message.join(", ")
+        : resData?.message ||
+          resData?.error ||
+          `Failed to restore organization (${response.status}).`;
+      return {
+        success: false,
+        message: errorMessage,
+        status: response.status,
+      };
+    }
+
+    for (const base of [
+      "/dashboard/facility-manager/organizations",
+      "/dashboard/property-manager/organizations",
+      "/dashboard/property-owner/organizations",
+      "/dashboard/admin/organizations",
+      "/dashboard/user/organizations",
+    ]) {
+      revalidatePath(base);
+      revalidatePath(`${base}/${cleanId}`);
+    }
+    revalidatePath("/auth/proceed");
+
+    return {
+      success: true,
+      data: resData?.data ?? resData,
+      message: resData?.message || "Organization restored successfully!",
+    };
+  } catch (error) {
+    return {
+      success: false,
+      message: error?.message || "Failed to restore organization.",
+    };
+  }
+}
+
 /////////////////////////////////////*PROPERTY MANAGEMENTS*/////////////////////////////////////////////////
 
 
@@ -5978,22 +6223,35 @@ export async function archiveProperty(id) {
 
 export async function addManagerTOProperty(id, data) {
   try {
-    const payload = {
-      userId: String(data?.userId || "").trim(),
-      role: data?.role || "FACILITY_MANAGER",
-    };
+    const cleanPropertyId = String(id || "").trim();
+    if (!cleanPropertyId) {
+      return {
+        success: false,
+        message: "Property ID is required.",
+        status: 400,
+      };
+    }
 
-    if (!payload.userId) {
+    const userId = String(data?.userId || "").trim();
+    const role = String(data?.role || "FACILITY_MANAGER").trim().toUpperCase();
+
+    if (!userId) {
       return {
         success: false,
         message: "Please select or enter a user to assign as manager.",
+        status: 400,
       };
     }
+
+    const payload = {
+      userId,
+      role,
+    };
 
     const cookieStore = await cookies();
     const tokenVal = cookieStore.get("token")?.value;
     const response = await safeFetch(
-      `https://services.xpacy.com/api/v1/properties/${encodeURIComponent(id)}/managers`,
+      `https://services.xpacy.com/api/v1/properties/${encodeURIComponent(cleanPropertyId)}/managers`,
       {
         method: "POST",
         headers: {
@@ -6002,6 +6260,7 @@ export async function addManagerTOProperty(id, data) {
           Accept: "application/json",
         },
         body: JSON.stringify(payload),
+        cache: "no-store",
       }
     );
 
@@ -6011,24 +6270,28 @@ export async function addManagerTOProperty(id, data) {
     } catch {
       resData = { message: response.statusText };
     }
-    console.log(response);
-    console.log(resData)
-
 
     if (!response.ok) {
+      const errorMessage = Array.isArray(resData?.message)
+        ? resData.message.join(", ")
+        : resData?.message ||
+          resData?.error ||
+          `Failed to add manager (${response.status}).`;
       return {
         success: false,
-        message:
-          resData?.message ||
-          resData?.error ||
-          `Failed to add manager (${response.status}).`,
+        message: errorMessage,
         status: response.status,
       };
     }
 
-    revalidatePath(`/dashboard/admin/properties/${id}`);
-    revalidatePath(`/dashboard/property-owner/properties/${id}`);
-    revalidatePath(`/dashboard/property-manager/properties/${id}`);
+    for (const base of [
+      "/dashboard/admin",
+      "/dashboard/facility-manager",
+      "/dashboard/property-owner",
+      "/dashboard/property-manager",
+    ]) {
+      revalidatePath(`${base}/properties/${cleanPropertyId}`);
+    }
 
     return {
       success: true,
@@ -6045,10 +6308,11 @@ export async function addManagerTOProperty(id, data) {
 
 export async function deleteManagerFromProperty(id, managerId) {
   try {
+    const cleanPropertyId = String(id || "").trim();
     const cookieStore = await cookies();
     const tokenVal = cookieStore.get("token")?.value;
     const response = await safeFetch(
-      `https://services.xpacy.com/api/v1/properties/${encodeURIComponent(id)}/managers/${encodeURIComponent(managerId)}`,
+      `https://services.xpacy.com/api/v1/properties/${encodeURIComponent(cleanPropertyId)}/managers/${encodeURIComponent(managerId)}`,
       {
         method: "DELETE",
         headers: {
@@ -6056,7 +6320,8 @@ export async function deleteManagerFromProperty(id, managerId) {
           "Content-Type": "application/json",
           Accept: "application/json",
         },
-        body: JSON.stringify({})
+        body: JSON.stringify({}),
+        cache: "no-store",
       }
     );
 
@@ -6068,19 +6333,26 @@ export async function deleteManagerFromProperty(id, managerId) {
     }
 
     if (!response.ok) {
+      const errorMessage = Array.isArray(resData?.message)
+        ? resData.message.join(", ")
+        : resData?.message ||
+          resData?.error ||
+          `Failed to remove manager (${response.status}).`;
       return {
         success: false,
-        message:
-          resData?.message ||
-          resData?.error ||
-          `Failed to remove manager (${response.status}).`,
+        message: errorMessage,
         status: response.status,
       };
     }
 
-    revalidatePath(`/dashboard/admin/properties/${id}`);
-    revalidatePath(`/dashboard/property-owner/properties/${id}`);
-    revalidatePath(`/dashboard/property-manager/properties/${id}`);
+    for (const base of [
+      "/dashboard/admin",
+      "/dashboard/facility-manager",
+      "/dashboard/property-owner",
+      "/dashboard/property-manager",
+    ]) {
+      revalidatePath(`${base}/properties/${cleanPropertyId}`);
+    }
 
     return {
       success: true,
@@ -6097,27 +6369,51 @@ export async function deleteManagerFromProperty(id, managerId) {
 
 export async function assignOwnerToProperty(id, data) {
   try {
-    const ownerProfileId = String(data?.ownerProfileId || "").trim();
-    const ownershipPercentage = Number(data?.ownershipPercentage);
+    const cleanPropertyId = String(id || "").trim();
+    if (!cleanPropertyId) {
+      return {
+        success: false,
+        message: "Property ID is required.",
+        status: 400,
+      };
+    }
 
+    const ownerProfileId = String(data?.ownerProfileId || "").trim();
     if (!ownerProfileId) {
       return {
         success: false,
-        message: "Please select an owner to assign.",
+        message: "Please select or enter an owner profile ID.",
+        status: 400,
+      };
+    }
+
+    const rawPercentage = data?.ownershipPercentage;
+    const ownershipPercentage =
+      rawPercentage === "" || rawPercentage === null || rawPercentage === undefined
+        ? 0
+        : Number(rawPercentage);
+
+    if (
+      !Number.isFinite(ownershipPercentage) ||
+      ownershipPercentage < 0 ||
+      ownershipPercentage > 100
+    ) {
+      return {
+        success: false,
+        message: "Ownership percentage must be between 0 and 100.",
+        status: 400,
       };
     }
 
     const payload = {
       ownerProfileId,
-      ...(Number.isFinite(ownershipPercentage) && ownershipPercentage > 0
-        ? { ownershipPercentage }
-        : { ownershipPercentage: 100 }),
+      ownershipPercentage,
     };
 
     const cookieStore = await cookies();
     const tokenVal = cookieStore.get("token")?.value;
     const response = await safeFetch(
-      `https://services.xpacy.com/api/v1/properties/${encodeURIComponent(id)}/owners`,
+      `https://services.xpacy.com/api/v1/properties/${encodeURIComponent(cleanPropertyId)}/owners`,
       {
         method: "POST",
         headers: {
@@ -6126,6 +6422,7 @@ export async function assignOwnerToProperty(id, data) {
           Accept: "application/json",
         },
         body: JSON.stringify(payload),
+        cache: "no-store",
       }
     );
 
@@ -6137,19 +6434,26 @@ export async function assignOwnerToProperty(id, data) {
     }
 
     if (!response.ok) {
+      const errorMessage = Array.isArray(resData?.message)
+        ? resData.message.join(", ")
+        : resData?.message ||
+          resData?.error ||
+          `Failed to assign owner (${response.status}).`;
       return {
         success: false,
-        message:
-          resData?.message ||
-          resData?.error ||
-          `Failed to assign owner (${response.status}).`,
+        message: errorMessage,
         status: response.status,
       };
     }
 
-    revalidatePath(`/dashboard/admin/properties/${id}`);
-    revalidatePath(`/dashboard/property-owner/properties/${id}`);
-    revalidatePath(`/dashboard/property-manager/properties/${id}`);
+    for (const base of [
+      "/dashboard/admin",
+      "/dashboard/facility-manager",
+      "/dashboard/property-owner",
+      "/dashboard/property-manager",
+    ]) {
+      revalidatePath(`${base}/properties/${cleanPropertyId}`);
+    }
 
     return {
       success: true,
@@ -6166,54 +6470,295 @@ export async function assignOwnerToProperty(id, data) {
 
 
 
-export async function createNotification(data){
+const NOTIFICATION_CHANNELS = ["EMAIL", "SMS", "PUSH", "IN_APP"];
+const NOTIFICATION_PRIORITIES = ["LOW", "NORMAL", "HIGH", "URGENT"];
 
-  const payload = {
-  "channel": data.channel,
-  "title": data.title,
-  "message": data.message,
-  "data": data.data,
-  "priority": data.priority,
-  "userIds": [data.user_id],
-  "broadcast": data.broadcast,
-  "scheduledAt": data.scheduledAt,
-  "expiresAt": data.expiresAt
-}
-  const cookieStore = await cookies();
-  const token = cookieStore.get("token");
-  const response = await safeFetch(`https://services.xpacy.com/api/v1/notifications
-`, {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${token?.value}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify(payload)
-  });
-  return response.json();
+function revalidateNotificationPaths() {
+  for (const path of [
+    "/dashboard/admin/notifications",
+    "/dashboard/facility-manager/notifications",
+    "/dashboard/property-manager/notifications",
+    "/dashboard/property-owner/notifications",
+    "/dashboard/user/notifications",
+  ]) {
+    revalidatePath(path);
+  }
 }
 
-export async function sedBroadcast(data){
+export async function createNotification(data) {
+  try {
+    const channel = String(data?.channel || "IN_APP").trim().toUpperCase();
+    const title = String(data?.title || "").trim();
+    const message = String(data?.message || "").trim();
+    const priority = String(data?.priority || "NORMAL").trim().toUpperCase();
 
-  const payload ={
-  "title": data.title,
-  "message": data.message,
-  "channel": data.channel,
-  "priority": data.priority,
-  "data": data.data
+    if (!NOTIFICATION_CHANNELS.includes(channel)) {
+      return {
+        success: false,
+        message: "Channel must be one of EMAIL, SMS, PUSH, or IN_APP.",
+        status: 400,
+      };
+    }
+    if (!title) {
+      return {
+        success: false,
+        message: "Notification title is required.",
+        status: 400,
+      };
+    }
+    if (!message) {
+      return {
+        success: false,
+        message: "Notification message is required.",
+        status: 400,
+      };
+    }
+    if (!NOTIFICATION_PRIORITIES.includes(priority)) {
+      return {
+        success: false,
+        message: "Priority must be one of LOW, NORMAL, HIGH, or URGENT.",
+        status: 400,
+      };
+    }
+
+    const rawUserIds = Array.isArray(data?.userIds)
+      ? data.userIds
+      : data?.user_id
+        ? [data.user_id]
+        : [];
+    const userIds = Array.from(
+      new Set(rawUserIds.map((id) => String(id || "").trim()).filter(Boolean))
+    );
+
+    const hasBroadcast = typeof data?.broadcast === "boolean";
+    const broadcast = hasBroadcast ? data.broadcast : undefined;
+
+    if (!broadcast && userIds.length === 0) {
+      return {
+        success: false,
+        message: "Select at least one user or enable broadcast.",
+        status: 400,
+      };
+    }
+
+    let scheduledAt;
+    if (data?.scheduledAt) {
+      const parsed = new Date(data.scheduledAt);
+      if (Number.isNaN(parsed.getTime())) {
+        return {
+          success: false,
+          message: "Invalid scheduledAt date-time.",
+          status: 400,
+        };
+      }
+      scheduledAt = parsed.toISOString();
+    }
+
+    let expiresAt;
+    if (data?.expiresAt) {
+      const parsed = new Date(data.expiresAt);
+      if (Number.isNaN(parsed.getTime())) {
+        return {
+          success: false,
+          message: "Invalid expiresAt date-time.",
+          status: 400,
+        };
+      }
+      expiresAt = parsed.toISOString();
+    }
+
+    if (scheduledAt && expiresAt && new Date(expiresAt) <= new Date(scheduledAt)) {
+      return {
+        success: false,
+        message: "expiresAt must be after scheduledAt.",
+        status: 400,
+      };
+    }
+
+    const plainData =
+      data?.data && typeof data.data === "object" && !Array.isArray(data.data)
+        ? data.data
+        : undefined;
+
+    const payload = {
+      channel,
+      title,
+      message,
+      priority,
+      ...(plainData ? { data: plainData } : {}),
+      ...(userIds.length > 0 && !broadcast ? { userIds } : {}),
+      ...(broadcast !== undefined ? { broadcast } : {}),
+      ...(scheduledAt ? { scheduledAt } : {}),
+      ...(expiresAt ? { expiresAt } : {}),
+    };
+
+    const cookieStore = await cookies();
+    const tokenVal = cookieStore.get("token")?.value;
+    if (!tokenVal) {
+      return {
+        success: false,
+        message: "Please log in to create a notification.",
+        status: 401,
+      };
+    }
+
+    const response = await safeFetch(
+      "https://services.xpacy.com/api/v1/notifications",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${tokenVal}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(payload),
+        cache: "no-store",
+      }
+    );
+
+    let resData = null;
+    try {
+      resData = await response.json();
+    } catch {
+      resData = { message: response.statusText };
+    }
+
+    if (!response.ok) {
+      const errorMessage = Array.isArray(resData?.message)
+        ? resData.message.join(", ")
+        : resData?.message ||
+          resData?.error ||
+          `Failed to create notification (${response.status}).`;
+      return {
+        success: false,
+        message: errorMessage,
+        status: response.status,
+      };
+    }
+
+    revalidateNotificationPaths();
+    return {
+      success: true,
+      data: resData?.data ?? resData,
+      message: resData?.message || "Notification created successfully!",
+    };
+  } catch (error) {
+    return {
+      success: false,
+      message: error?.message || "Failed to create notification.",
+    };
+  }
 }
-  const cookieStore = await cookies();
-  const token = cookieStore.get("token");
-  const response = await safeFetch(`https://services.xpacy.com/api/v1/notifications/broadcast
-`, {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${token?.value}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify(payload)
-  });
-  return response.json();
+
+export async function sendBulkNotification(data) {
+  try {
+    const channel = String(data?.channel || "IN_APP").trim().toUpperCase();
+    const title = String(data?.title || "").trim();
+    const message = String(data?.message || "").trim();
+    const priority = String(data?.priority || "NORMAL").trim().toUpperCase();
+
+    if (!NOTIFICATION_CHANNELS.includes(channel)) {
+      return {
+        success: false,
+        message: "Channel must be one of EMAIL, SMS, PUSH, or IN_APP.",
+        status: 400,
+      };
+    }
+    if (!title) {
+      return {
+        success: false,
+        message: "Notification title is required.",
+        status: 400,
+      };
+    }
+    if (!message) {
+      return {
+        success: false,
+        message: "Notification message is required.",
+        status: 400,
+      };
+    }
+    if (!NOTIFICATION_PRIORITIES.includes(priority)) {
+      return {
+        success: false,
+        message: "Priority must be one of LOW, NORMAL, HIGH, or URGENT.",
+        status: 400,
+      };
+    }
+
+    const plainData =
+      data?.data && typeof data.data === "object" && !Array.isArray(data.data)
+        ? data.data
+        : undefined;
+
+    const payload = {
+      title,
+      message,
+      channel,
+      priority,
+      ...(plainData ? { data: plainData } : {}),
+    };
+
+    const cookieStore = await cookies();
+    const tokenVal = cookieStore.get("token")?.value;
+    if (!tokenVal) {
+      return {
+        success: false,
+        message: "Please log in to send a bulk notification.",
+        status: 401,
+      };
+    }
+
+    const response = await safeFetch(
+      "https://services.xpacy.com/api/v1/notifications/broadcast",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${tokenVal}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(payload),
+        cache: "no-store",
+      }
+    );
+
+    let resData = null;
+    try {
+      resData = await response.json();
+    } catch {
+      resData = { message: response.statusText };
+    }
+
+    if (!response.ok) {
+      const errorMessage = Array.isArray(resData?.message)
+        ? resData.message.join(", ")
+        : resData?.message ||
+          resData?.error ||
+          `Failed to send bulk notification (${response.status}).`;
+      return {
+        success: false,
+        message: errorMessage,
+        status: response.status,
+      };
+    }
+
+    revalidateNotificationPaths();
+    return {
+      success: true,
+      data: resData?.data ?? resData,
+      message: resData?.message || "Bulk notification sent successfully!",
+    };
+  } catch (error) {
+    return {
+      success: false,
+      message: error?.message || "Failed to send bulk notification.",
+    };
+  }
+}
+
+export async function sedBroadcast(data) {
+  return sendBulkNotification(data);
 }
 
 export async function markNotificationRead(id) {

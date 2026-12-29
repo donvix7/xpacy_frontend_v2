@@ -20,6 +20,7 @@ import {
     ImagePlus,
     Pencil,
     ArrowUpRight,
+    Plus,
 } from "lucide-react";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DataTable from "@/app/_components/DataTable";
@@ -160,7 +161,7 @@ export default async function ViewUnitDetailsPage({ params }) {
         id && unitId ? getAllMedia(id, unitId).catch(() => []) : Promise.resolve([]),
         unitId ? getUnitInventory(unitId).catch(() => []) : Promise.resolve([]),
         unitId ? getUnitUtilityReadings(unitId).catch(() => []) : Promise.resolve([]),
-        id ? getListingById(id, token).catch(() => []) : Promise.resolve([]),
+        id ? getListingById(id, token, { includeAllStatuses: true }).catch(() => []) : Promise.resolve([]),
     ]);
 
     if (unitRes.status === "fulfilled") {
@@ -336,12 +337,29 @@ export default async function ViewUnitDetailsPage({ params }) {
             matchedListingsMap.set(listingId, item);
         }
     }
-    const matchedListingIds = Array.from(matchedListingsMap.keys());
-    const viewListingHref =
-        matchedListingIds.length === 1
-            ? `${baseHref}/listings/${encodeURIComponent(matchedListingIds[0])}`
-            : `${baseHref}/listings?unitId=${encodeURIComponent(currentUnitId)}`;
+    const matchedListings = Array.from(matchedListingsMap.values());
+    const statusRank = (listing) => {
+        const st = String(listing?.status || "").trim().toUpperCase();
+        if (st === "PUBLISHED" || st === "ACTIVE") return 0;
+        if (st === "DRAFT") return 1;
+        if (st === "PAUSED") return 2;
+        return 3;
+    };
+    const primaryListing =
+        [...matchedListings].sort((a, b) => statusRank(a) - statusRank(b))[0] ||
+        null;
+    const primaryListingId = String(
+        primaryListing?.id || primaryListing?._id || ""
+    ).trim();
     const returnTo = `${baseHref}/units/${encodeURIComponent(currentUnitId)}`;
+    const hasUnitListing = Boolean(primaryListingId);
+    const listingActionHref = hasUnitListing
+        ? `${baseHref}/listings/${encodeURIComponent(primaryListingId)}`
+        : `/admin/add-new-listing?propertyId=${encodeURIComponent(
+              id
+          )}&unitId=${encodeURIComponent(
+              currentUnitId
+          )}&returnTo=${encodeURIComponent(returnTo)}`;
     const addMediaHref = `/admin/add-new-media?propertyId=${encodeURIComponent(
         id
     )}&unitId=${encodeURIComponent(currentUnitId)}&returnTo=${encodeURIComponent(
@@ -385,11 +403,20 @@ export default async function ViewUnitDetailsPage({ params }) {
                             canManage
                         />
                         <Link
-                            href={viewListingHref}
+                            href={listingActionHref}
                             className="inline-flex items-center gap-2 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-[12.5px] font-semibold text-white backdrop-blur-xs transition-colors hover:bg-white/20"
                         >
-                            <Tag className="h-3.5 w-3.5" aria-hidden="true" />
-                            View listing
+                            {hasUnitListing ? (
+                                <>
+                                    <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+                                    View listing
+                                </>
+                            ) : (
+                                <>
+                                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                    Add listing for this unit
+                                </>
+                            )}
                         </Link>
                         <UnitVideoModalButton
                             unitId={currentUnitId}
