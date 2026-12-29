@@ -1,23 +1,22 @@
+import { toNotificationList } from "../_lib/notification-utils";
+import NotificationsListClient from "./NotificationsListClient";
 
-import NotificationItem from "./NotificationItem";
-import EmptyState from "./EmptyState";
+export default async function NotificationList({
+  notifications,
+  limit,
+  showFilters = true,
+  compact = false,
+}) {
+  const list = toNotificationList(notifications);
+  const items = typeof limit === "number" ? list.slice(0, limit) : list;
+  const isLimited = typeof limit === "number";
 
-export default async function NotificationList({ notifications, limit }) {
-    const list = Array.isArray(notifications) ? notifications : [];
-    if (list.length <= 0) {
-        return (
-            <EmptyState message={"Oops!... You do not have any notification yet."} />
-        );
-    }
-    const items = typeof limit === "number" ? list.slice(0, limit) : list;
-    return (
-        <ul className="flex flex-col gap-6 ">
-            {items.map((notification, index) => (
-                <NotificationItem
-                    notification={notification}
-                    key={notification?.id || notification?._id || index}
-                />
-            ))}
-        </ul>
-    );
+  return (
+    <NotificationsListClient
+      notifications={items}
+      showFilters={showFilters && !isLimited}
+      compact={compact || isLimited}
+      emptyMessage="Oops!... You do not have any notification yet."
+    />
+  );
 }

@@ -616,7 +616,11 @@ export default async function Page() {
                     tone="slate"
                     action={<ViewAll href="/dashboard/admin/notifications" />}
                 >
-                    <AdminNotificationList notifications={slicedNotifications} />
+                    <AdminNotificationList
+                        notifications={slicedNotifications}
+                        showFilters={false}
+                        compact
+                    />
                 </OverviewPanel>
             </div>
         </div>

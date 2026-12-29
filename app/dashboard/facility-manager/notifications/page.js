@@ -9,25 +9,10 @@ import {
 import { cookies } from "next/headers";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
-
-function toList(payload) {
-  if (Array.isArray(payload)) return payload;
-  if (Array.isArray(payload?.notifications)) return payload.notifications;
-  if (Array.isArray(payload?.items)) return payload.items;
-  if (Array.isArray(payload?.data)) return payload.data;
-  if (Array.isArray(payload?.data?.notifications)) return payload.data.notifications;
-  return [];
-}
-
-const isRead = (n) =>
-  !!(
-    n?.readAt ||
-    n?.read_at ||
-    n?.isRead ||
-    n?.is_read ||
-    n?.read ||
-    String(n?.status || "").toUpperCase() === "READ"
-  );
+import {
+  isNotificationRead,
+  toNotificationList,
+} from "@/app/_lib/notification-utils";
 
 export default async function Page() {
   const cookieStore = await cookies();
@@ -40,17 +25,17 @@ export default async function Page() {
   const notifications =
     results[0].status === "fulfilled" ? results[0].value : [];
   const unreadCountResult = results[1];
-  const list = toList(notifications);
+  const list = toNotificationList(notifications);
 
   // ---- Hero stats ----------------------------------------------------------
   const total = list.length;
-  const localUnread = list.filter((n) => !isRead(n)).length;
+  const localUnread = list.filter((n) => !isNotificationRead(n)).length;
   const unread =
     unreadCountResult.status === "fulfilled" &&
     typeof unreadCountResult.value === "number"
       ? unreadCountResult.value
       : localUnread;
-  const read = list.filter((n) => isRead(n)).length;
+  const read = list.filter((n) => isNotificationRead(n)).length;
   const types = new Set(
     list.map((n) => n?.type || n?.channel || n?.notification_type).filter(Boolean)
   ).size;

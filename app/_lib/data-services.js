@@ -212,6 +212,7 @@ function unwrapBlogArray(payload) {
   if (Array.isArray(payload?.data?.blogs)) return payload.data.blogs;
   if (Array.isArray(payload?.data?.items)) return payload.data.items;
   if (Array.isArray(payload?.data?.records)) return payload.data.records;
+  if (Array.isArray(payload?.data?.data)) return payload.data.data;
   if (Array.isArray(payload?.blogs)) return payload.blogs;
   if (Array.isArray(payload?.items)) return payload.items;
   if (Array.isArray(payload?.records)) return payload.records;
@@ -277,11 +278,11 @@ export async function getBlogs() {
     return [];
   }
 }
-export async function getAdminBlogs() {
-  const token = await getRawToken();
+export async function getAllBlogs(passedToken) {
+  const token = await getRawToken(passedToken);
   try {
     const response = await safeFetch(
-      `https://services.xpacy.com/api/v1/admin/blogs?page=1&limit=20&sortBy=createdAt&sortOrder=desc`,
+      "https://services.xpacy.com/api/v1/admin/blogs?page=1&limit=20&sortBy=createdAt&sortOrder=desc",
       {
         method: "GET",
         headers: {
@@ -291,13 +292,17 @@ export async function getAdminBlogs() {
         cache: "no-store",
       }
     );
-    await ensureApiSuccess(response, "getAdminBlogs");
-    const {data}  = await response.json();
+    await ensureApiSuccess(response, "getAllBlogs");
+    const json = await response.json().catch(() => null);
 
-    return data || [];
+    return unwrapBlogArray(json);
   } catch (error) {
-    throw toDataServiceError(error, "getAdminBlogs");
+    throw toDataServiceError(error, "getAllBlogs");
   }
+}
+
+export async function getAdminBlogs(passedToken) {
+  return getAllBlogs(passedToken);
 }
 
 export async function getBlog(idOrSlug) {

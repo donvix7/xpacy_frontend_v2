@@ -2,6 +2,7 @@ export const publicNavigationLinks = [
   { label: "Stays", href: "/?type=shortlet", matchType: "shortlet" },
   { label: "Long stays", href: "/?type=rent", matchType: "rent" },
   { label: "Buy", href: "/?type=buy", matchType: "buy" },
+  { label: "Blogs", href: "/blogs" },
 ];
 
 export const serviceNavigationItems = [

@@ -4,30 +4,14 @@ import {
 } from "@/app/_lib/data-services";
 import MarkAllNotificationsReadButton from "@/app/_components/MarkAllNotificationsReadButton";
 import MobileDashboardHeader from "@/app/_components/MobileDashboardHeader";
-import MobileNotificationItem from "@/app/_components/MobileNotificationItem";
 import NotificationList from "@/app/_components/NotificationList";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
-
-function toList(payload) {
-  if (Array.isArray(payload)) return payload;
-  if (Array.isArray(payload?.notifications)) return payload.notifications;
-  if (Array.isArray(payload?.items)) return payload.items;
-  if (Array.isArray(payload?.data)) return payload.data;
-  if (Array.isArray(payload?.data?.notifications)) return payload.data.notifications;
-  return [];
-}
-
-const isRead = (n) =>
-  !!(
-    n?.readAt ||
-    n?.read_at ||
-    n?.isRead ||
-    n?.is_read ||
-    n?.read ||
-    String(n?.status || "").toUpperCase() === "READ"
-  );
+import {
+  isNotificationRead,
+  toNotificationList,
+} from "@/app/_lib/notification-utils";
 
 export default async function Page() {
   const results = await Promise.allSettled([
@@ -37,17 +21,17 @@ export default async function Page() {
   const dataErrorMessages = getSettledErrorMessages(results.slice(0, 1));
   const notifications = results[0].status === "fulfilled" ? results[0].value : [];
   const unreadCountResult = results[1];
-  const list = toList(notifications);
+  const list = toNotificationList(notifications);
 
   // ---- Hero stats ----------------------------------------------------------
   const total = list.length;
-  const localUnread = list.filter((n) => !isRead(n)).length;
+  const localUnread = list.filter((n) => !isNotificationRead(n)).length;
   const unread =
     unreadCountResult.status === "fulfilled" &&
     typeof unreadCountResult.value === "number"
       ? unreadCountResult.value
       : localUnread;
-  const read = list.filter((n) => isRead(n)).length;
+  const read = list.filter((n) => isNotificationRead(n)).length;
   const types = new Set(
     list.map((n) => n?.type || n?.channel || n?.notification_type).filter(Boolean)
   ).size;
@@ -115,15 +99,10 @@ export default async function Page() {
         </div>
       </section>
 
-      {/* ---------- Notification table (large screens) ---------- */}
+      {/* ---------- Notification list ---------- */}
       <DashboardGridItem title="Notifications">
         <NotificationList notifications={notifications} />
       </DashboardGridItem>
-
-      {/* ---------- Notification list (small screens) ---------- */}
-      {list.map((notification, i) => (
-        <MobileNotificationItem notification={notification} key={i} />
-      ))}
     </div>
   );
 }

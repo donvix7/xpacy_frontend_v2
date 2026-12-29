@@ -3,7 +3,7 @@ import AdminBlogSlugSearch from "@/app/_components/blogs/AdminBlogSlugSearch";
 import HeroBand from "@/app/_components/HeroBand";
 import { Plus } from "lucide-react";
 import Link from "next/link";
-import { getAdminBlogs } from "@/app/_lib/data-services";
+import { getAllBlogs } from "@/app/_lib/data-services";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
@@ -15,6 +15,9 @@ function unwrapBlogs(payload) {
   if (Array.isArray(payload?.items)) return payload.items;
   if (Array.isArray(payload?.data)) return payload.data;
   if (Array.isArray(payload?.data?.blogs)) return payload.data.blogs;
+  if (Array.isArray(payload?.data?.items)) return payload.data.items;
+  if (Array.isArray(payload?.data?.records)) return payload.data.records;
+  if (Array.isArray(payload?.data?.data)) return payload.data.data;
   return [];
 }
 
@@ -29,7 +32,7 @@ function getBlogStatus(blog) {
 
 export default async function Page({ searchParams: searchParamsPromise }) {
   const searchParams = await searchParamsPromise;
-  const results = await Promise.allSettled([getAdminBlogs()]);
+  const results = await Promise.allSettled([getAllBlogs()]);
   const dataErrorMessages = getSettledErrorMessages(results);
   const blogs = unwrapBlogs(
     results[0].status === "fulfilled" ? results[0].value : null

@@ -1,26 +1,21 @@
 import { FaEnvelope, FaEnvelopeOpen } from "react-icons/fa";
 import { Inbox, Mail, MailOpen, TrendingUp } from "lucide-react";
 import { getUnreadNotificationsCount } from "../_lib/data-services";
+import {
+    isNotificationRead,
+    toNotificationList,
+} from "../_lib/notification-utils";
 
 export default async function AdminNotificationsSummary({
     notifications,
     unreadCount,
 }) {
-    const notifList = Array.isArray(notifications)
-        ? notifications
-        : Array.isArray(notifications?.data)
-          ? notifications.data
-          : Array.isArray(notifications?.notifications)
-            ? notifications.notifications
-            : [];
+    const notifList = toNotificationList(notifications);
 
     const counts = {
         total: notifList.length,
-        read: notifList.filter((n) => n?.read_at || n?.isRead || n?.is_read)
-            .length,
-        unread: notifList.filter(
-            (n) => !n?.read_at && !n?.isRead && !n?.is_read,
-        ).length,
+        read: notifList.filter((n) => isNotificationRead(n)).length,
+        unread: notifList.filter((n) => !isNotificationRead(n)).length,
     };
 
     const unreadRaw =

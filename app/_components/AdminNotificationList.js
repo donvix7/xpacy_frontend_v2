@@ -1,27 +1,26 @@
 import { cookies } from "next/headers";
-import NotificationItem from "./NotificationItem";
 import { getNotifications } from "../_lib/data-services";
-import EmptyState from "./EmptyState";
+import { toNotificationList } from "../_lib/notification-utils";
+import NotificationsListClient from "./NotificationsListClient";
 
-export default async function AdminNotificationList({ notifications: initialNotifications }){
-        let notifications = initialNotifications;
-        if (!notifications) {
-            const cookieStore = await cookies();
-            const token = cookieStore.get("token");
-            notifications = await getNotifications(token)
-        }
-    return(
-        <ul className="flex flex-col gap-6 ">
-            {
-                notifications?.length > 0 ? (
-                    notifications?.map((notification) => <NotificationItem notification={notification} key={notification?.id}/>)
-                ) : (
-                    <div>
-                        <EmptyState message="No Notifications Yet"/>
-                    </div>
-                )
-            }
-            
-        </ul>
-    )
+export default async function AdminNotificationList({
+  notifications: initialNotifications,
+  showFilters = true,
+  compact = false,
+}) {
+  let notifications = initialNotifications;
+  if (!notifications) {
+    const cookieStore = await cookies();
+    const token = cookieStore.get("token");
+    notifications = await getNotifications(token);
+  }
+
+  return (
+    <NotificationsListClient
+      notifications={toNotificationList(notifications)}
+      showFilters={showFilters}
+      compact={compact}
+      emptyMessage="No notifications yet."
+    />
+  );
 }

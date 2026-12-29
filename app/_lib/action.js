@@ -6786,24 +6786,31 @@ export async function markNotificationRead(id) {
   }
 
   try {
-    const response = await safeFetch(
-      `https://services.xpacy.com/api/v1/notifications/${encodeURIComponent(notificationId)}/read`,
-      {
-        method: "PATCH",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/json",
-        },
-      }
-    );
+    const endpoint = `https://services.xpacy.com/api/v1/notifications/${encodeURIComponent(notificationId)}/read`;
+    const response = await safeFetch(endpoint, {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({}),
+      cache: "no-store",
+    });
     const resData = await response.json().catch(() => null);
     if (!response.ok) {
+      console.error("markNotificationRead failed:", {
+        url: endpoint,
+        status: response.status,
+        notificationId,
+        resData,
+      });
       const message = Array.isArray(resData?.message)
         ? resData.message.join(", ")
         : resData?.message ||
           resData?.error ||
           `Failed to mark notification as read (${response.status}).`;
-      return { success: false, message };
+      return { success: false, status: response.status, message };
     }
 
     revalidateNotificationPaths();
@@ -6833,24 +6840,30 @@ export async function markAllAsRead() {
   }
 
   try {
-    const response = await safeFetch(
-      "https://services.xpacy.com/api/v1/notifications/read-all",
-      {
-        method: "PATCH",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/json",
-        },
-      }
-    );
+    const endpoint = "https://services.xpacy.com/api/v1/notifications/read-all";
+    const response = await safeFetch(endpoint, {
+      method: "PATCH",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({}),
+      cache: "no-store",
+    });
     const resData = await response.json().catch(() => null);
     if (!response.ok) {
+      console.error("markAllAsRead failed:", {
+        url: endpoint,
+        status: response.status,
+        resData,
+      });
       const message = Array.isArray(resData?.message)
         ? resData.message.join(", ")
         : resData?.message ||
           resData?.error ||
           `Failed to mark all notifications as read (${response.status}).`;
-      return { success: false, message };
+      return { success: false, status: response.status, message };
     }
 
     revalidateNotificationPaths();

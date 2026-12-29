@@ -1,4 +1,3 @@
-import { getBlogs } from "@/app/_lib/data-services";
 import BlogCard from "../BlogCard";
 
 export default async function AdminBlogsList({ blogs = [], filter = "all", search = "" }) {

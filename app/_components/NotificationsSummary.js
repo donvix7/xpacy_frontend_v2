@@ -1,23 +1,28 @@
 import { FaBell } from "react-icons/fa";
 import Link from "next/link";
 import { format, isToday, isYesterday, isThisWeek } from "date-fns";
-import { ArrowUpRight, Check, CheckCheck, Inbox } from "lucide-react";
+import {
+    ArrowUpRight,
+    AtSign,
+    Bell,
+    Check,
+    CheckCheck,
+    Inbox,
+    Mail,
+    Smartphone,
+} from "lucide-react";
 
-const isUnread = (note) =>
-    !note?.read &&
-    !note?.is_read &&
-    !note?.isRead &&
-    !note?.read_at &&
-    !note?.readAt &&
-    !note?.seen &&
-    String(note?.status || "").toUpperCase() !== "READ";
+import {
+    getNotificationChannel,
+    getNotificationPriority,
+    isNotificationRead,
+    parseNotificationDate,
+} from "../_lib/notification-utils";
 
-const parseDate = (note) => {
-    const raw = note?.createdAt || note?.date || note?.created_at;
-    if (!raw) return null;
-    const d = new Date(raw);
-    return Number.isNaN(d.getTime()) ? null : d;
-};
+const isUnread = (note) => !isNotificationRead(note);
+
+const parseDate = (note) =>
+    parseNotificationDate(note?.createdAt || note?.date || note?.created_at);
 
 const groupLabel = (date) => {
     if (!date) return "Earlier";
@@ -103,16 +108,49 @@ export default function NotificationsSummary({
 
                                                 <div className="min-w-0 flex-1">
                                                     <div className="flex items-baseline justify-between gap-3">
-                                                        <p
-                                                            className={`min-w-0 truncate text-[12.5px] leading-snug ${
-                                                                unread
-                                                                    ? "font-semibold text-ink"
-                                                                    : "font-normal text-gray-700"
-                                                            }`}
-                                                        >
-                                                            {note.title ||
-                                                                "Notification"}
-                                                        </p>
+                                                        <div className="flex min-w-0 items-center gap-1.5">
+                                                            <p
+                                                                className={`min-w-0 truncate text-[12.5px] leading-snug ${
+                                                                    unread
+                                                                        ? "font-semibold text-ink"
+                                                                        : "font-normal text-gray-700"
+                                                                }`}
+                                                            >
+                                                                {note.title ||
+                                                                    "Notification"}
+                                                            </p>
+                                                            {(() => {
+                                                                const ch = getNotificationChannel(note);
+                                                                if (!ch) return null;
+                                                                const Icon =
+                                                                    ch.key === "EMAIL"
+                                                                        ? AtSign
+                                                                        : ch.key === "SMS"
+                                                                          ? Mail
+                                                                          : ch.key === "PUSH"
+                                                                            ? Bell
+                                                                            : Smartphone;
+                                                                return (
+                                                                    <span
+                                                                        title={ch.label}
+                                                                        aria-label={ch.label}
+                                                                        className={`hidden h-5 w-5 shrink-0 items-center justify-center rounded-full border sm:inline-flex ${ch.badge}`}
+                                                                    >
+                                                                        <Icon className="h-3 w-3" aria-hidden="true" />
+                                                                    </span>
+                                                                );
+                                                            })()}
+                                                            {(() => {
+                                                                const pr = getNotificationPriority(note);
+                                                                return pr && (pr.key === "URGENT" || pr.key === "HIGH") ? (
+                                                                    <span
+                                                                        className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[9.5px] font-semibold ${pr.badge}`}
+                                                                    >
+                                                                        {pr.label}
+                                                                    </span>
+                                                                ) : null;
+                                                            })()}
+                                                        </div>
                                                         <time className="shrink-0 text-[10.5px] font-normal tabular-nums text-gray-400">
                                                             {parsedDate
                                                                 ? format(

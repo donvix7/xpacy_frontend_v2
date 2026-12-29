@@ -9,16 +9,10 @@ import {
 import { cookies } from "next/headers";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
-
-const isRead = (n) =>
-    !!(
-        n?.readAt ||
-        n?.read_at ||
-        n?.isRead ||
-        n?.is_read ||
-        n?.read ||
-        String(n?.status || "").toUpperCase() === "READ"
-    );
+import {
+    isNotificationRead,
+    toNotificationList,
+} from "@/app/_lib/notification-utils";
 
 export default async function Page() {
     const cookieStore = await cookies();
@@ -30,11 +24,11 @@ export default async function Page() {
     const dataErrorMessages = getSettledErrorMessages(results.slice(0, 1));
     const notifications =
         results[0].status === "fulfilled" ? results[0].value || [] : [];
-    const list = Array.isArray(notifications) ? notifications : [];
+    const list = toNotificationList(notifications);
     const unreadCount =
         results[1].status === "fulfilled" && typeof results[1].value === "number"
             ? results[1].value
-            : list.filter((n) => !isRead(n)).length;
+            : list.filter((n) => !isNotificationRead(n)).length;
 
     return (
         <div className="p-2 flex flex-col gap-8">
