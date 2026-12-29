@@ -1,8 +1,13 @@
 import AdminNotificationList from "@/app/_components/AdminNotificationList";
 import AdminNotificationActions from "@/app/_components/AdminNotificationActions";
+import MarkAllNotificationsReadButton from "@/app/_components/MarkAllNotificationsReadButton";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import AdminNotificationsSummary from "@/app/_components/AdminNotificationsSummary";
-import { getAllUsers, getNotifications } from "@/app/_lib/data-services";
+import {
+  getAllUsers,
+  getNotifications,
+  getUnreadNotificationsCount,
+} from "@/app/_lib/data-services";
 import { cookies } from "next/headers";
 import { Bell } from "lucide-react";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
@@ -22,11 +27,13 @@ export default async function Page() {
   const token = cookieStore.get("token");
   const results = await Promise.allSettled([
     getNotifications(token),
+    getUnreadNotificationsCount(token),
     getAllUsers(token).catch(() => []),
   ]);
   const dataErrorMessages = getSettledErrorMessages(results.slice(0, 1));
   const notifications = results[0].status === "fulfilled" ? results[0].value : null;
-  const usersRaw = results[1].status === "fulfilled" ? results[1].value : [];
+  const unreadCountResult = results[1];
+  const usersRaw = results[2].status === "fulfilled" ? results[2].value : [];
   const usersList = Array.isArray(usersRaw)
     ? usersRaw
     : Array.isArray(usersRaw?.users)
@@ -47,8 +54,13 @@ export default async function Page() {
       String(n?.status || "").toUpperCase() === "READ"
     );
   const total = list.length;
-  const unread = list.filter((n) => !isRead(n)).length;
-  const read = total - unread;
+  const localUnread = list.filter((n) => !isRead(n)).length;
+  const unread =
+    unreadCountResult.status === "fulfilled" &&
+    typeof unreadCountResult.value === "number"
+      ? unreadCountResult.value
+      : localUnread;
+  const read = list.filter((n) => isRead(n)).length;
   const types = new Set(
     list.map((n) => n?.type || n?.channel || n?.notification_type).filter(Boolean)
   ).size;
@@ -109,6 +121,7 @@ export default async function Page() {
           </dl>
 
           <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-4">
+            <MarkAllNotificationsReadButton unreadCount={unread} variant="hero" />
             <AdminNotificationActions users={usersList} />
           </div>
         </div>

@@ -1,4 +1,8 @@
-import { getNotifications } from "@/app/_lib/data-services";
+import {
+  getNotifications,
+  getUnreadNotificationsCount,
+} from "@/app/_lib/data-services";
+import MarkAllNotificationsReadButton from "@/app/_components/MarkAllNotificationsReadButton";
 import MobileDashboardHeader from "@/app/_components/MobileDashboardHeader";
 import MobileNotificationItem from "@/app/_components/MobileNotificationItem";
 import NotificationList from "@/app/_components/NotificationList";
@@ -26,15 +30,24 @@ const isRead = (n) =>
   );
 
 export default async function Page() {
-  const results = await Promise.allSettled([getNotifications()]);
-  const dataErrorMessages = getSettledErrorMessages(results);
+  const results = await Promise.allSettled([
+    getNotifications(),
+    getUnreadNotificationsCount(),
+  ]);
+  const dataErrorMessages = getSettledErrorMessages(results.slice(0, 1));
   const notifications = results[0].status === "fulfilled" ? results[0].value : [];
+  const unreadCountResult = results[1];
   const list = toList(notifications);
 
   // ---- Hero stats ----------------------------------------------------------
   const total = list.length;
-  const unread = list.filter((n) => !isRead(n)).length;
-  const read = total - unread;
+  const localUnread = list.filter((n) => !isRead(n)).length;
+  const unread =
+    unreadCountResult.status === "fulfilled" &&
+    typeof unreadCountResult.value === "number"
+      ? unreadCountResult.value
+      : localUnread;
+  const read = list.filter((n) => isRead(n)).length;
   const types = new Set(
     list.map((n) => n?.type || n?.channel || n?.notification_type).filter(Boolean)
   ).size;
@@ -95,6 +108,10 @@ export default async function Page() {
               </div>
             ))}
           </dl>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-4">
+            <MarkAllNotificationsReadButton unreadCount={unread} variant="hero" />
+          </div>
         </div>
       </section>
 

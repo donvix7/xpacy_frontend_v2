@@ -465,20 +465,38 @@ export async function getUnreadNotificationsCount(passedToken) {
   if (!token) return 0;
   try {
     const response = await safeFetch(
-      `${SERVICE_URL}/notifications/unread-count`,
+      "https://services.xpacy.com/api/v1/notifications/unread-count",
       {
         method: "GET",
-        headers: { Authorization: `Bearer ${token}` },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        },
+        cache: "no-store",
       }
     );
     await logApiFailure(response, "getUnreadNotificationsCount");
     if (!response.ok) return 0;
-    const resData = await response.json();
-    if (typeof resData?.data === "number") return resData.data;
-    if (typeof resData?.data?.count === "number") return resData.data.count;
-    if (typeof resData?.count === "number") return resData.count;
-    if (typeof resData?.unreadCount === "number") return resData.unreadCount;
-    if (typeof resData === "number") return resData;
+    const resData = await response.json().catch(() => null);
+    const candidates = [
+      resData,
+      resData?.data,
+      resData?.count,
+      resData?.unreadCount,
+      resData?.unread,
+      resData?.data?.count,
+      resData?.data?.unreadCount,
+      resData?.data?.unread,
+    ];
+    for (const candidate of candidates) {
+      if (typeof candidate === "number" && Number.isFinite(candidate)) {
+        return candidate;
+      }
+      if (typeof candidate === "string" && candidate.trim() !== "") {
+        const parsed = Number(candidate);
+        if (Number.isFinite(parsed)) return parsed;
+      }
+    }
     return 0;
   } catch (error) {
     console.warn("Error fetching unread notifications count:", error);

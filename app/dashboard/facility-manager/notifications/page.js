@@ -1,7 +1,11 @@
 import AdminNotificationList from "@/app/_components/AdminNotificationList";
+import MarkAllNotificationsReadButton from "@/app/_components/MarkAllNotificationsReadButton";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import AdminNotificationsSummary from "@/app/_components/AdminNotificationsSummary";
-import { getNotifications } from "@/app/_lib/data-services";
+import {
+  getNotifications,
+  getUnreadNotificationsCount,
+} from "@/app/_lib/data-services";
 import { cookies } from "next/headers";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
@@ -28,16 +32,25 @@ const isRead = (n) =>
 export default async function Page() {
   const cookieStore = await cookies();
   const token = cookieStore.get("token");
-  const results = await Promise.allSettled([getNotifications(token)]);
-  const dataErrorMessages = getSettledErrorMessages(results);
+  const results = await Promise.allSettled([
+    getNotifications(token),
+    getUnreadNotificationsCount(token),
+  ]);
+  const dataErrorMessages = getSettledErrorMessages(results.slice(0, 1));
   const notifications =
     results[0].status === "fulfilled" ? results[0].value : [];
+  const unreadCountResult = results[1];
   const list = toList(notifications);
 
   // ---- Hero stats ----------------------------------------------------------
   const total = list.length;
-  const unread = list.filter((n) => !isRead(n)).length;
-  const read = total - unread;
+  const localUnread = list.filter((n) => !isRead(n)).length;
+  const unread =
+    unreadCountResult.status === "fulfilled" &&
+    typeof unreadCountResult.value === "number"
+      ? unreadCountResult.value
+      : localUnread;
+  const read = list.filter((n) => isRead(n)).length;
   const types = new Set(
     list.map((n) => n?.type || n?.channel || n?.notification_type).filter(Boolean)
   ).size;
@@ -98,6 +111,10 @@ export default async function Page() {
               </div>
             ))}
           </dl>
+
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-white/10 pt-4">
+            <MarkAllNotificationsReadButton unreadCount={unread} variant="hero" />
+          </div>
         </div>
       </section>
 

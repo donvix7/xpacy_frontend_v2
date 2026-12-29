@@ -6475,10 +6475,16 @@ const NOTIFICATION_PRIORITIES = ["LOW", "NORMAL", "HIGH", "URGENT"];
 
 function revalidateNotificationPaths() {
   for (const path of [
+    "/dashboard/admin",
     "/dashboard/admin/notifications",
+    "/dashboard/facility-manager/overview",
     "/dashboard/facility-manager/notifications",
+    "/dashboard/property-manager/overview",
     "/dashboard/property-manager/notifications",
+    "/dashboard/property-owner",
+    "/dashboard/property-owner/overview",
     "/dashboard/property-owner/notifications",
+    "/dashboard/user",
     "/dashboard/user/notifications",
   ]) {
     revalidatePath(path);
@@ -6762,41 +6768,103 @@ export async function sedBroadcast(data) {
 }
 
 export async function markNotificationRead(id) {
+  const notificationId = String(id || "").trim();
+  if (!notificationId) {
+    return {
+      success: false,
+      message: "Notification ID is required.",
+    };
+  }
+
   const cookieStore = await cookies();
-  const token = cookieStore.get("token");
-  if (!token?.value) return;
+  const token = cookieStore.get("token")?.value;
+  if (!token) {
+    return {
+      success: false,
+      message: "Please log in to update notifications.",
+    };
+  }
+
   try {
-    const response = await safeFetch(`https://services.xpacy.com/api/v1/notifications/${id}/read`, {
-      method: "PATCH",
-      headers: {
-        "Authorization": `Bearer ${token?.value}`,
+    const response = await safeFetch(
+      `https://services.xpacy.com/api/v1/notifications/${encodeURIComponent(notificationId)}/read`,
+      {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        },
       }
-    });
-    const { data } = await response.json();
-    revalidatePath("/dashboard/user/notifications");
-    return data;
+    );
+    const resData = await response.json().catch(() => null);
+    if (!response.ok) {
+      const message = Array.isArray(resData?.message)
+        ? resData.message.join(", ")
+        : resData?.message ||
+          resData?.error ||
+          `Failed to mark notification as read (${response.status}).`;
+      return { success: false, message };
+    }
+
+    revalidateNotificationPaths();
+    return {
+      success: true,
+      data: resData?.data ?? resData,
+      message: resData?.message || "Notification marked as read.",
+    };
   } catch (error) {
     console.warn("Error marking notification as read:", error);
+    return {
+      success: false,
+      message: error?.message || "Failed to mark notification as read.",
+    };
   }
 }
 
 
 export async function markAllAsRead() {
   const cookieStore = await cookies();
-  const token = cookieStore.get("token");
-  if (!token?.value) return [];
+  const token = cookieStore.get("token")?.value;
+  if (!token) {
+    return {
+      success: false,
+      message: "Please log in to update notifications.",
+    };
+  }
+
   try {
-    const response = await safeFetch(`https://services.xpacy.com/api/v1/notifications/read-all`, {
-      method: "PATCH",
-      headers: {
-        "Authorization": `Bearer ${token?.value}`,
+    const response = await safeFetch(
+      "https://services.xpacy.com/api/v1/notifications/read-all",
+      {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        },
       }
-    });
-    const { data } = await response.json();
-    revalidatePath("/dashboard/user/notifications");
-    return data;
+    );
+    const resData = await response.json().catch(() => null);
+    if (!response.ok) {
+      const message = Array.isArray(resData?.message)
+        ? resData.message.join(", ")
+        : resData?.message ||
+          resData?.error ||
+          `Failed to mark all notifications as read (${response.status}).`;
+      return { success: false, message };
+    }
+
+    revalidateNotificationPaths();
+    return {
+      success: true,
+      data: resData?.data ?? resData,
+      message: resData?.message || "All notifications marked as read.",
+    };
   } catch (error) {
     console.warn("Error marking all notifications as read:", error);
+    return {
+      success: false,
+      message: error?.message || "Failed to mark all notifications as read.",
+    };
   }
 }
 

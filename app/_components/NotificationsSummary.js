@@ -1,7 +1,7 @@
 import { FaBell } from "react-icons/fa";
 import Link from "next/link";
 import { format, isToday, isYesterday, isThisWeek } from "date-fns";
-import { ArrowUpRight, Inbox } from "lucide-react";
+import { ArrowUpRight, Check, CheckCheck, Inbox } from "lucide-react";
 
 const isUnread = (note) =>
     !note?.read &&
@@ -88,15 +88,18 @@ export default function NotificationsSummary({
                                                 }
                                                 className="flex items-start gap-3 rounded-md px-2 py-2.5 -mx-1 transition-colors hover:bg-gray-50/80"
                                             >
-                                                {/* Unread indicator — thin bar, not a dot */}
-                                                <span
-                                                    className={`mt-1.5 h-1 w-1 shrink-0 rounded-full transition-colors ${
-                                                        unread
-                                                            ? "bg-primary-600"
-                                                            : "bg-transparent"
-                                                    }`}
-                                                    aria-hidden="true"
-                                                />
+                                                {/* Read/Unread indicator */}
+                                                {unread ? (
+                                                    <Check
+                                                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gray-400"
+                                                        aria-label="Unread"
+                                                    />
+                                                ) : (
+                                                    <CheckCheck
+                                                        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600"
+                                                        aria-label="Read"
+                                                    />
+                                                )}
 
                                                 <div className="min-w-0 flex-1">
                                                     <div className="flex items-baseline justify-between gap-3">
