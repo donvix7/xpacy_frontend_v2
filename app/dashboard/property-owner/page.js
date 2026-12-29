@@ -3,7 +3,7 @@ import {
   getPropertyOwnerBookings,
   getPropertyOwnerServices,
   getPropertyOwnerProfile,
-  getUserNotifications,
+  getNotifications,
   getPropertyOwnerInvoices,
   getOwnerDashboard,
 } from "@/app/_lib/data-services";
@@ -39,7 +39,7 @@ export default async function Page() {
     Promise.allSettled([
       getPropertyOwnerProfile(token),
       getPropertyOwnerBookings(token),
-      getUserNotifications(token),
+      getNotifications(token),
       getOwnerDashboard(organizationId),
     ]),
     fetchScopedDashboardProperties(selectedOrgId),

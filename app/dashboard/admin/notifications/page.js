@@ -2,7 +2,7 @@ import AdminNotificationList from "@/app/_components/AdminNotificationList";
 import AdminNotificationActions from "@/app/_components/AdminNotificationActions";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import AdminNotificationsSummary from "@/app/_components/AdminNotificationsSummary";
-import { getAllUsers, getUserNotifications } from "@/app/_lib/data-services";
+import { getAllUsers, getNotifications } from "@/app/_lib/data-services";
 import { cookies } from "next/headers";
 import { Bell } from "lucide-react";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
@@ -21,7 +21,7 @@ export default async function Page() {
   const cookieStore = await cookies();
   const token = cookieStore.get("token");
   const results = await Promise.allSettled([
-    getUserNotifications(token),
+    getNotifications(token),
     getAllUsers(token).catch(() => []),
   ]);
   const dataErrorMessages = getSettledErrorMessages(results.slice(0, 1));
@@ -37,10 +37,21 @@ export default async function Page() {
   const list = toList(notifications);
 
   // ---- Hero stats ----------------------------------------------------------
+  const isRead = (n) =>
+    !!(
+      n?.readAt ||
+      n?.read_at ||
+      n?.isRead ||
+      n?.is_read ||
+      n?.read ||
+      String(n?.status || "").toUpperCase() === "READ"
+    );
   const total = list.length;
-  const unread = list.filter((n) => !n.read_at && !n.is_read).length;
+  const unread = list.filter((n) => !isRead(n)).length;
   const read = total - unread;
-  const types = new Set(list.map((n) => n.type).filter(Boolean)).size;
+  const types = new Set(
+    list.map((n) => n?.type || n?.channel || n?.notification_type).filter(Boolean)
+  ).size;
 
   const heroStats = [
     { label: "Notifications", value: total, hint: "All messages" },

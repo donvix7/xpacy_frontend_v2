@@ -6,7 +6,7 @@ import {
   getTenantDashboard,
   getMyBookings,
   getInvoiceList,
-  getUserNotifications,
+  getNotifications,
   getUserProfile,
 } from "@/app/_lib/data-services";
 import BookedServiceList from "@/app/_components/BookedServicesList";
@@ -30,7 +30,7 @@ export default async function Page() {
     getTenantDashboard(),
     getMyBookings(),
     getInvoiceList(),
-    getUserNotifications(),
+    getNotifications(),
     getUserProfile(),
   ]);
   const dataErrorMessages = getSettledErrorMessages(results);
@@ -191,7 +191,7 @@ export default async function Page() {
           title="Notifications"
           viewAllLink="/dashboard/user/notifications"
         >
-          <NotificationList notifications={notifications} />
+          <NotificationList notifications={notifications} limit={3} />
         </DashboardGridItem>
 
         <DashboardGridItem

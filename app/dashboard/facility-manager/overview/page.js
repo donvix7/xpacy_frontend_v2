@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Plus, Wrench } from "lucide-react";
 import {
     getPropertyOwnerBookings,
-    getUserNotifications,
+    getNotifications,
     getPropertyOwnerInvoices,
     getManagerDashboard,
     getUserProfile,
@@ -43,7 +43,7 @@ export default async function Page() {
         Promise.allSettled([
             getUserProfile(token),
             getPropertyOwnerBookings(token),
-            getUserNotifications(token),
+            getNotifications(token),
             getPropertyOwnerInvoices(token),
             getManagerDashboard(organizationId),
         ]),

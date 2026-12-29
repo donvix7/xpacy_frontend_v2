@@ -4,14 +4,26 @@ import { format, isToday, isYesterday, isThisWeek } from "date-fns";
 import { ArrowUpRight, Inbox } from "lucide-react";
 
 const isUnread = (note) =>
-    !note.read && !note.is_read && !note.read_at && !note.seen;
+    !note?.read &&
+    !note?.is_read &&
+    !note?.isRead &&
+    !note?.read_at &&
+    !note?.readAt &&
+    !note?.seen &&
+    String(note?.status || "").toUpperCase() !== "READ";
 
-const groupLabel = (dateStr) => {
-    if (!dateStr) return "Earlier";
-    const d = new Date(dateStr);
-    if (isToday(d)) return "Today";
-    if (isYesterday(d)) return "Yesterday";
-    if (isThisWeek(d)) return "This week";
+const parseDate = (note) => {
+    const raw = note?.createdAt || note?.date || note?.created_at;
+    if (!raw) return null;
+    const d = new Date(raw);
+    return Number.isNaN(d.getTime()) ? null : d;
+};
+
+const groupLabel = (date) => {
+    if (!date) return "Earlier";
+    if (isToday(date)) return "Today";
+    if (isYesterday(date)) return "Yesterday";
+    if (isThisWeek(date)) return "This week";
     return "Earlier";
 };
 
@@ -28,7 +40,7 @@ export default function NotificationsSummary({
     const unreadCount = list.filter(isUnread).length;
 
     const grouped = recent.reduce((acc, note) => {
-        const key = groupLabel(note.createdAt);
+        const key = groupLabel(parseDate(note));
         (acc[key] ||= []).push(note);
         return acc;
     }, {});
@@ -62,6 +74,7 @@ export default function NotificationsSummary({
                             <ul className="flex flex-col">
                                 {grouped[groupKey].map((note, index) => {
                                     const unread = isUnread(note);
+                                    const parsedDate = parseDate(note);
                                     return (
                                         <li
                                             key={note.id || note._id || index}
@@ -98,11 +111,9 @@ export default function NotificationsSummary({
                                                                 "Notification"}
                                                         </p>
                                                         <time className="shrink-0 text-[10.5px] font-normal tabular-nums text-gray-400">
-                                                            {note.createdAt
+                                                            {parsedDate
                                                                 ? format(
-                                                                      new Date(
-                                                                          note.createdAt,
-                                                                      ),
+                                                                      parsedDate,
                                                                       "HH:mm",
                                                                   )
                                                                 : ""}

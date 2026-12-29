@@ -485,36 +485,43 @@ export async function getUnreadNotificationsCount(passedToken) {
     return 0;
   }
 }
-export async function getUserNotifications() {
-    const cookieStore = await cookies();
-    const token = cookieStore.get("token");
-    if (!token?.value) return [];
-    try {
-        const response = await safeFetch(
-            `https://services.xpacy.com/api/v1/notifications?page=1&limit=20&sortBy=createdAt&sortOrder=desc`,
-            {
-                method: "GET",
-                headers: {
-                    Authorization: `Bearer ${token.value}`,
-                },
-                cache: "no-store",
-            }
-        );
-        await logApiFailure(response, "getUserNotifications");
-        if (!response.ok) return [];
-        const json = await response.json();
+export async function getNotifications(passedToken) {
+  const token = await getRawToken(passedToken);
+  if (!token) return [];
+  try {
+    const response = await safeFetch(
+      "https://services.xpacy.com/api/v1/notifications?page=1&limit=20&sortBy=createdAt&sortOrder=desc",
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: "application/json",
+        },
+        cache: "no-store",
+      }
+    );
+    await logApiFailure(response, "getNotifications");
+    if (!response.ok) return [];
+    const json = await response.json().catch(() => null);
 
-        // Normalize common API envelope shapes
-        if (Array.isArray(json)) return json;
-        if (Array.isArray(json?.data)) return json.data;
-        if (Array.isArray(json?.notifications)) return json.notifications;
-        if (Array.isArray(json?.data?.notifications)) return json.data.notifications;
+    // Normalize common API envelope shapes
+    if (Array.isArray(json)) return json;
+    if (Array.isArray(json?.data)) return json.data;
+    if (Array.isArray(json?.items)) return json.items;
+    if (Array.isArray(json?.notifications)) return json.notifications;
+    if (Array.isArray(json?.data?.items)) return json.data.items;
+    if (Array.isArray(json?.data?.notifications)) return json.data.notifications;
+    if (Array.isArray(json?.data?.data)) return json.data.data;
 
-        return [];
-    } catch (error) {
-        console.warn("Error fetching user notifications:", error);
-        return [];
-    }
+    return [];
+  } catch (error) {
+    console.warn("Error fetching notifications:", error);
+    return [];
+  }
+}
+
+export async function getUserNotifications(passedToken) {
+  return getNotifications(passedToken);
 }
 
 export async function getBookedServices() {
@@ -3094,25 +3101,7 @@ export async function getPropertyOwnerInvoices(token) {
 }
 
 export async function getPropertyOwnerNotifications(token) {
-  const raw = await getRawToken(token);
-  if (!raw) return [];
-  try {
-    const organizationId = await getActiveOrganizationId();
-    const query = organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : "";
-    const response = await safeFetch(`${url}/notification/fetch-notifications${query}`, {
-      next: { tags: ["property-owner-notifications"] },
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${raw}`,
-        "Content-type": "application/json",
-      },
-    });
-    await ensureApiSuccess(response, "getPropertyOwnerNotifications");
-    const { data } = await response.json();
-    return data || [];
-  } catch (error) {
-    throw toDataServiceError(error, "getPropertyOwnerNotifications");
-  }
+  return getNotifications(token);
 }
 
 export async function getOwnerProperties(token) {

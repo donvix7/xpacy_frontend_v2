@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-    getUserNotifications,
+    getNotifications,
     getUserProfile,
     getAllAdminOrganization,
     getAllUsers,
@@ -97,7 +97,7 @@ export default async function Page() {
         getUserProfile(),
         getAllAdminOrganization(),
         getAllUsers(),
-        getUserNotifications(),
+        getNotifications(),
         getAccountSubscriptions(),
         getSubscriptionPlans(),
     ]);

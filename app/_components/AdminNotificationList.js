@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import NotificationItem from "./NotificationItem";
-import { getUserNotifications } from "../_lib/data-services";
+import { getNotifications } from "../_lib/data-services";
 import EmptyState from "./EmptyState";
 
 export default async function AdminNotificationList({ notifications: initialNotifications }){
@@ -8,7 +8,7 @@ export default async function AdminNotificationList({ notifications: initialNoti
         if (!notifications) {
             const cookieStore = await cookies();
             const token = cookieStore.get("token");
-            notifications = await getUserNotifications(token)
+            notifications = await getNotifications(token)
         }
     return(
         <ul className="flex flex-col gap-6 ">

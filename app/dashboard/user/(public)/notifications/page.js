@@ -1,4 +1,4 @@
-import { getUserNotifications } from "@/app/_lib/data-services";
+import { getNotifications } from "@/app/_lib/data-services";
 import MobileDashboardHeader from "@/app/_components/MobileDashboardHeader";
 import MobileNotificationItem from "@/app/_components/MobileNotificationItem";
 import NotificationList from "@/app/_components/NotificationList";
@@ -15,10 +15,18 @@ function toList(payload) {
   return [];
 }
 
-const isRead = (n) => !!(n?.read_at || n?.is_read || n?.read);
+const isRead = (n) =>
+  !!(
+    n?.readAt ||
+    n?.read_at ||
+    n?.isRead ||
+    n?.is_read ||
+    n?.read ||
+    String(n?.status || "").toUpperCase() === "READ"
+  );
 
 export default async function Page() {
-  const results = await Promise.allSettled([getUserNotifications()]);
+  const results = await Promise.allSettled([getNotifications()]);
   const dataErrorMessages = getSettledErrorMessages(results);
   const notifications = results[0].status === "fulfilled" ? results[0].value : [];
   const list = toList(notifications);
@@ -27,7 +35,9 @@ export default async function Page() {
   const total = list.length;
   const unread = list.filter((n) => !isRead(n)).length;
   const read = total - unread;
-  const types = new Set(list.map((n) => n.type).filter(Boolean)).size;
+  const types = new Set(
+    list.map((n) => n?.type || n?.channel || n?.notification_type).filter(Boolean)
+  ).size;
 
   const heroStats = [
     { label: "Notifications", value: total, hint: "All messages" },

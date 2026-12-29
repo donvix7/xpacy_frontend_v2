@@ -1,7 +1,7 @@
 import AdminNotificationList from "@/app/_components/AdminNotificationList";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import AdminNotificationsSummary from "@/app/_components/AdminNotificationsSummary";
-import { getUserNotifications } from "@/app/_lib/data-services";
+import { getNotifications } from "@/app/_lib/data-services";
 import { cookies } from "next/headers";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
@@ -9,7 +9,7 @@ import { getSettledErrorMessages } from "@/app/_lib/api-error";
 export default async function Page() {
     const cookieStore = await cookies();
     const token = cookieStore.get("token");
-    const results = await Promise.allSettled([getUserNotifications(token)]);
+    const results = await Promise.allSettled([getNotifications(token)]);
     const dataErrorMessages = getSettledErrorMessages(results);
     const notifications = results[0].status === "fulfilled" ? results[0].value || [] : [];
 
