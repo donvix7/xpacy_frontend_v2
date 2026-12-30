@@ -15,7 +15,7 @@ import {
 } from "@/app/_lib/public-navigation";
 
 
-export default function MobileNav({ children, isSidebar = false, role = "user", isOrganizationAdmin = false, isLoggedIn = false }) {
+export default function MobileNav({ children, isSidebar = false, role = "user", isOrganizationAdmin = false, isLoggedIn = false, unreadNotificationsCount = 0 }) {
     const pathname = usePathname();
     const searchParams = useSearchParams();
     const orgId = searchParams.get("organizationId");
@@ -23,17 +23,22 @@ export default function MobileNav({ children, isSidebar = false, role = "user", 
     const links = getPublicNavigationLinks(orgId, isLoggedIn);
     const serviceItems = getServiceNavigationItems(orgId);
     const businessHref = getBusinessHref(orgId);
+    const hasUnread = isSidebar && Number(unreadNotificationsCount) > 0;
 
     return (
         <NavMenu>
             <NavMenu.Open>
-                <MobileNavBtns />
+                <MobileNavBtns hasUnread={hasUnread} />
             </NavMenu.Open>
             <NavMenu.Window isSidebar={isSidebar}>
                 {
                     isSidebar ?
                         (
-                            <MobileSideBarWindow role={role} isOrganizationAdmin={isOrganizationAdmin} />
+                            <MobileSideBarWindow
+                                role={role}
+                                isOrganizationAdmin={isOrganizationAdmin}
+                                unreadNotificationsCount={unreadNotificationsCount}
+                            />
                         ) :
                         (
                             <MainAppWindow
@@ -53,7 +58,7 @@ export default function MobileNav({ children, isSidebar = false, role = "user", 
     )
 }
 
-const MobileNavBtns = ({ isOpen, open }) => {
+const MobileNavBtns = ({ isOpen, open, hasUnread = false }) => {
     return (
         <>
             {isOpen ? (
@@ -72,9 +77,15 @@ const MobileNavBtns = ({ isOpen, open }) => {
                     onClick={open}
                     aria-label="Open menu"
                     aria-expanded={isOpen}
-                    className="grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-lg border border-line bg-card text-ink transition-colors hover:bg-soft text-xl lg:hidden"
+                    className="relative grid h-10 w-10 shrink-0 cursor-pointer place-items-center rounded-lg border border-line bg-card text-ink transition-colors hover:bg-soft text-xl lg:hidden"
                 >
                     <FaBarsStaggered />
+                    {hasUnread ? (
+                        <span
+                            aria-hidden="true"
+                            className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-red-500 ring-2 ring-card"
+                        />
+                    ) : null}
                 </button>
             )}
         </>
@@ -152,7 +163,7 @@ const MainAppWindow = ({
 };
 
 
-const MobileSideBarWindow = ({ role, isOrganizationAdmin, close, isVisible = false }) => {
+const MobileSideBarWindow = ({ role, isOrganizationAdmin, unreadNotificationsCount = 0, close, isVisible = false }) => {
     return (
         <aside
             onClick={(e) => e.stopPropagation()}
@@ -183,6 +194,7 @@ const MobileSideBarWindow = ({ role, isOrganizationAdmin, close, isVisible = fal
                 <SidebarNav
                     role={role}
                     isOrganizationAdmin={isOrganizationAdmin}
+                    unreadNotificationsCount={unreadNotificationsCount}
                     onNavigate={close}
                 />
             </div>

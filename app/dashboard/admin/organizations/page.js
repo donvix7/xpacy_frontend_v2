@@ -118,7 +118,7 @@ export default async function Page() {
 
             {/* ---------- List ---------- */}
             <DashboardGridItem title={`Organizations (${organizations.length})`}>
-                <AdminOrganizationsList organizations={organizations} />
+                <AdminOrganizationsList organizations={organizations} allowDelete />
             </DashboardGridItem>
         </div>
     );

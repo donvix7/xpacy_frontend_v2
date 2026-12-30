@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -9,12 +9,23 @@ import {
   CreditCard,
   Eye,
   Layers,
+  Pencil,
   Receipt,
+  Search,
+  X,
 } from "lucide-react";
 import DataTable from "./DataTable";
 import Modal from "./Modal";
 import StatusChips from "./StatusChips";
 import TableItemOptionsMenu from "./TableItemOptionsMenu";
+import UpdateSubscriptionPaymentModal from "./UpdateSubscriptionPaymentModal";
+
+const STATUS_FILTERS = [
+  { key: "ALL", label: "All" },
+  { key: "SUCCESSFUL", label: "Successful" },
+  { key: "PENDING", label: "Pending" },
+  { key: "FAILED", label: "Failed" },
+];
 
 function formatCurrency(amount, currency = "NGN") {
   if (amount === undefined || amount === null || amount === "") return "—";
@@ -29,6 +40,12 @@ function formatCurrency(amount, currency = "NGN") {
   } catch {
     return `${currency || "NGN"} ${num.toLocaleString()}`;
   }
+}
+
+function formatLimit(value) {
+  if (value === null || value === undefined || value === "") return "Unlimited";
+  const num = Number(value);
+  return Number.isFinite(num) ? num.toLocaleString() : String(value);
 }
 
 function formatDate(value) {
@@ -69,6 +86,52 @@ function formatPayerLabel(initiatedBy) {
 
 export default function AdminPaymentsTable({ payments = [] }) {
   const [previewPayment, setPreviewPayment] = useState(null);
+  const [editingPayment, setEditingPayment] = useState(null);
+  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const statusCounts = useMemo(() => {
+    const counts = { ALL: payments.length, SUCCESSFUL: 0, PENDING: 0, FAILED: 0 };
+    for (const row of payments) {
+      const key = String(row?._status || "").toUpperCase();
+      if (key in counts) counts[key] += 1;
+    }
+    return counts;
+  }, [payments]);
+
+  const filteredPayments = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return payments.filter((row) => {
+      if (statusFilter !== "ALL" && row?._status !== statusFilter) {
+        return false;
+      }
+      if (q) {
+        const haystack = [
+          row?._planName,
+          row?._planSlug,
+          row?._planType,
+          row?._interval,
+          row?._rawStatus,
+          row?.id,
+          row?.reference,
+          row?.transactionRef,
+          row?._amount,
+        ]
+          .filter((v) => v !== null && v !== undefined && v !== "")
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [payments, statusFilter, searchQuery]);
+
+  const hasActiveFilters = statusFilter !== "ALL" || searchQuery.trim() !== "";
+
+  const clearFilters = () => {
+    setStatusFilter("ALL");
+    setSearchQuery("");
+  };
 
   const columns = [
     {
@@ -91,19 +154,72 @@ export default function AdminPaymentsTable({ payments = [] }) {
       ),
     },
     {
-      heading: "Date",
+      heading: "Amount",
       render: (row) => (
-        <span className="whitespace-nowrap font-mono text-xs text-mute">
-          {formatDate(row._paidAt)}
+        <div className="space-y-0.5 whitespace-nowrap">
+          <p className="font-mono text-sm font-semibold text-ink tabular-nums">
+            {formatCurrency(row._amount, row._currency)}
+          </p>
+          <p className="text-[11px] text-mute">{titleCase(row._interval)}</p>
+        </div>
+      ),
+    },
+    {
+      heading: "Orgs",
+      align: "center",
+      render: (row) => (
+        <span className="font-mono text-xs font-semibold text-ink tabular-nums">
+          {formatLimit(row._maxOrganizations)}
         </span>
       ),
+    },
+    {
+      heading: "Properties",
+      align: "center",
+      render: (row) => (
+        <span className="font-mono text-xs font-semibold text-ink tabular-nums">
+          {formatLimit(row._maxProperties)}
+        </span>
+      ),
+    },
+    {
+      heading: "Buildings",
+      align: "center",
+      render: (row) => (
+        <span className="font-mono text-xs font-semibold text-ink tabular-nums">
+          {formatLimit(row._maxBuildings)}
+        </span>
+      ),
+    },
+    {
+      heading: "Units",
+      align: "center",
+      render: (row) => (
+        <span className="font-mono text-xs font-semibold text-ink tabular-nums">
+          {formatLimit(row._maxUnits)}
+        </span>
+      ),
+    },
+    {
+      heading: "Period / Date",
+      render: (row) => {
+        const endDate = row?.endDate || row?.subscription?.endDate || null;
+        return (
+          <div className="space-y-0.5 whitespace-nowrap">
+            <p className="font-mono text-xs text-ink">{formatDate(row._paidAt)}</p>
+            {endDate ? (
+              <p className="text-[11px] text-mute">Ends {formatDate(endDate)}</p>
+            ) : null}
+          </div>
+        );
+      },
     },
     {
       heading: "Status",
       center: true,
       render: (row) => (
         <div className="flex justify-center">
-          <StatusChips status={String(row._rawStatus || "active").toLowerCase()} />
+          <StatusChips status={String(row._rawStatus || "pending").toLowerCase()} />
         </div>
       ),
     },
@@ -121,6 +237,11 @@ export default function AdminPaymentsTable({ payments = [] }) {
                 onClick: () => setPreviewPayment(row),
               },
               {
+                label: "Update payment",
+                icon: <Pencil className="h-4 w-4" aria-hidden="true" />,
+                onClick: () => setEditingPayment(row),
+              },
+              {
                 label: "View payment",
                 icon: <ArrowUpRight className="h-4 w-4" aria-hidden="true" />,
                 href: getPaymentDetailsHref(row),
@@ -135,28 +256,105 @@ export default function AdminPaymentsTable({ payments = [] }) {
   const previewHref = previewPayment ? getPaymentDetailsHref(previewPayment) : "#";
   const previewEndDate =
     previewPayment?.endDate || previewPayment?.subscription?.endDate || null;
+  const previewCreatedAt = previewPayment?.createdAt || null;
   const previewPayer = formatPayerLabel(previewPayment?.initiatedBy);
-  const hasMetadata = Boolean(
-    previewPayment &&
-      (previewPayment.reference ||
-        previewPayment.transactionRef ||
-        previewPayment.channel ||
-        previewPayer ||
-        previewEndDate ||
-        previewPayment.notes)
-  );
 
   return (
-    <>
-      <DataTable
-        data={payments}
-        columns={columns}
-        rowKey={(row) => row._rowKey}
-        showPagination={payments.length > 10}
-        pageSize={10}
-        className="p-0! border-none shadow-none"
-      />
+    <div className="space-y-4">
+      {/* Filter Toolbar */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {STATUS_FILTERS.map((opt) => {
+            const active = statusFilter === opt.key;
+            return (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setStatusFilter(opt.key)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-medium transition-colors ${
+                  active
+                    ? "border-primary bg-primary text-white"
+                    : "border-line bg-white text-mute hover:border-gray-300 hover:text-ink"
+                }`}
+              >
+                <span>{opt.label}</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums ${
+                    active ? "bg-white/20 text-white" : "bg-soft text-mute"
+                  }`}
+                >
+                  {statusCounts[opt.key] ?? 0}
+                </span>
+              </button>
+            );
+          })}
 
+          {hasActiveFilters ? (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-mute transition-colors hover:bg-soft hover:text-ink"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              Clear filters
+            </button>
+          ) : null}
+        </div>
+
+        <div className="relative w-full lg:w-72">
+          <Search
+            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-mute"
+            aria-hidden="true"
+          />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search plan, ref, status..."
+            aria-label="Search payments"
+            className="w-full rounded-lg border border-line bg-white py-2 pl-9 pr-8 text-[13px] text-ink placeholder:text-mute focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+          />
+          {searchQuery ? (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-mute hover:text-ink"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Table / Empty Filter State */}
+      {filteredPayments.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-line bg-white px-4 py-10 text-center">
+          <p className="text-sm font-medium text-mute">
+            No payments match your current filters.
+          </p>
+          {hasActiveFilters ? (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink transition-colors hover:bg-soft"
+            >
+              Clear filters
+            </button>
+          ) : null}
+        </div>
+      ) : (
+        <DataTable
+          data={filteredPayments}
+          columns={columns}
+          rowKey={(row) => row._rowKey}
+          showPagination={filteredPayments.length > 10}
+          pageSize={10}
+          className="p-0! border-none shadow-none"
+        />
+      )}
+
+      {/* Preview Modal */}
       <Modal.Window
         open={Boolean(previewPayment)}
         onClose={() => setPreviewPayment(null)}
@@ -176,7 +374,7 @@ export default function AdminPaymentsTable({ payments = [] }) {
                     {previewPayment._planName}
                   </h3>
                   <StatusChips
-                    status={String(previewPayment._rawStatus || "active").toLowerCase()}
+                    status={String(previewPayment._rawStatus || "pending").toLowerCase()}
                   />
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-mute">
@@ -263,89 +461,101 @@ export default function AdminPaymentsTable({ payments = [] }) {
                   <div className="flex items-center justify-between gap-4">
                     <dt className="text-mute">Organizations</dt>
                     <dd className="font-mono font-semibold text-ink">
-                      {previewPayment._maxOrganizations ?? 0}
+                      {formatLimit(previewPayment._maxOrganizations)}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-4">
                     <dt className="text-mute">Properties</dt>
                     <dd className="font-mono font-semibold text-ink">
-                      {previewPayment._maxProperties ?? 0}
+                      {formatLimit(previewPayment._maxProperties)}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-4">
                     <dt className="text-mute">Buildings</dt>
                     <dd className="font-mono font-semibold text-ink">
-                      {previewPayment._maxBuildings ?? 0}
+                      {formatLimit(previewPayment._maxBuildings)}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-4">
                     <dt className="text-mute">Units</dt>
                     <dd className="font-mono font-semibold text-ink">
-                      {previewPayment._maxUnits ?? 0}
+                      {formatLimit(previewPayment._maxUnits)}
                     </dd>
                   </div>
                 </dl>
               </div>
 
               {/* Payment Metadata */}
-              {hasMetadata && (
-                <div className="space-y-3 rounded-xl border border-line bg-soft/40 p-4">
-                  <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-mute">
-                    <Receipt className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                    <span>Payment Metadata</span>
-                  </div>
-                  <dl className="space-y-2.5">
-                    {previewPayment.reference ? (
-                      <div className="flex items-start justify-between gap-4">
-                        <dt className="shrink-0 text-mute">Reference</dt>
-                        <dd className="break-all text-right font-mono font-medium text-ink">
-                          {previewPayment.reference}
-                        </dd>
-                      </div>
-                    ) : null}
-                    {previewPayment.transactionRef ? (
-                      <div className="flex items-start justify-between gap-4">
-                        <dt className="shrink-0 text-mute">Transaction Ref</dt>
-                        <dd className="break-all text-right font-mono font-medium text-ink">
-                          {previewPayment.transactionRef}
-                        </dd>
-                      </div>
-                    ) : null}
-                    {previewPayment.channel ? (
-                      <div className="flex items-center justify-between gap-4">
-                        <dt className="text-mute">Channel</dt>
-                        <dd className="font-medium capitalize text-ink">
-                          {previewPayment.channel}
-                        </dd>
-                      </div>
-                    ) : null}
-                    {previewPayer ? (
-                      <div className="flex items-start justify-between gap-4">
-                        <dt className="shrink-0 text-mute">Initiated By</dt>
-                        <dd className="text-right font-medium text-ink">
-                          {previewPayer}
-                        </dd>
-                      </div>
-                    ) : null}
-                    {previewEndDate ? (
-                      <div className="flex items-center justify-between gap-4">
-                        <dt className="text-mute">Subscription End Date</dt>
-                        <dd className="font-mono font-medium text-ink">
-                          {formatDate(previewEndDate)}
-                        </dd>
-                      </div>
-                    ) : null}
-                    {previewPayment.notes ? (
-                      <div className="space-y-1 border-t border-line pt-2.5">
-                        <dt className="text-mute">Notes</dt>
-                        <dd className="leading-relaxed text-ink">
-                          {previewPayment.notes}
-                        </dd>
-                      </div>
-                    ) : null}
-                  </dl>
+              <div className="space-y-3 rounded-xl border border-line bg-soft/40 p-4">
+                <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-mute">
+                  <Receipt className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  <span>Payment Details &amp; Timeline</span>
                 </div>
-              )}
+                <dl className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-4">
+                    <dt className="text-mute">Paid Date</dt>
+                    <dd className="font-mono font-medium text-ink">
+                      {formatDate(previewPayment._paidAt)}
+                    </dd>
+                  </div>
+                  {previewCreatedAt ? (
+                    <div className="flex items-center justify-between gap-4">
+                      <dt className="text-mute">Created</dt>
+                      <dd className="font-mono font-medium text-ink">
+                        {formatDate(previewCreatedAt)}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {previewEndDate ? (
+                    <div className="flex items-center justify-between gap-4">
+                      <dt className="text-mute">End Date</dt>
+                      <dd className="font-mono font-medium text-ink">
+                        {formatDate(previewEndDate)}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {previewPayment.reference ? (
+                    <div className="flex items-start justify-between gap-4">
+                      <dt className="shrink-0 text-mute">Reference</dt>
+                      <dd className="break-all text-right font-mono font-medium text-ink">
+                        {previewPayment.reference}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {previewPayment.transactionRef ? (
+                    <div className="flex items-start justify-between gap-4">
+                      <dt className="shrink-0 text-mute">Transaction Ref</dt>
+                      <dd className="break-all text-right font-mono font-medium text-ink">
+                        {previewPayment.transactionRef}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {previewPayment.channel ? (
+                    <div className="flex items-center justify-between gap-4">
+                      <dt className="text-mute">Channel</dt>
+                      <dd className="font-medium capitalize text-ink">
+                        {previewPayment.channel}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {previewPayer ? (
+                    <div className="flex items-start justify-between gap-4">
+                      <dt className="shrink-0 text-mute">Initiated By</dt>
+                      <dd className="text-right font-medium text-ink">
+                        {previewPayer}
+                      </dd>
+                    </div>
+                  ) : null}
+                  {previewPayment.notes ? (
+                    <div className="space-y-1 border-t border-line pt-2.5">
+                      <dt className="text-mute">Notes</dt>
+                      <dd className="leading-relaxed text-ink">
+                        {previewPayment.notes}
+                      </dd>
+                    </div>
+                  ) : null}
+                </dl>
+              </div>
             </div>
 
             {/* Footer */}
@@ -369,6 +579,12 @@ export default function AdminPaymentsTable({ payments = [] }) {
           </div>
         )}
       </Modal.Window>
-    </>
+
+      <UpdateSubscriptionPaymentModal
+        payment={editingPayment}
+        open={Boolean(editingPayment)}
+        onClose={() => setEditingPayment(null)}
+      />
+    </div>
   );
 }

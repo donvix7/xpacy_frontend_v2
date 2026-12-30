@@ -57,6 +57,8 @@ export default async function Page() {
     const dashboardStats = results[4].status === "fulfilled" ? results[4].value : null;
 
     const properties = propertyData.properties;
+    const ownedProperties = propertyData.activeOwnedProperties;
+    const managedProperties = propertyData.activeManagedProperties;
 
     const seenPropertyIds = new Set();
     const propertyEntries = [];
@@ -150,7 +152,12 @@ export default async function Page() {
         {
             label: "Properties",
             value: stats.totalProperties,
-            hint: "Managed portfolio",
+            hint: `${ownedProperties.length} owned · ${managedProperties.length} managed`,
+        },
+        {
+            label: "Owned Properties",
+            value: ownedProperties.length,
+            hint: "Active properties you own",
         },
         {
             label: "Total Units",
@@ -214,7 +221,7 @@ export default async function Page() {
                         
                     </div>
 
-                    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                         {heroStats.map((stat) => (
                             <div
                                 key={stat.label}
@@ -280,6 +287,16 @@ export default async function Page() {
                         properties={properties}
                         showFilters={false}
                         actionHref="/dashboard/property-manager/properties"
+                    />
+                </DashboardGridItem>
+
+                <DashboardGridItem
+                    title={`Owned Properties (${ownedProperties.length})`}
+                    viewAllLink="/dashboard/property-manager/properties"
+                >
+                    <PropertiesTableList
+                        properties={ownedProperties}
+                        baseUrl="/dashboard/property-manager/properties"
                     />
                 </DashboardGridItem>
 

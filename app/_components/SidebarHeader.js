@@ -14,7 +14,7 @@ import ThemeToggle from "./ThemeToggle";
 import CreateOrganizationButton from "./CreateOrganizationButton";
 import { hasActiveAccountSubscription } from "../_lib/organization-creation";
 
-export default async function SidebarHeader({ role = "user", isOrganizationAdmin = false }) {
+export default async function SidebarHeader({ role = "user", isOrganizationAdmin = false, unreadNotificationsCount = 0 }) {
     const cookieStore = await cookies();
     const organizationRole = cookieStore.get("organizationRole")?.value || "";
     const userFlags = cookieStore.get("userFlags")?.value || "";
@@ -38,7 +38,7 @@ export default async function SidebarHeader({ role = "user", isOrganizationAdmin
         <div className="relative top-0 z-20 flex items-center justify-between gap-3 border-b border-line bg-card px-3 py-3 shadow-[0_1px_2px_rgba(31,58,82,0.05)] md:px-8 lg:py-4">
             <DashboardHeading />
             <Suspense fallback={<div className="h-8 w-8" />}>
-                <MobileNav isSidebar={true} role={activeRole} isOrganizationAdmin={activeOrganizationAdmin} />
+                <MobileNav isSidebar={true} role={activeRole} isOrganizationAdmin={activeOrganizationAdmin} unreadNotificationsCount={unreadNotificationsCount} />
             </Suspense>
             
             <div className="flex gap-2 md:gap-4 items-center relative">

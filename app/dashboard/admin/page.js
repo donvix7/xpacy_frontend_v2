@@ -5,13 +5,11 @@ import {
     getAllAdminOrganization,
     getAllUsers,
     getAccountSubscriptions,
-    getOrganizationIdFromProperty,
     getSubscriptionPlans,
 } from "@/app/_lib/data-services";
 import SummaryCards from "@/app/_components/SummaryCards";
 import OverviewPanel from "@/app/_components/OverviewPanel";
 import HeroBand from "@/app/_components/HeroBand";
-import AdminPropertyList from "@/app/_components/AdminPropertyList";
 import AdminNotificationList from "@/app/_components/AdminNotificationList";
 import {
     ArrowUpRight,
@@ -22,7 +20,6 @@ import {
     CreditCard,
     Layers,
     Plus,
-    UserCircle2,
     Users,
     Wrench,
     Package,
@@ -89,6 +86,16 @@ function unwrapPlans(result) {
     return [];
 }
 
+function getPropertyCount(org) {
+    return Number(
+        org?._count?.properties ??
+            org?.properties?.length ??
+            org?.propertyCount ??
+            org?.propertiesCount ??
+            0
+    );
+}
+
 /* -------------------------------------------------------------------------- */
 /* Page                                                                       */
 /* -------------------------------------------------------------------------- */
@@ -131,6 +138,7 @@ export default async function Page() {
             return organizationsRaw.organizations;
         if (Array.isArray(organizationsRaw?.data?.organizations))
             return organizationsRaw.data.organizations;
+        if (Array.isArray(organizationsRaw?.items)) return organizationsRaw.items;
         if (Array.isArray(organizationsRaw?.data)) return organizationsRaw.data;
         return [];
     })();
@@ -168,10 +176,10 @@ export default async function Page() {
     const paymentCount = subscription?._count?.payments ?? 0;
 
     /* ---------- Properties ---------- */
-    const properties = (organizationsRaw?.properties || []).filter(
-        (property) => !getOrganizationIdFromProperty(property)
+    const totalProperties = organizations.reduce(
+        (sum, org) => sum + getPropertyCount(org),
+        0
     );
-    const totalProperties = properties.length;
 
     /* ---------- Users ---------- */
     const allUsers = Array.isArray(users) ? users : [];
@@ -193,9 +201,6 @@ export default async function Page() {
         ["admin", "superadmin", "super_admin"].includes(
             String(u?.role || "").toLowerCase()
         )
-    );
-    const owners = allUsers.filter(
-        (u) => String(u?.role || "").toLowerCase() === "owner"
     );
 
     /* ---------- Date ---------- */
@@ -241,15 +246,6 @@ export default async function Page() {
             meta: `${admins.length} admin${admins.length === 1 ? "" : "s"}`,
             href: "/dashboard/admin/users",
             cta: "View users",
-        },
-        {
-            label: "Property Owners",
-            value: owners.length,
-            icon: <UserCircle2 className="h-5 w-5 text-sky-600 dark:text-sky-300" />,
-            iconBackground: "bg-sky-50 dark:bg-sky-950/40",
-            accent: "bg-sky-500",
-            href: "/dashboard/admin/users",
-            cta: "View owners",
         },
         {
             label: "Subscription Plans",
@@ -360,28 +356,19 @@ export default async function Page() {
                 stats={heroStats}
             />
 
-            <SummaryCards cards={summaryCards} title={null} />
 
             {/* Sectional grid */}
             <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-                {/* Properties */}
-                <OverviewPanel
-                    className="xl:col-span-8"
-                    title="Property portfolio"
-                    subtitle={`${totalProperties} propert${
-                        totalProperties === 1 ? "y" : "ies"
-                    } under management`}
-                    icon={<Building2 className="h-5 w-5" aria-hidden="true" />}
-                    tone="slate"
-                    action={<ViewAll href="/dashboard/admin/properties" />}
-                    contentClassName="p-3 sm:p-4"
+                <div
+                    className="xl:col-span-7"
                 >
-                    <AdminPropertyList properties={properties.slice(0, 6)} />
-                </OverviewPanel>
+            <SummaryCards cards={summaryCards} title={null} />
+
+                    </div>
 
                 {/* Needs attention */}
                 <OverviewPanel
-                    className="xl:col-span-4"
+                    className="xl:col-span-5"
                     title="Needs your attention"
                     subtitle="Items waiting on a decision"
                     icon={<CircleAlert className="h-5 w-5" aria-hidden="true" />}
@@ -546,19 +533,7 @@ export default async function Page() {
                                                     <span className="truncate text-[13.5px] font-semibold text-ink">
                                                         {p?.name ?? "Untitled plan"}
                                                     </span>
-                                                    {isActive ? (
-                                                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-emerald-700">
-                                                            <CheckCircle2
-                                                                className="h-2.5 w-2.5"
-                                                                aria-hidden="true"
-                                                            />
-                                                            Active
-                                                        </span>
-                                                    ) : (
-                                                        <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-gray-600">
-                                                            Inactive
-                                                        </span>
-                                                    )}
+                                                   
                                                 </div>
                                                 <p className="mt-0.5 truncate text-[11.5px] text-mute">
                                                     {formatPrice(
@@ -573,14 +548,19 @@ export default async function Page() {
                                                     / yr
                                                 </p>
                                             </div>
-                                            {p?.id && (
-                                                <Link
-                                                    href={`/dashboard/admin/subscriptions/${p.id}`}
-                                                    className="shrink-0 text-[11.5px] font-medium text-primary hover:underline"
-                                                >
-                                                    Edit
-                                                </Link>
-                                            )}
+                                          {isActive ? (
+                                                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-emerald-700">
+                                                            <CheckCircle2
+                                                                className="h-2.5 w-2.5"
+                                                                aria-hidden="true"
+                                                            />
+                                                            Active
+                                                        </span>
+                                                    ) : (
+                                                        <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-gray-600">
+                                                            Inactive
+                                                        </span>
+                                                    )}
                                         </div>
 
                                         {p?.maxUnits != null && (

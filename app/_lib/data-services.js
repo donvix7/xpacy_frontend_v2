@@ -726,7 +726,36 @@ export async function getInvoiceList(organizationId, passedToken, limit = 20, pa
 }
 
 export async function getPaymentById(id) {
-  return null
+  const cleanId = String(id || "").trim();
+  if (!cleanId) return null;
+  const token = await getRawToken();
+  try {
+    const response = await safeFetch(
+      `https://services.xpacy.com/api/v1/payments/${encodeURIComponent(cleanId)}`,
+      {
+        method: "GET",
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        cache: "no-store",
+      }
+    );
+    await ensureApiSuccess(response, "getPaymentById");
+    const payload = await safeJson(response);
+    const unwrapped =
+      payload?.data?.payment ??
+      payload?.data ??
+      payload?.payment ??
+      payload;
+    if (!unwrapped || typeof unwrapped !== "object" || Array.isArray(unwrapped)) {
+      return null;
+    }
+    return unwrapped;
+  } catch (error) {
+    throw toDataServiceError(error, "getPaymentById");
+  }
 }
 
 export async function getPaymentsForInvoice(invoiceId) {
@@ -2113,6 +2142,72 @@ export async function getUserById(id) {
  * Property management (organizations)
  * ---------------------------------------------------------------- */
 
+export async function getAllProperties(organizationId, passedToken) {
+  const orgId = String(
+    typeof organizationId === "object" && organizationId !== null
+      ? organizationId.organizationId || ""
+      : organizationId || ""
+  ).trim();
+  if (!orgId) return [];
+  const token = await getRawToken(passedToken);
+  try {
+    const properties = [];
+    const seen = new Set();
+    let totalPages = 1;
+    for (let page = 1; page <= totalPages; page += 1) {
+      const response = await safeFetch(
+        `https://services.xpacy.com/api/v1/properties?organizationId=${encodeURIComponent(orgId)}&page=${page}&limit=20&sortBy=createdAt&sortOrder=desc`,
+        {
+          method: "GET",
+          headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          cache: "no-store",
+        }
+      );
+      await logApiFailure(response, "getAllProperties");
+      if (!response.ok) break;
+      const payload = await response.json().catch(() => null);
+      const pageProperties = Array.isArray(payload)
+        ? payload
+        : Array.isArray(payload?.data)
+          ? payload.data
+          : Array.isArray(payload?.properties)
+            ? payload.properties
+            : Array.isArray(payload?.items)
+              ? payload.items
+              : Array.isArray(payload?.data?.properties)
+                ? payload.data.properties
+                : Array.isArray(payload?.data?.items)
+                  ? payload.data.items
+                  : Array.isArray(payload?.data?.data)
+                    ? payload.data.data
+                    : [];
+      if (pageProperties.length === 0) break;
+      for (const prop of pageProperties) {
+        const id = String(prop?.id ?? prop?._id ?? prop?.propertyId ?? "").trim();
+        if (id) {
+          if (seen.has(id)) continue;
+          seen.add(id);
+        }
+        properties.push(prop);
+      }
+      const meta =
+        payload?.meta ||
+        payload?.pagination ||
+        payload?.data?.meta ||
+        payload?.data?.pagination;
+      totalPages = Math.min(Math.max(page, Number(meta?.totalPages) || 1), 25);
+    }
+    return properties;
+  } catch (err) {
+    console.warn("getAllProperties error:", err);
+    return [];
+  }
+}
+
 export async function getOrganizationProperties(organizationId) {
   if (!organizationId) return [];
   const token = await getRawToken();
@@ -2212,18 +2307,24 @@ export async function getMyProperties(limit = 20) {
   const token = await getRawToken();
   try {
     const response = await safeFetch(
-      `${SERVICE_URL}/me/owned-properties?page=1&limit=${encodeURIComponent(limit)}&sortBy=createdAt&sortOrder=desc`,
+      `${SERVICE_URL}/properties/owned?page=1&limit=${encodeURIComponent(limit)}&sortBy=createdAt&sortOrder=desc`,
       {
         method: "GET",
         headers: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
+        cache: "no-store",
       }
     );
     await ensureApiSuccess(response, "getMyProperties");
-    const { data } = await response.json();
-    return data || [];
+    const payload = await response.json();
+    const data = payload?.data;
+    if (Array.isArray(data)) return data;
+    if (Array.isArray(data?.items)) return data.items;
+    if (Array.isArray(data?.properties)) return data.properties;
+    if (Array.isArray(data?.data)) return data.data;
+    return Array.isArray(payload) ? payload : data || [];
   } catch (err) {
     throw toDataServiceError(err, "getMyProperties");
   }
@@ -2233,18 +2334,24 @@ export async function getManagedProperties(limit = 20) {
   const token = await getRawToken();
   try {
     const response = await safeFetch(
-      `${SERVICE_URL}/me/managed-properties?page=1&limit=${encodeURIComponent(limit)}&sortBy=createdAt&sortOrder=desc`,
+      `${SERVICE_URL}/properties/managed?page=1&limit=${encodeURIComponent(limit)}&sortBy=createdAt&sortOrder=desc`,
       {
         method: "GET",
         headers: {
           Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
+        cache: "no-store",
       }
     );
     await ensureApiSuccess(response, "getManagedProperties");
-    const { data } = await response.json();
-    return data || [];
+    const payload = await response.json();
+    const data = payload?.data;
+    if (Array.isArray(data)) return data;
+    if (Array.isArray(data?.items)) return data.items;
+    if (Array.isArray(data?.properties)) return data.properties;
+    if (Array.isArray(data?.data)) return data.data;
+    return Array.isArray(payload) ? payload : data || [];
   } catch (err) {
     throw toDataServiceError(err, "getManagedProperties");
   }
@@ -3864,21 +3971,24 @@ export async function getAdminVirtualAccountTransactions(id) {
 }
 
 export async function getSubscriptionPayments(params = {}) {
-   const token = await getRawToken();
-   const page = params?.page || 1;
-   const limit = params?.limit || 1000;
-   const sortBy = params?.sortBy || "createdAt";
-   const sortOrder = params?.sortOrder || "desc";
+  const token = await getRawToken();
+  const page = params?.page || 1;
+  const limit = params?.limit || 20;
+  const sortBy = params?.sortBy || "createdAt";
+  const sortOrder = params?.sortOrder || "desc";
   try {
-    const response = await safeFetch(`${SERVICE_URL}/admin/subscription-payments?page=${page}&limit=${limit}&sortBy=${sortBy}&sortOrder=${sortOrder}`,
-    {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      cache: "no-store",
-    });
+    const response = await safeFetch(
+      `https://services.xpacy.com/api/v1/admin/subscription-payments?page=${encodeURIComponent(page)}&limit=${encodeURIComponent(limit)}&sortBy=${encodeURIComponent(sortBy)}&sortOrder=${encodeURIComponent(sortOrder)}`,
+      {
+        method: "GET",
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        cache: "no-store",
+      }
+    );
     await ensureApiSuccess(response, "getSubscriptionPayments");
     const data = await safeJson(response);
     return data || [];
@@ -3888,21 +3998,33 @@ export async function getSubscriptionPayments(params = {}) {
 }
 
 export async function getSubscriptionPaymentById(id) {
-   const token = await getRawToken();
+  const cleanId = String(id || "").trim();
+  if (!cleanId) return null;
+  const token = await getRawToken();
   try {
-    const response = await safeFetch(`https://services.xpacy.com/api/v1/admin/subscription-payments/${id}`,
-    {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      cache: "no-store",
-    });
-    console.log(response)
+    const response = await safeFetch(
+      `https://services.xpacy.com/api/v1/admin/subscription-payments/${encodeURIComponent(cleanId)}`,
+      {
+        method: "GET",
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        cache: "no-store",
+      }
+    );
     await ensureApiSuccess(response, "getSubscriptionPaymentById");
-    const data = await safeJson(response);
-    return data || [];
+    const payload = await safeJson(response);
+    const unwrapped =
+      payload?.data?.payment ??
+      payload?.data ??
+      payload?.payment ??
+      payload;
+    if (!unwrapped || typeof unwrapped !== "object" || Array.isArray(unwrapped)) {
+      return null;
+    }
+    return unwrapped;
   } catch (error) {
     throw toDataServiceError(error, "getSubscriptionPaymentById");
   }

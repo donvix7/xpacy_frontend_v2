@@ -4,10 +4,12 @@ import { useId, useState } from "react";
 import Link from "next/link";
 import { SlOptions } from "react-icons/sl";
 import { FaMapMarkerAlt } from "react-icons/fa";
-import { ArrowUpRight, Building2, Eye } from "lucide-react";
+import { ArrowUpRight, Building2, Eye, Mail, Trash2 } from "lucide-react";
 import StatusChips from "./StatusChips";
 import FilterMenu from "./FilterMenu";
 import Modal from "./Modal";
+import DeleteOrganizationButton from "./DeleteOrganizationButton";
+import { OrganizationContactModal } from "./OrganizationOptionsMenu";
 import {
   DEFAULT_PROPERTY_IMAGE,
   getEntityImageUrl,
@@ -25,7 +27,14 @@ function formatCreatedDate(value) {
   });
 }
 
-function MobileOrganizationMenuPanel({ detailHref, onPreview, onClose }) {
+function MobileOrganizationMenuPanel({
+  detailHref,
+  onPreview,
+  onContact,
+  onDelete,
+  allowDelete,
+  onClose,
+}) {
   return (
     <div className="flex min-w-[190px] flex-col rounded-xl bg-card p-1.5 text-ink">
       <button
@@ -42,13 +51,41 @@ function MobileOrganizationMenuPanel({ detailHref, onPreview, onClose }) {
       <Link
         href={detailHref}
         onClick={() => onClose?.()}
-        className="flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left transition-colors hover:bg-soft"
+        className="flex w-full items-center gap-3 rounded-lg border-b border-line/60 px-3.5 py-2.5 text-left transition-colors hover:bg-soft"
       >
         <ArrowUpRight className="h-4 w-4 shrink-0 text-mute" aria-hidden="true" />
         <span className="text-[13px] font-medium text-ink">
           View organization
         </span>
       </Link>
+      <button
+        type="button"
+        onClick={() => {
+          onClose?.();
+          onContact();
+        }}
+        className={`flex w-full cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5 text-left transition-colors hover:bg-soft ${
+          allowDelete ? "border-b border-line/60" : ""
+        }`}
+      >
+        <Mail className="h-4 w-4 shrink-0 text-mute" aria-hidden="true" />
+        <span className="text-[13px] font-medium text-ink">Contact</span>
+      </button>
+      {allowDelete && (
+        <button
+          type="button"
+          onClick={() => {
+            onClose?.();
+            onDelete();
+          }}
+          className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5 text-left transition-colors hover:bg-red-50 dark:hover:bg-red-950/30"
+        >
+          <Trash2 className="h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
+          <span className="text-[13px] font-medium text-red-600">
+            Delete organization
+          </span>
+        </button>
+      )}
     </div>
   );
 }
@@ -56,8 +93,11 @@ function MobileOrganizationMenuPanel({ detailHref, onPreview, onClose }) {
 export default function MobileOrganizationCard({
   organization,
   basePath = "/dashboard/admin/organizations",
+  allowDelete = false,
 }) {
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const reactId = useId();
 
   const id =
@@ -174,6 +214,9 @@ export default function MobileOrganizationCard({
                 <MobileOrganizationMenuPanel
                   detailHref={detailHref}
                   onPreview={() => setPreviewOpen(true)}
+                  onContact={() => setContactOpen(true)}
+                  onDelete={() => setDeleteOpen(true)}
+                  allowDelete={allowDelete && Boolean(id)}
                 />
               </FilterMenu.Window>
             </FilterMenu>
@@ -332,6 +375,24 @@ export default function MobileOrganizationCard({
           </div>
         </div>
       </Modal.Window>
+
+      <OrganizationContactModal
+        organization={organization}
+        open={contactOpen}
+        onClose={() => setContactOpen(false)}
+      />
+
+      {allowDelete && id ? (
+        <DeleteOrganizationButton
+          organizationId={id}
+          organizationName={name}
+          organizationSlug={organization?.slug || ""}
+          redirectTo={null}
+          open={deleteOpen}
+          onClose={() => setDeleteOpen(false)}
+          hideTrigger
+        />
+      ) : null}
     </>
   );
 }

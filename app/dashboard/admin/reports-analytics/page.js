@@ -1,45 +1,31 @@
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import OrganizationDistributionChart from "@/app/_components/OrganizationDistributionChart";
-import PropertyStatusChart from "@/app/_components/PropertyStatusChart";
-import ServiceGrowthChart from "@/app/_components/ServiceGrowthChart";
 import RevenueOverviewChart from "@/app/_components/RevenueOverviewChart";
 import UserDistributionChart from "@/app/_components/UserDistributionChart";
-import ServicesByTypeChart from "@/app/_components/ServicesByTypeChart";
-import ServiceStatusChart from "@/app/_components/ServiceStatusChart";
-import BookingsStatusChart from "@/app/_components/BookingsStatusChart";
-import BookingsTrendChart from "@/app/_components/BookingsTrendChart";
 import InvoiceStatusChart from "@/app/_components/InvoiceStatusChart";
 import {
   getAccountSubscriptions,
-  getAllAdmin,
   getAllAdminOrganization,
-  getAdminOrganizationMembers,
   getAllUsers,
   getAllInvoices,
   getSubscriptionPayments,
+  getSubscriptionPlans,
 } from "@/app/_lib/data-services";
-import {
-  deduplicateRecordsById,
-  fetchAllLiveProperties,
-  fetchLivePropertyActivity,
-} from "@/app/_lib/live-reports";
 import { toReportArray } from "@/app/_lib/report-utils";
 import { toRecordArray } from "@/app/_lib/utils";
-import { cookies } from "next/headers";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
 
 const chartBox =
   "bg-card text-ink p-3 sm:p-6 rounded-lg border border-line shadow-sm flex items-center justify-center min-h-[320px] min-w-0";
 
-function getPropertyCount(org) {
-  return Number(
-    org?._count?.properties ??
-      org?.properties?.length ??
-      org?.propertyCount ??
-      org?.propertiesCount ??
-      0
-  );
+function unwrapPlans(result) {
+  if (!result) return [];
+  if (Array.isArray(result)) return result;
+  if (Array.isArray(result?.plans)) return result.plans;
+  if (Array.isArray(result?.data?.plans)) return result.data.plans;
+  if (Array.isArray(result?.data)) return result.data;
+  return [];
 }
 
 function normalizeRole(role) {
@@ -59,15 +45,6 @@ function unwrapOrgs(payload) {
   return [];
 }
 
-function unwrapMembers(payload) {
-  if (!payload) return [];
-  if (Array.isArray(payload)) return payload;
-  if (Array.isArray(payload?.members)) return payload.members;
-  if (Array.isArray(payload?.data?.members)) return payload.data.members;
-  if (Array.isArray(payload?.data)) return payload.data;
-  return [];
-}
-
 function getMemberKey(member) {
   const u = member?.user || member?.profile || member || {};
   return String(
@@ -76,105 +53,47 @@ function getMemberKey(member) {
 }
 
 export default async function Page() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get("token");
-
+  // ⚠️ Keep the array order and the destructuring below in sync!
   const results = await Promise.allSettled([
-    fetchAllLiveProperties(),
-    getAllAdminOrganization(),
-    getAllAdmin(token),
-    getAllUsers(token, 10000),
-    getAllInvoices(undefined, token),
-    getSubscriptionPayments({ limit: 1000 }),
-    getAccountSubscriptions(),
+    getSubscriptionPlans(),      // 0
+    getAllAdminOrganization(),   // 1
+    getAllUsers(),               // 2
+    getAllInvoices(),            // 3
+    getSubscriptionPayments(),   // 4
+    getAccountSubscriptions(),   // 5
   ]);
   const dataErrorMessages = getSettledErrorMessages(results);
 
-  const liveProperties =
-    results[0].status === "fulfilled" ? toReportArray(results[0].value) : [];
+  const subscriptionPlans =
+    results[0].status === "fulfilled" ? unwrapPlans(results[0].value) : [];
+  const totalPlans = subscriptionPlans.length;
+  const activePlans = subscriptionPlans.filter(
+    (p) =>
+      p?.isActive === true ||
+      p?.active === true ||
+      String(p?.status || "").toUpperCase() === "ACTIVE"
+  ).length;
+
   const organizations =
     results[1].status === "fulfilled" ? unwrapOrgs(results[1].value) : [];
-  const admins = results[2].status === "fulfilled" ? results[2].value : [];
-  const users = results[3].status === "fulfilled" ? results[3].value : [];
-  const invoices = results[4].status === "fulfilled" ? results[4].value : [];
-  const subscriptionPayments = results[5].status === "fulfilled" ? results[5].value : [];
-  const subscriptionsRaw = results[6].status === "fulfilled" ? results[6].value : null;
-
-  const embeddedOrgProperties = organizations.flatMap((org) =>
-    Array.isArray(org?.properties) ? org.properties : []
-  );
-  const properties = deduplicateRecordsById([
-    ...liveProperties,
-    ...embeddedOrgProperties,
-  ]);
+  const users = results[2].status === "fulfilled" ? results[2].value : [];
+  const invoices = results[3].status === "fulfilled" ? results[3].value : [];
+  const subscriptionPayments = results[4].status === "fulfilled" ? results[4].value : [];
+  const subscriptionsRaw = results[5].status === "fulfilled" ? results[5].value : null;
 
   const invoiceRecords = toReportArray(invoices);
   const subscriptionRecords = toReportArray(subscriptionPayments);
   const payments = [...invoiceRecords, ...subscriptionRecords];
   const userRecords = toReportArray(users);
-  const adminRecords = toReportArray(admins);
-
-  // Fetch organization members and live per-property bookings/maintenance in parallel
-  const [orgMembersResults, activity] = await Promise.all([
-    Promise.allSettled(
-      organizations.map((org) => {
-        const orgId = org?.id || org?._id || org?.organizationId;
-        return orgId
-          ? getAdminOrganizationMembers(orgId, 100).catch(() => [])
-          : Promise.resolve([]);
-      })
-    ),
-    fetchLivePropertyActivity(properties),
-  ]);
-
-  const services = activity.maintenanceRequests;
-  const bookings = activity.bookings;
 
   const orgOwnersMap = new Map();
   const facilityManagersMap = new Map();
   const propertyManagersMap = new Map();
-
-  organizations.forEach((org, index) => {
-    if (org?.owner && typeof org.owner === "object") {
-      const key = getMemberKey({ user: org.owner });
-      if (key && !orgOwnersMap.has(key)) orgOwnersMap.set(key, org.owner);
-    }
-
-    const res = orgMembersResults[index];
-    const members = res?.status === "fulfilled" ? unwrapMembers(res.value) : [];
-
-    members.forEach((member) => {
-      const rawRole =
-        member?.role?.name ||
-        member?.role?.value ||
-        member?.role ||
-        member?.organizationRole ||
-        member?.memberRole ||
-        "";
-      const norm = normalizeRole(rawRole);
-      const key = getMemberKey(member);
-      if (!key) return;
-
-      if (["owner", "organizationowner", "orgowner"].includes(norm)) {
-        if (!orgOwnersMap.has(key)) orgOwnersMap.set(key, member);
-      } else if (norm === "facilitymanager") {
-        if (!facilityManagersMap.has(key)) facilityManagersMap.set(key, member);
-      } else if (norm === "propertymanager") {
-        if (!propertyManagersMap.has(key)) propertyManagersMap.set(key, member);
-      }
-    });
-  });
-
   const regularUsersMap = new Map();
   const tenantsMap = new Map();
   const serviceProvidersMap = new Map();
   const adminsMap = new Map();
   const otherUsersMap = new Map();
-
-  adminRecords.forEach((a) => {
-    const key = getMemberKey(a);
-    if (key && !adminsMap.has(key)) adminsMap.set(key, a);
-  });
 
   userRecords.forEach((u) => {
     const norm = normalizeRole(u?.role || u?.user_role || u?.user_type);
@@ -224,10 +143,6 @@ export default async function Page() {
   ]);
   const totalUsers = allUniqueUserKeys.size;
 
-  const totalProperties = organizations.reduce(
-    (sum, org) => sum + getPropertyCount(org),
-    0
-  );
   const totalOrganizations = organizations.length;
 
   const subscriptionPaymentRows = toRecordArray(subscriptionPayments);
@@ -240,19 +155,15 @@ export default async function Page() {
   const plan = subscription?.plan ?? null;
   const paymentCount =
     subscription?._count?.payments ?? subscriptionPaymentRows.length;
-  const totalPaymentRows =
-    subscriptionPaymentRows.length > 0
-      ? subscriptionPaymentRows.length
-      : plan
-        ? 1
-        : 0;
-  const totalPayments = totalPaymentRows || paymentCount;
+  // ✅ Simplified: use actual rows if present, otherwise fall back to count
+  const totalPayments =
+    subscriptionPaymentRows.length > 0 ? subscriptionPaymentRows.length : paymentCount;
 
   const heroStats = [
     {
-      label: "Properties",
-      value: totalProperties,
-      hint: "Across all orgs",
+      label: "Organizations",
+      value: totalOrganizations,
+      hint: "Registered accounts",
     },
     {
       label: "Users",
@@ -260,9 +171,9 @@ export default async function Page() {
       hint: "All roles combined",
     },
     {
-      label: "Organizations",
-      value: totalOrganizations,
-      hint: "Registered accounts",
+      label: "Subscription Plans",
+      value: totalPlans,
+      hint: `${activePlans} active plan${activePlans === 1 ? "" : "s"}`,
     },
     {
       label: "Total Payments",
@@ -293,7 +204,7 @@ export default async function Page() {
                 Reports & Analytics
               </h1>
               <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-side-mute">
-                Platform-wide metrics across properties, users, organizations and payments — everything at a glance.
+                Platform-wide metrics across organizations, users, subscriptions and payments — everything at a glance.
               </p>
             </div>
           </div>
@@ -321,10 +232,10 @@ export default async function Page() {
         </div>
       </section>
 
-      {/* ---------- Existing charts ---------- */}
+      {/* ---------- Charts ---------- */}
       <div className="flex flex-col gap-10">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-          <DashboardGridItem title="Organization Distribution">
+          <DashboardGridItem title="Organization Distribution (by State)">
             <div className={chartBox}>
               <OrganizationDistributionChart organizations={organizations} />
             </div>
@@ -338,51 +249,9 @@ export default async function Page() {
         </div>
 
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-          <DashboardGridItem title="Property Status Distribution">
-            <div className={chartBox}>
-              <PropertyStatusChart properties={properties} />
-            </div>
-          </DashboardGridItem>
-
-          <DashboardGridItem title="Bookings Status">
-            <div className={chartBox}>
-              <BookingsStatusChart bookings={bookings} />
-            </div>
-          </DashboardGridItem>
-        </div>
-
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-          <DashboardGridItem title="Bookings Trend (by Month)">
-            <div className={chartBox}>
-              <BookingsTrendChart bookings={bookings} />
-            </div>
-          </DashboardGridItem>
-
-          <DashboardGridItem title="Revenue by Status">
+          <DashboardGridItem title="Payments & Subscriptions by Status">
             <div className={chartBox}>
               <InvoiceStatusChart invoices={payments} currency />
-            </div>
-          </DashboardGridItem>
-        </div>
-
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-          <DashboardGridItem title="Service Requests by Category (All Time)">
-            <div className="min-h-[400px] rounded-lg border border-line bg-card text-ink p-6 shadow-sm">
-              <ServicesByTypeChart services={services} />
-            </div>
-          </DashboardGridItem>
-
-          <DashboardGridItem title="Service Status Breakdown">
-            <div className={chartBox}>
-              <ServiceStatusChart services={services} />
-            </div>
-          </DashboardGridItem>
-        </div>
-
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-2">
-          <DashboardGridItem title="Service Request Growth (by Month)">
-            <div className="min-h-[350px] rounded-lg border border-line bg-card text-ink p-6 shadow-sm">
-              <ServiceGrowthChart services={services} />
             </div>
           </DashboardGridItem>
 

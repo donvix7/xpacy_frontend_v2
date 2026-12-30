@@ -23,6 +23,7 @@ export default function SidebarNav({
     role = "user",
     isOrganizationAdmin = false,
     collapsed = false,
+    unreadNotificationsCount = 0,
     onNavigate,
 }) {
     const userNavList = [
@@ -123,7 +124,7 @@ export default function SidebarNav({
             icon: <FaWallet />
         },
         {
-            text: "Payments",
+            text: "Subscription Payments",
             link: "/dashboard/admin/payments",
             icon: <IoCardOutline />
         },
@@ -489,6 +490,7 @@ export default function SidebarNav({
     else navList = userNavList;
 
     const pathname = usePathname();
+    const unreadCount = Math.max(0, Number(unreadNotificationsCount) || 0);
     return (
         <ul
             className={`flex flex-col gap-1.5 w-full h-full z-10 ${
@@ -498,6 +500,15 @@ export default function SidebarNav({
             {navList.map((list, index) => {
                 const label = String(list.text || "").trim();
                 const isActive = pathname === list.link;
+                const isNotificationsItem =
+                    label.toLowerCase() === "notifications" ||
+                    String(list.link || "").endsWith("/notifications");
+                const showUnreadBadge = isNotificationsItem && unreadCount > 0;
+                const unreadDisplay = unreadCount > 99 ? "99+" : String(unreadCount);
+                const collapsedUnreadDisplay = unreadCount > 9 ? "9+" : String(unreadCount);
+                const accessibleLabel = showUnreadBadge
+                    ? `${label} (${unreadCount} unread)`
+                    : label;
                 return (
                     <li
                         key={index}
@@ -509,8 +520,8 @@ export default function SidebarNav({
                         <Link
                             href={list.link}
                             onClick={onNavigate}
-                            title={collapsed ? label : undefined}
-                            aria-label={label}
+                            title={collapsed ? accessibleLabel : undefined}
+                            aria-label={accessibleLabel}
                             className={
                                 collapsed
                                     ? "flex h-11 w-11 items-center justify-center rounded-lg"
@@ -518,18 +529,38 @@ export default function SidebarNav({
                             }
                         >
                             <span
-                                className={`flex shrink-0 items-center justify-center [&_svg]:h-5 [&_svg]:w-5 transition-colors ${
+                                className={`relative flex shrink-0 items-center justify-center [&_svg]:h-5 [&_svg]:w-5 transition-colors ${
                                     isActive
                                         ? "text-white"
                                         : "text-side-ink/80 group-hover:text-white"
                                 }`}
                             >
                                 {list.icon}
+                                {collapsed && showUnreadBadge ? (
+                                    <span
+                                        aria-hidden="true"
+                                        className={`absolute -right-1.5 -top-1.5 inline-flex min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[9px] font-bold leading-[16px] text-white tabular-nums ring-2 ${
+                                            isActive ? "ring-side-active" : "ring-side"
+                                        }`}
+                                    >
+                                        {collapsedUnreadDisplay}
+                                    </span>
+                                ) : null}
                             </span>
                             {!collapsed ? (
-                                <span className="truncate whitespace-nowrap text-[15px] font-medium text-side-ink">
-                                    {label}
-                                </span>
+                                <>
+                                    <span className="min-w-0 flex-1 truncate whitespace-nowrap text-[15px] font-medium text-side-ink">
+                                        {label}
+                                    </span>
+                                    {showUnreadBadge ? (
+                                        <span
+                                            aria-hidden="true"
+                                            className="ml-auto inline-flex min-w-[22px] shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white tabular-nums shadow-xs"
+                                        >
+                                            {unreadDisplay}
+                                        </span>
+                                    ) : null}
+                                </>
                             ) : null}
                         </Link>
                     </li>

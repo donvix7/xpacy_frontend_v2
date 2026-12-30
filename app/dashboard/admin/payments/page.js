@@ -3,15 +3,17 @@ import AdminPaymentsTable from "@/app/_components/AdminPaymentsTable";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
 import EmptyState from "@/app/_components/EmptyState";
 import HeroBand from "@/app/_components/HeroBand";
+import AdminSubscriptionCheckoutModal from "@/app/_components/AdminSubscriptionCheckoutModal";
 import RecordPaymentModal from "@/app/_components/RecordPaymentModal";
-import {
-    getAccountSubscriptions,
-    getSubscriptionPayments,
-} from "@/app/_lib/data-services";
+import { getSubscriptionPayments } from "@/app/_lib/data-services";
 import { toRecordArray } from "@/app/_lib/utils";
 import { Banknote, Clock, CheckCircle2, XCircle, Webhook } from "lucide-react";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
+
+export const metadata = {
+    title: "Subscription Payments",
+};
 
 function formatCurrency(amount, currency = "NGN") {
     if (amount === undefined || amount === null || amount === "") return "—";
@@ -55,82 +57,21 @@ function normalizeStatus(raw) {
 }
 
 export default async function Page() {
-    const results = await Promise.allSettled([
-        getSubscriptionPayments(),
-        getAccountSubscriptions(),
-    ]);
-    const dataErrorMessages = getSettledErrorMessages(results.slice(0, 1));
+    const results = await Promise.allSettled([getSubscriptionPayments()]);
+    const dataErrorMessages = getSettledErrorMessages(results);
 
     const payments = toRecordArray(
         results[0].status === "fulfilled" ? results[0].value : []
     );
-    const subscriptionsRaw =
-        results[1].status === "fulfilled" ? results[1].value : null;
 
-    /* ---------- Subscription / Total Revenue (same logic as admin overview) ---------- */
-    const subscription =
-        subscriptionsRaw?.subscription ??
-        subscriptionsRaw?.data?.subscription ??
-        subscriptionsRaw?.data ??
-        subscriptionsRaw ??
-        null;
-
-    const plan = subscription?.plan ?? null;
-    const planCurrency = plan?.currency ?? "NGN";
-
-    const planPrices = plan
-        ? {
-              monthly: Number(plan.monthlyPrice) || 0,
-              quarterly: Number(plan.quarterlyPrice) || 0,
-              yearly: Number(plan.yearlyPrice) || 0,
-          }
-        : { monthly: 0, quarterly: 0, yearly: 0 };
-
-    const activeIntervalPrice = (() => {
-        if (!plan) return 0;
-        if (subscription?.interval === "MONTHLY") return planPrices.monthly;
-        if (subscription?.interval === "QUARTERLY") return planPrices.quarterly;
-        if (subscription?.interval === "YEARLY") return planPrices.yearly;
-        return planPrices.monthly;
-    })();
-
-    const paymentCount = subscription?._count?.payments ?? payments.length;
-
-    // Build table rows from subscription payments, falling back to the active subscription plan record
-    const rawRows =
-        payments.length > 0
-            ? payments
-            : plan
-              ? [
-                    {
-                        id: subscription?.id || plan.id,
-                        plan,
-                        name: plan.name,
-                        slug: plan.slug,
-                        planType: plan.planType,
-                        durationDays: plan.durationDays,
-                        monthlyPrice: plan.monthlyPrice,
-                        quarterlyPrice: plan.quarterlyPrice,
-                        yearlyPrice: plan.yearlyPrice,
-                        currency: plan.currency || "NGN",
-                        interval: subscription?.interval || plan.interval || "MONTHLY",
-                        maxOrganizations: plan.maxOrganizations,
-                        maxProperties: plan.maxProperties,
-                        maxBuildings: plan.maxBuildings,
-                        maxUnits: plan.maxUnits,
-                        amount: activeIntervalPrice,
-                        status: subscription?.status || "ACTIVE",
-                        paidAt: subscription?.startDate || subscription?.createdAt || null,
-                        createdAt: subscription?.createdAt || null,
-                        endDate: subscription?.endDate || null,
-                    },
-                ]
-              : [];
-
-    const normalized = rawRows.map((p, idx) => {
+    const normalized = payments.map((p, idx) => {
         const rowPlan = p?.plan || p?.subscription?.plan || p || {};
-        const currency = p?.currency || rowPlan?.currency || planCurrency;
-        const interval = p?.interval || p?.subscription?.interval || rowPlan?.interval || "MONTHLY";
+        const currency = p?.currency || rowPlan?.currency || "NGN";
+        const interval =
+            p?.interval ||
+            p?.subscription?.interval ||
+            rowPlan?.interval ||
+            "MONTHLY";
         const amount =
             Number(
                 p?.amount ??
@@ -145,7 +86,7 @@ export default async function Page() {
             ...p,
             _rowKey: p?.id || p?._id || rowPlan?.id || `payment-${idx}`,
             _status: normalizeStatus(p?.status),
-            _rawStatus: p?.status || "ACTIVE",
+            _rawStatus: p?.status || "PENDING",
             _amount: amount,
             _currency: currency,
             _planName: rowPlan?.name || p?.name || "Subscription Plan",
@@ -156,34 +97,55 @@ export default async function Page() {
             _monthlyPrice: rowPlan?.monthlyPrice ?? p?.monthlyPrice ?? null,
             _quarterlyPrice: rowPlan?.quarterlyPrice ?? p?.quarterlyPrice ?? null,
             _yearlyPrice: rowPlan?.yearlyPrice ?? p?.yearlyPrice ?? null,
-            _maxOrganizations: rowPlan?.maxOrganizations ?? p?.maxOrganizations ?? null,
-            _maxProperties: rowPlan?.maxProperties ?? p?.maxProperties ?? null,
+            _maxOrganizations:
+                rowPlan?.maxOrganizations ?? p?.maxOrganizations ?? null,
+            _maxProperties:
+                rowPlan?.maxProperties ?? p?.maxProperties ?? null,
             _maxBuildings: rowPlan?.maxBuildings ?? p?.maxBuildings ?? null,
             _maxUnits: rowPlan?.maxUnits ?? p?.maxUnits ?? null,
             _paidAt: p?.paidAt || p?.createdAt || null,
         };
     });
 
+    const primaryCurrency = normalized[0]?._currency || "NGN";
+    const seenSubIds = new Set();
+    const subscriptionOptions = [];
+    for (const p of normalized) {
+        const subId = String(p?.subscriptionId || p?.subscription?.id || "").trim();
+        if (!subId || seenSubIds.has(subId)) continue;
+        seenSubIds.add(subId);
+        const userLabel =
+            [p?.initiatedBy?.firstName, p?.initiatedBy?.lastName]
+                .filter(Boolean)
+                .join(" ")
+                .trim() || p?.initiatedBy?.email || "";
+        subscriptionOptions.push({
+            id: subId,
+            label: [p._planName, userLabel].filter(Boolean).join(" — "),
+        });
+    }
+
     const total = normalized.length;
     const successful = normalized.filter((p) => p._status === "SUCCESSFUL");
     const pending = normalized.filter((p) => p._status === "PENDING");
     const failed = normalized.filter((p) => p._status === "FAILED");
+    const totalRevenue = successful.reduce((s, p) => s + p._amount, 0);
     const pendingValue = pending.reduce((s, p) => s + p._amount, 0);
 
     const heroStats = [
         {
             label: "Total Payments",
-            value: total || paymentCount,
-            hint: `${paymentCount} payment${paymentCount === 1 ? "" : "s"} recorded`,
+            value: total,
+            hint: `${total} payment${total === 1 ? "" : "s"} recorded`,
         },
         {
             label: "Total Revenue",
-            value: formatCurrency(activeIntervalPrice, planCurrency),
-            hint: `${paymentCount} payment${paymentCount === 1 ? "" : "s"} recorded`,
+            value: formatCurrency(totalRevenue, primaryCurrency),
+            hint: `${successful.length} successful`,
         },
         {
             label: "Pending Value",
-            value: formatCurrency(pendingValue, planCurrency),
+            value: formatCurrency(pendingValue, primaryCurrency),
             hint: `${pending.length} pending`,
         },
         {
@@ -227,8 +189,8 @@ export default async function Page() {
         },
         {
             label: "Revenue",
-            hint: "Active subscription plan revenue",
-            value: formatCurrency(activeIntervalPrice, planCurrency),
+            hint: "Successful subscription payments",
+            value: formatCurrency(totalRevenue, primaryCurrency),
             icon: Banknote,
             badgeClass: "bg-primary/10 text-primary dark:bg-primary/20",
         },
@@ -243,7 +205,7 @@ export default async function Page() {
             {/* ---------- Hero summary ---------- */}
             <HeroBand
                 tagline={`Admin console · ${today}`}
-                title="Subscription payments"
+                title="Subscription Payments"
                 description="Every plan payment, its channel, its status, and the user who initiated it — all in one place."
                 stats={heroStats}
                 actions={
@@ -255,7 +217,10 @@ export default async function Page() {
                             <Webhook className="h-3.5 w-3.5" aria-hidden="true" />
                             Nomba webhooks
                         </Link>
-                        <RecordPaymentModal />
+                        <AdminSubscriptionCheckoutModal
+                            subscriptions={subscriptionOptions}
+                        />
+                        <RecordPaymentModal subscriptions={subscriptionOptions} />
                     </>
                 }
             />
@@ -311,7 +276,7 @@ export default async function Page() {
                     <EmptyState
                         icon={<Banknote className="h-10 w-10 text-primary" aria-hidden="true" />}
                         title="No payment history found"
-                        message="Subscription payments and active plan billing records will appear here."
+                        message="Subscription payments will appear here once recorded."
                     />
                 ) : (
                     <AdminPaymentsTable payments={normalized} />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import {
@@ -41,14 +41,27 @@ export default function DeleteOrganizationButton({
     organizationSlug = "",
     isArchived = false,
     redirectTo = "/auth/proceed",
+    open: controlledOpen,
+    onClose: controlledOnClose,
+    hideTrigger = false,
 }) {
     const router = useRouter();
-    const [open, setOpen] = useState(false);
+    const isControlled = controlledOpen !== undefined;
+    const [internalOpen, setInternalOpen] = useState(false);
+    const open = isControlled ? Boolean(controlledOpen) : internalOpen;
     const [confirmInput, setConfirmInput] = useState("");
     const [mode, setMode] = useState("auto");
     const [isPending, setIsPending] = useState(false);
     const [isRestoring, setIsRestoring] = useState(false);
     const [showPostDeleteRestore, setShowPostDeleteRestore] = useState(false);
+
+    useEffect(() => {
+        if (isControlled && controlledOpen) {
+            setConfirmInput("");
+            setMode("auto");
+            setShowPostDeleteRestore(false);
+        }
+    }, [isControlled, controlledOpen]);
 
     if (!organizationId) return null;
 
@@ -59,18 +72,26 @@ export default function DeleteOrganizationButton({
     const hasMismatch = confirmInput.trim().length > 0 && !isMatch;
     const isBusy = isPending || isRestoring;
 
+    const closeModal = () => {
+        setConfirmInput("");
+        setShowPostDeleteRestore(false);
+        if (isControlled) {
+            controlledOnClose?.();
+        } else {
+            setInternalOpen(false);
+        }
+    };
+
     const handleOpen = () => {
         setConfirmInput("");
         setMode("auto");
         setShowPostDeleteRestore(false);
-        setOpen(true);
+        if (!isControlled) setInternalOpen(true);
     };
 
     const handleClose = () => {
         if (isBusy) return;
-        setOpen(false);
-        setConfirmInput("");
-        setShowPostDeleteRestore(false);
+        closeModal();
     };
 
     const handleDelete = (e) => {
@@ -101,10 +122,11 @@ export default function DeleteOrganizationButton({
                             res?.message || "Organization archived successfully!"
                         );
                     }
-                    setOpen(false);
-                    setShowPostDeleteRestore(false);
+                    closeModal();
                     router.refresh();
-                    router.push(redirectTo || "/auth/proceed");
+                    if (redirectTo) {
+                        router.push(redirectTo);
+                    }
                     return (
                         res?.message || "Organization deleted successfully!"
                     );
@@ -129,8 +151,7 @@ export default function DeleteOrganizationButton({
                         res?.message || "Failed to restore organization."
                     );
                 }
-                setShowPostDeleteRestore(false);
-                setOpen(false);
+                closeModal();
                 router.refresh();
                 return res?.message || "Organization restored successfully!";
             },
@@ -143,15 +164,17 @@ export default function DeleteOrganizationButton({
 
     return (
         <>
-            <button
-                type="button"
-                disabled={isBusy}
-                onClick={handleOpen}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-red-400/35 bg-red-500/20 px-3.5 py-2 text-[12.5px] font-medium text-red-100 backdrop-blur-sm transition-colors hover:bg-red-500/35 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                Delete organization
-            </button>
+            {!hideTrigger && (
+                <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={handleOpen}
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-red-400/35 bg-red-500/20 px-3.5 py-2 text-[12.5px] font-medium text-red-100 backdrop-blur-sm transition-colors hover:bg-red-500/35 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Delete organization
+                </button>
+            )}
 
             <Modal.Window
                 open={open}
@@ -210,9 +233,11 @@ export default function DeleteOrganizationButton({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => {
-                                    setOpen(false);
-                                    setShowPostDeleteRestore(false);
-                                    router.push(redirectTo || "/auth/proceed");
+                                    closeModal();
+                                    router.refresh();
+                                    if (redirectTo) {
+                                        router.push(redirectTo);
+                                    }
                                 }}
                                 className="cursor-pointer rounded-lg border border-line bg-card px-4 py-2 text-xs font-semibold text-mute hover:bg-soft hover:text-ink disabled:opacity-50"
                             >

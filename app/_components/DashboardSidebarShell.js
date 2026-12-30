@@ -10,6 +10,7 @@ const STORAGE_KEY = "xpacy-sidebar-collapsed";
 export default function DashboardSidebarShell({
     role = "user",
     isOrganizationAdmin = false,
+    unreadNotificationsCount = 0,
     header,
     children,
 }) {
@@ -76,6 +77,7 @@ export default function DashboardSidebarShell({
                     role={role}
                     isOrganizationAdmin={isOrganizationAdmin}
                     collapsed={collapsed}
+                    unreadNotificationsCount={unreadNotificationsCount}
                 />
             </aside>
 

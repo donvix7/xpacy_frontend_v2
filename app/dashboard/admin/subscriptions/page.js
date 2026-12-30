@@ -1,7 +1,7 @@
 import AdminSubscriptionPlans from "@/app/_components/AdminSubscriptionPlans";
 import CreateSubscriptionPlanButton from "@/app/_components/CreateSubscriptionPlanButton";
 import HeroBand from "@/app/_components/HeroBand";
-import { getSubscriptionList, getAllUsers, getSubscriptionPlans } from "@/app/_lib/data-services";
+import { getAllUsers, getSubscriptionPlans } from "@/app/_lib/data-services";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import { getSettledErrorMessages } from "@/app/_lib/api-error";
 
@@ -19,10 +19,20 @@ function unwrapPlans(result) {
   );
 }
 
-function formatPrice(amount, currency = "₦") {
+function isPlanActive(plan) {
+  return (
+    plan?.isActive !== false &&
+    plan?.active !== false &&
+    String(plan?.status || "ACTIVE").toLowerCase() !== "inactive"
+  );
+}
+
+function formatPrice(amount, currency = "NGN") {
   const n = Number(amount);
   if (!Number.isFinite(n)) return "—";
-  return `${currency}${n.toLocaleString()}`;
+  const upper = String(currency || "NGN").toUpperCase();
+  const prefix = upper === "NGN" ? "₦" : `${upper} `;
+  return `${prefix}${n.toLocaleString()}`;
 }
 
 export default async function Page({ searchParams }) {
@@ -34,7 +44,18 @@ export default async function Page({ searchParams }) {
     getAllUsers(),
   ]);
   const dataErrorMessages = getSettledErrorMessages([results[0]]);
-  const plans = unwrapPlans(results[0].status === "fulfilled" ? results[0].value : null);
+  const rawPlans = unwrapPlans(
+    results[0].status === "fulfilled" ? results[0].value : null
+  );
+  const plans = [...rawPlans].sort((a, b) => {
+    const orderA = Number(a?.sortOrder ?? 0);
+    const orderB = Number(b?.sortOrder ?? 0);
+    if (orderA !== orderB) return orderA - orderB;
+    const dateA = new Date(a?.createdAt || 0).getTime();
+    const dateB = new Date(b?.createdAt || 0).getTime();
+    return dateB - dateA;
+  });
+
   const users =
     results[1].status === "fulfilled" && Array.isArray(results[1].value)
       ? results[1].value
@@ -42,45 +63,45 @@ export default async function Page({ searchParams }) {
 
   // ---- Hero stats ----------------------------------------------------------
   const totalPlans = plans.length;
-  const activePlans = plans.filter(
-    (p) =>
-      p.isActive !== false &&
-      p.active !== false &&
-      String(p.status || "ACTIVE").toLowerCase() !== "inactive"
-  ).length;
-  const monthlyPlans = plans.filter(
-    (p) =>
-      String(p.interval || p.billingCycle || p.period || "").toLowerCase() ===
-      "monthly"
-  ).length;
+  const activePlans = plans.filter(isPlanActive).length;
+  const inactivePlans = totalPlans - activePlans;
+  const totalSubscribers = plans.reduce(
+    (sum, p) => sum + Number(p?._count?.subscriptions ?? 0),
+    0
+  );
 
-  const prices = plans
-    .map((p) =>
-      Number(
-        p.monthlyPrice ??
-          p.price ??
-          p.quarterlyPrice ??
-          p.yearlyPrice ??
-          p.amount ??
-          p.cost
-      )
-    )
+  const primaryCurrency =
+    plans.find((p) => p?.currency)?.currency || "NGN";
+  const monthlyPrices = plans
+    .map((p) => Number(p?.monthlyPrice ?? p?.price ?? p?.priceMonthly))
     .filter((n) => Number.isFinite(n) && n > 0);
-  const minPrice = prices.length ? Math.min(...prices) : null;
-  const maxPrice = prices.length ? Math.max(...prices) : null;
+  const minPrice = monthlyPrices.length ? Math.min(...monthlyPrices) : null;
+  const maxPrice = monthlyPrices.length ? Math.max(...monthlyPrices) : null;
 
   const priceRange =
     minPrice != null && maxPrice != null
       ? minPrice === maxPrice
-        ? formatPrice(minPrice)
-        : `${formatPrice(minPrice)} – ${formatPrice(maxPrice)}`
+        ? formatPrice(minPrice, primaryCurrency)
+        : `${formatPrice(minPrice, primaryCurrency)} – ${formatPrice(maxPrice, primaryCurrency)}`
       : "—";
 
   const heroStats = [
     { label: "Plans", value: totalPlans, hint: "Configured tiers" },
-    { label: "Active", value: activePlans, hint: "Visible to customers" },
-    { label: "Monthly", value: monthlyPlans, hint: "Billed monthly" },
-    { label: "Monthly range", value: priceRange, hint: "Across all plans" },
+    {
+      label: "Active Plans",
+      value: activePlans,
+      hint: `${inactivePlans} inactive`,
+    },
+    {
+      label: "Subscribers",
+      value: totalSubscribers,
+      hint: "Across all plans",
+    },
+    {
+      label: "Monthly Range",
+      value: priceRange,
+      hint: "Monthly billing range",
+    },
   ];
 
   const today = new Date().toLocaleDateString("en-NG", {
@@ -99,7 +120,7 @@ export default async function Page({ searchParams }) {
       <HeroBand
         tagline={`Admin console · ${today}`}
         title="Manage Subscriptions"
-        description="Create and update the plans shown on the subscriptions page — pricing, billing cycles and visibility in one place."
+        description="Configure subscription tiers, multi-interval pricing, portfolio limits, and visibility — track active subscribers across every plan."
         actions={<CreateSubscriptionPlanButton />}
         stats={heroStats}
       />

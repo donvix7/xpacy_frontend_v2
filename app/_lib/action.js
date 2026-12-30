@@ -6489,6 +6489,15 @@ function revalidateNotificationPaths() {
   ]) {
     revalidatePath(path);
   }
+  for (const layoutPath of [
+    "/dashboard/admin",
+    "/dashboard/facility-manager",
+    "/dashboard/property-manager",
+    "/dashboard/property-owner",
+    "/dashboard/user",
+  ]) {
+    revalidatePath(layoutPath, "layout");
+  }
 }
 
 export async function createNotification(data) {
@@ -7274,59 +7283,401 @@ export async function manageSubscription(payload) {
 
 
 export async function recordSubscription(payload) {
-  const store = await cookies();
-  const token = store.get("token")?.value;
-  const role = normalizeRole(store.get("userRole")?.value);
-  if (!token || !["admin", "administrator", "superadmin", "superadministrator"].includes(role)) {
-    throw new Error("Only administrators can record subscription payments.");
+  try {
+    const store = await cookies();
+    const token = store.get("token")?.value;
+    const role = normalizeRole(store.get("userRole")?.value);
+    if (
+      !token ||
+      !["admin", "administrator", "superadmin", "superadministrator"].includes(
+        role
+      )
+    ) {
+      return {
+        success: false,
+        status: 403,
+        message: "Only administrators can record subscription payments.",
+      };
+    }
+
+    const subscriptionId = String(payload?.subscriptionId || "").trim();
+    const amount = Number(payload?.amount);
+    if (!subscriptionId) {
+      return {
+        success: false,
+        status: 400,
+        message: "Subscription ID is required.",
+      };
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return {
+        success: false,
+        status: 400,
+        message: "Enter a valid payment amount greater than 0.",
+      };
+    }
+
+    const currency = String(payload?.currency || "").trim().toUpperCase();
+    const reference = String(payload?.reference || "").trim();
+    const channel = String(payload?.channel || "").trim();
+    const statusRaw = String(payload?.status || "").trim().toUpperCase();
+    const allowedStatuses = ["PENDING", "SUCCESSFUL", "FAILED", "REFUNDED"];
+    if (statusRaw && !allowedStatuses.includes(statusRaw)) {
+      return {
+        success: false,
+        status: 400,
+        message: `Invalid payment status. Expected one of: ${allowedStatuses.join(", ")}.`,
+      };
+    }
+
+    let paidAt;
+    const rawPaidAt = String(payload?.paidAt || "").trim();
+    if (rawPaidAt) {
+      const parsedDate = new Date(rawPaidAt);
+      if (Number.isNaN(parsedDate.getTime())) {
+        return {
+          success: false,
+          status: 400,
+          message: "Enter a valid paid date and time.",
+        };
+      }
+      paidAt = parsedDate.toISOString();
+    }
+
+    const notes = String(payload?.notes || "").trim();
+
+    const body = {
+      subscriptionId,
+      amount,
+      ...(currency ? { currency } : {}),
+      ...(reference ? { reference } : {}),
+      ...(channel ? { channel } : {}),
+      ...(statusRaw ? { status: statusRaw } : {}),
+      ...(paidAt ? { paidAt } : {}),
+      ...(notes ? { notes } : {}),
+    };
+
+    const response = await safeFetch(
+      "https://services.xpacy.com/api/v1/admin/subscription-payments",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(body),
+        cache: "no-store",
+      }
+    );
+    const result = await response.json().catch(() => null);
+    if (!response.ok || result?.success === false || result?.error) {
+      const message = Array.isArray(result?.message)
+        ? result.message.join(", ")
+        : result?.message ||
+          result?.error ||
+          `Could not record payment (${response.status}).`;
+      return {
+        success: false,
+        status: response.status,
+        message,
+      };
+    }
+
+    revalidatePath("/dashboard/admin/payments");
+    revalidatePath("/dashboard/admin/reports-analytics");
+    revalidatePath("/dashboard/admin");
+
+    return {
+      success: true,
+      data: result?.data ?? result,
+      message: result?.message || "Payment recorded successfully.",
+    };
+  } catch (error) {
+    return {
+      success: false,
+      message: error?.message || "Could not record payment.",
+    };
   }
-  const subscriptionId = String(payload?.subscriptionId || "").trim();
-  const amount = Number(payload?.amount);
-  const status = String(payload?.status || "PENDING").toUpperCase();
-  if (!subscriptionId || !Number.isFinite(amount) || amount <= 0 ||
-      !["PENDING", "SUCCESSFUL", "FAILED", "REFUNDED"].includes(status)) {
-    throw new Error("Enter a valid subscription, amount and payment status.");
+}
+
+export async function createAdminSubscriptionCheckout(payload) {
+  try {
+    const store = await cookies();
+    const token = store.get("token")?.value;
+    const role = normalizeRole(store.get("userRole")?.value);
+    if (
+      !token ||
+      !["admin", "administrator", "superadmin", "superadministrator"].includes(
+        role
+      )
+    ) {
+      return {
+        success: false,
+        status: 403,
+        message: "Only administrators can initiate subscription checkouts.",
+      };
+    }
+
+    const subscriptionId = String(payload?.subscriptionId || "").trim();
+    if (!subscriptionId) {
+      return {
+        success: false,
+        status: 400,
+        message: "Subscription ID is required.",
+      };
+    }
+
+    const allowedMethods = ["GATEWAY", "WALLET"];
+    const paymentMethod = String(payload?.paymentMethod || "GATEWAY")
+      .trim()
+      .toUpperCase();
+    if (!allowedMethods.includes(paymentMethod)) {
+      return {
+        success: false,
+        status: 400,
+        message: `Invalid payment method. Expected one of: ${allowedMethods.join(", ")}.`,
+      };
+    }
+
+    const allowedIntervals = ["MONTHLY", "QUARTERLY", "YEARLY"];
+    const billingInterval = String(payload?.billingInterval || "MONTHLY")
+      .trim()
+      .toUpperCase();
+    if (!allowedIntervals.includes(billingInterval)) {
+      return {
+        success: false,
+        status: 400,
+        message: `Invalid billing interval. Expected one of: ${allowedIntervals.join(", ")}.`,
+      };
+    }
+
+    const response = await safeFetch(
+      "https://services.xpacy.com/api/v1/admin/subscription-payments/checkout",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({
+          subscriptionId,
+          paymentMethod,
+          billingInterval,
+        }),
+        cache: "no-store",
+      }
+    );
+
+    const result = await response.json().catch(() => null);
+    if (!response.ok || result?.success === false || result?.error) {
+      const message = Array.isArray(result?.message)
+        ? result.message.join(", ")
+        : result?.message ||
+          result?.error ||
+          `Could not initialize subscription checkout (${response.status}).`;
+      return {
+        success: false,
+        status: response.status,
+        message,
+      };
+    }
+
+    const data = result?.data ?? result ?? {};
+    const layers = [
+      data,
+      data?.data,
+      data?.payment,
+      data?.checkout,
+      result,
+    ].filter((item) => item && typeof item === "object");
+
+    const rawCheckoutUrl = layers
+      .map(
+        (layer) =>
+          layer?.checkoutUrl ||
+          layer?.checkoutLink ||
+          layer?.paymentUrl ||
+          layer?.paymentLink ||
+          layer?.authorization_url ||
+          layer?.authorizationUrl ||
+          layer?.checkout?.url ||
+          null
+      )
+      .find(Boolean);
+
+    let checkoutUrl = null;
+    if (rawCheckoutUrl) {
+      try {
+        const parsed = new globalThis.URL(rawCheckoutUrl);
+        if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+          checkoutUrl = parsed.toString();
+        }
+      } catch {
+        checkoutUrl = null;
+      }
+    }
+
+    const reference =
+      layers
+        .map(
+          (layer) =>
+            layer?.reference ||
+            layer?.paymentReference ||
+            layer?.transactionRef ||
+            null
+        )
+        .find(Boolean) || null;
+
+    revalidatePath("/dashboard/admin/payments");
+    revalidatePath("/dashboard/admin/reports-analytics");
+    revalidatePath("/dashboard/admin");
+
+    return {
+      success: true,
+      data,
+      checkoutUrl,
+      reference,
+      message:
+        result?.message || "Subscription checkout initialized successfully.",
+    };
+  } catch (error) {
+    return {
+      success: false,
+      message: error?.message || "Could not initialize subscription checkout.",
+    };
   }
-  const body = {
-    subscriptionId, amount, currency: String(payload?.currency || "NGN").toUpperCase(),
-    ...(payload?.reference ? { reference: String(payload.reference).trim() } : {}),
-    ...(payload?.channel ? { channel: String(payload.channel) } : {}),
-    status,
-    ...(payload?.paidAt ? { paidAt: String(payload.paidAt) } : {}),
-    ...(payload?.notes ? { notes: String(payload.notes) } : {}),
-  };
-  const response = await safeFetch("https://services.xpacy.com/api/v1/admin/subscription-payments", {
-    method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify(body), cache: "no-store",
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok || result?.success === false || result?.error) {
-    throw new Error(Array.isArray(result?.message) ? result.message.join(", ") : result?.message || "Could not record payment.");
+}
+
+export async function updateSubscriptionPayment(id, payload = {}) {
+  try {
+    const store = await cookies();
+    const token = store.get("token")?.value;
+    const role = normalizeRole(store.get("userRole")?.value);
+    if (
+      !token ||
+      !["admin", "administrator", "superadmin", "superadministrator"].includes(
+        role
+      )
+    ) {
+      return {
+        success: false,
+        status: 403,
+        message: "Only administrators can update subscription payments.",
+      };
+    }
+
+    const paymentId = String(id || "").trim();
+    if (!paymentId) {
+      return {
+        success: false,
+        status: 400,
+        message: "Payment ID is required.",
+      };
+    }
+
+    const allowedStatuses = ["PENDING", "SUCCESSFUL", "FAILED", "REFUNDED"];
+    const body = {};
+
+    if (payload?.status !== undefined && String(payload.status).trim() !== "") {
+      const normalizedStatus = String(payload.status).trim().toUpperCase();
+      if (!allowedStatuses.includes(normalizedStatus)) {
+        return {
+          success: false,
+          status: 400,
+          message: `Invalid payment status. Expected one of: ${allowedStatuses.join(", ")}.`,
+        };
+      }
+      body.status = normalizedStatus;
+    }
+
+    if (payload?.channel !== undefined && String(payload.channel).trim() !== "") {
+      body.channel = String(payload.channel).trim();
+    }
+
+    if (payload?.paidAt !== undefined && String(payload.paidAt).trim() !== "") {
+      const parsedDate = new Date(String(payload.paidAt).trim());
+      if (Number.isNaN(parsedDate.getTime())) {
+        return {
+          success: false,
+          status: 400,
+          message: "Enter a valid paid date and time.",
+        };
+      }
+      body.paidAt = parsedDate.toISOString();
+    }
+
+    if (payload?.notes !== undefined) {
+      const trimmedNotes = String(payload.notes || "").trim();
+      if (trimmedNotes !== "") body.notes = trimmedNotes;
+    }
+
+    if (Object.keys(body).length === 0) {
+      return {
+        success: false,
+        status: 400,
+        message: "Provide at least one field to update.",
+      };
+    }
+
+    const response = await safeFetch(
+      `https://services.xpacy.com/api/v1/admin/subscription-payments/${encodeURIComponent(paymentId)}`,
+      {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(body),
+        cache: "no-store",
+      }
+    );
+
+    const result = await response.json().catch(() => null);
+    if (!response.ok || result?.success === false || result?.error) {
+      const message = Array.isArray(result?.message)
+        ? result.message.join(", ")
+        : result?.message ||
+          result?.error ||
+          `Could not update payment (${response.status}).`;
+      return {
+        success: false,
+        status: response.status,
+        message,
+      };
+    }
+
+    revalidatePath("/dashboard/admin/payments");
+    revalidatePath(`/dashboard/admin/payments/${encodeURIComponent(paymentId)}`);
+    revalidatePath("/dashboard/admin/reports-analytics");
+    revalidatePath("/dashboard/admin");
+
+    return {
+      success: true,
+      data: result?.data ?? result,
+      message: result?.message || "Subscription payment updated successfully.",
+    };
+  } catch (error) {
+    return {
+      success: false,
+      message: error?.message || "Could not update payment.",
+    };
   }
-  revalidatePath("/dashboard/admin/payments");
-  return result;
 }
 
 export async function refundSubscriptionPayment(id, payload) {
-  const store = await cookies();
-  const token = store.get("token")?.value;
-  const role = normalizeRole(store.get("userRole")?.value);
-  if (!token || !["admin", "administrator", "superadmin", "superadministrator"].includes(role)) {
-    throw new Error("Only administrators can update subscription payments.");
-  }
   const paymentId = typeof id === "string" ? id : id?.paymentId;
   const notes = typeof id === "object" ? id?.reason : payload?.notes;
-  if (!paymentId) throw new Error("Payment ID is required.");
-  const response = await safeFetch(`https://services.xpacy.com/api/v1/admin/subscription-payments/${encodeURIComponent(paymentId)}`, {
-    method: "PATCH", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ status: "REFUNDED", ...(notes ? { notes: String(notes) } : {}) }), cache: "no-store",
+  const res = await updateSubscriptionPayment(paymentId, {
+    status: "REFUNDED",
+    ...(notes ? { notes: String(notes) } : {}),
   });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok || result?.success === false || result?.error) {
-    throw new Error(Array.isArray(result?.message) ? result.message.join(", ") : result?.message || "Could not update payment.");
+  if (!res?.success) {
+    throw new Error(res?.message || "Could not update payment.");
   }
-  revalidatePath("/dashboard/admin/payments");
-  return result;
+  return res;
 }
 
 /////////////////////////////////////*LISTINGS*/////////////////////////////////////////////////
