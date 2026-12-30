@@ -30,6 +30,7 @@ export default async function FacilityManagerMediaPage({ params }) {
             basePath="/dashboard/facility-manager"
             propertyId={propertyId}
             propertyName={property?.name || property?.property_name || null}
+            property={property}
             dataErrorMessages={dataErrorMessages}
         />
     );

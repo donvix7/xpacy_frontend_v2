@@ -30,6 +30,7 @@ export default async function PropertyMediaPage({ params }) {
             basePath="/dashboard/property-owner"
             propertyId={propertyId}
             propertyName={property?.name || property?.property_name || null}
+            property={property}
             dataErrorMessages={dataErrorMessages}
             canManage={false}
         />

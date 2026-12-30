@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import {
   Building2,
+  ChevronLeft,
   Copy,
   Check,
   ExternalLink,
@@ -20,7 +21,9 @@ import {
 } from "lucide-react";
 import HeroBand from "@/app/_components/HeroBand";
 import DashboardGridItem from "@/app/_components/DashboardGridItems";
+import DataErrorNotice from "@/app/_components/DataErrorNotice";
 import EmptyState from "@/app/_components/EmptyState";
+import Modal from "@/app/_components/Modal";
 import DeleteMediaButton from "@/app/_components/DeleteMediaButton";
 import MediaAttachmentField from "@/app/_components/MediaAttachmentField";
 import SpinnerMini from "@/app/_components/SpinnerMini";
@@ -91,8 +94,20 @@ export default function FacilityMediaLibrary({
   basePath = "/dashboard/facility-manager",
   roleLabel = "Facility manager",
   canManage = true,
+  lockedPropertyId = null,
+  propertyName = null,
+  organizationId = "",
+  dataErrorMessages = [],
 }) {
   const router = useRouter();
+
+  const normalizedLockedPropertyId = String(lockedPropertyId || "").trim();
+  const isPropertyScoped = Boolean(normalizedLockedPropertyId);
+  const resolvedPropertyName =
+    propertyName || properties[0]?.name || properties[0]?.property_name || null;
+  const returnToHref = isPropertyScoped
+    ? `${basePath}/properties/${encodeURIComponent(normalizedLockedPropertyId)}/media`
+    : `${basePath}/media`;
 
   const [previewItem, setPreviewItem] = useState(null);
   const [kindFilter, setKindFilter] = useState("ALL");
@@ -105,7 +120,9 @@ export default function FacilityMediaLibrary({
   const [isUploadingBatch, setIsUploadingBatch] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const defaultPropId = String(properties[0]?.id || properties[0]?._id || "");
+  const defaultPropId =
+    normalizedLockedPropertyId ||
+    String(properties[0]?.id || properties[0]?._id || "");
   const [propertyId, setPropertyId] = useState(defaultPropId);
   const [units, setUnits] = useState([]);
   const [unitId, setUnitId] = useState("");
@@ -143,6 +160,12 @@ export default function FacilityMediaLibrary({
     setMediaId("");
     setCaption("");
     setSortOrder(0);
+  };
+
+  const handleCloseUploadModal = () => {
+    if (isSubmitting || isUploadingBatch) return;
+    resetUploadForm();
+    setUploadOpen(false);
   };
 
   const handleUploadSubmit = async (event) => {
@@ -319,197 +342,239 @@ export default function FacilityMediaLibrary({
     const match = properties.find(
       (p) => String(p?.id || p?._id || "") === String(propertyId || defaultPropId)
     );
-    return String(match?.organizationId || match?.organization?.id || "").trim();
-  }, [properties, propertyId, defaultPropId]);
+    return String(
+      match?.organizationId ||
+        match?.organization_id ||
+        match?.organization?.id ||
+        organizationId ||
+        ""
+    ).trim();
+  }, [properties, propertyId, defaultPropId, organizationId]);
 
   return (
     <div className="space-y-6 p-2 sm:p-4">
+      {dataErrorMessages.length > 0 ? (
+        <DataErrorNotice messages={dataErrorMessages} />
+      ) : null}
+
+      {isPropertyScoped ? (
+        <Link
+          href={`${basePath}/properties/${encodeURIComponent(normalizedLockedPropertyId)}`}
+          className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.2em] text-mute transition-colors hover:text-primary"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          Back to {resolvedPropertyName || "property"}
+        </Link>
+      ) : null}
+
       <HeroBand
         tagline={`${roleLabel} · ${today}`}
-        title="Media Library"
+        title={
+          isPropertyScoped
+            ? resolvedPropertyName
+              ? `${resolvedPropertyName} — Media`
+              : "Property Media"
+            : "Media Library"
+        }
         description={
-          canManage
-            ? "Upload, organize, and attach property or unit photos, walkthrough videos, and floor plans across your forms."
-            : "Browse and preview property or unit photos, walkthrough videos, and floor plans across your portfolio."
+          isPropertyScoped
+            ? canManage
+              ? `Upload, organize, and preview photos, walkthrough videos, and floor plans for ${resolvedPropertyName || "this property"}.`
+              : `Browse and preview photos, walkthrough videos, and floor plans for ${resolvedPropertyName || "this property"}.`
+            : canManage
+              ? "Upload, organize, and attach property or unit photos, walkthrough videos, and floor plans across your forms."
+              : "Browse and preview property or unit photos, walkthrough videos, and floor plans across your portfolio."
         }
         stats={[
           { label: "Total Media", value: initialMedia.length, hint: "All uploaded assets" },
           { label: "Images", value: imageCount, hint: "Photos & gallery" },
           { label: "Videos", value: videoCount, hint: "Walkthroughs" },
-          { label: "Properties", value: properties.length, hint: "Linked properties" },
+          isPropertyScoped
+            ? { label: "Plans & Docs", value: otherCount, hint: "Floor plans & docs" }
+            : { label: "Properties", value: properties.length, hint: "Linked properties" },
         ]}
         actions={
           canManage ? (
             <button
               type="button"
-              onClick={() => setUploadOpen((prev) => !prev)}
+              onClick={() => setUploadOpen(true)}
               className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-white/95 px-4 py-2.5 text-[13px] font-semibold text-side transition-colors hover:bg-white"
             >
-              {uploadOpen ? (
-                <>
-                  <X className="h-4 w-4" aria-hidden="true" />
-                  Close uploader
-                </>
-              ) : (
-                <>
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  Upload media
-                </>
-              )}
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Upload media
             </button>
           ) : null
         }
       />
 
-      {/* Inline Upload & Attach Panel */}
-      {canManage && uploadOpen && (
-        <form
-          onSubmit={handleUploadSubmit}
-          className="rounded-2xl border border-line bg-card p-5 shadow-sm sm:p-7 space-y-6"
+      {/* Upload & Attach Media Modal */}
+      {canManage && (
+        <Modal.Window
+          open={uploadOpen}
+          onClose={handleCloseUploadModal}
+          hideCloseButton
+          closeOnOverlayClick={!isSubmitting && !isUploadingBatch}
+          closeOnEscape={!isSubmitting && !isUploadingBatch}
+          className="max-w-2xl"
+          ariaLabel="Upload or attach property media"
         >
-          <div className="flex items-center justify-between gap-4 border-b border-line pb-4">
-            <div>
-              <h2 className="text-lg font-semibold text-ink">
-                Upload or attach property media
-              </h2>
-              <p className="mt-0.5 text-xs text-mute">
-                Upload a local file or select from already uploaded media, then attach it to a property and optional unit.
-              </p>
+          <form
+            onSubmit={handleUploadSubmit}
+            className="flex max-h-[88vh] flex-col bg-card text-left text-ink"
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
+              <div>
+                <h2 className="text-base font-semibold text-ink sm:text-lg">
+                  Upload or attach property media
+                </h2>
+                <p className="mt-0.5 text-xs text-mute">
+                  Upload a local file or select from already uploaded media, then attach it to a property and optional unit.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isSubmitting || isUploadingBatch}
+                onClick={handleCloseUploadModal}
+                aria-label="Close upload modal"
+                className="cursor-pointer rounded-lg p-1.5 text-mute transition-colors hover:bg-soft hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <X className="h-5 w-5" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                resetUploadForm();
-                setUploadOpen(false);
-              }}
-              aria-label="Close upload form"
-              className="rounded-lg p-1.5 text-mute hover:bg-soft hover:text-ink cursor-pointer"
-            >
-              <X className="h-5 w-5" />
-            </button>
-          </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <label className="space-y-1.5 text-sm font-medium text-ink">
-              Property *
-              <select
-                value={propertyId}
-                onChange={(e) => setPropertyId(e.target.value)}
-                required
-                className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary"
-              >
-                <option value="" disabled>
-                  Select a property…
-                </option>
-                {properties.map((prop) => {
-                  const pid = String(prop?.id || prop?._id || "");
-                  return (
-                    <option key={pid} value={pid}>
-                      {prop?.name || prop?.property_name || "Untitled Property"}
+            <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <label className="space-y-1.5 text-sm font-medium text-ink">
+                  Property *
+                  <select
+                    value={isPropertyScoped ? normalizedLockedPropertyId : propertyId}
+                    onChange={(e) => setPropertyId(e.target.value)}
+                    disabled={isPropertyScoped}
+                    required
+                    className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-70"
+                  >
+                    <option value="" disabled>
+                      Select a property…
                     </option>
-                  );
-                })}
-              </select>
-            </label>
+                    {isPropertyScoped &&
+                    !properties.some(
+                      (prop) =>
+                        String(prop?.id || prop?._id || "") ===
+                        normalizedLockedPropertyId
+                    ) ? (
+                      <option value={normalizedLockedPropertyId}>
+                        {resolvedPropertyName || "Selected Property"}
+                      </option>
+                    ) : null}
+                    {properties.map((prop) => {
+                      const pid = String(prop?.id || prop?._id || "");
+                      return (
+                        <option key={pid} value={pid}>
+                          {prop?.name || prop?.property_name || "Untitled Property"}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
 
-            <label className="space-y-1.5 text-sm font-medium text-ink">
-              Unit <span className="font-normal text-mute">(Optional)</span>
-              <select
-                value={unitId}
-                onChange={(e) => setUnitId(e.target.value)}
-                className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary"
+                <label className="space-y-1.5 text-sm font-medium text-ink">
+                  Unit <span className="font-normal text-mute">(Optional)</span>
+                  <select
+                    value={unitId}
+                    onChange={(e) => setUnitId(e.target.value)}
+                    className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary"
+                  >
+                    <option value="">Property-wide (No specific unit)</option>
+                    {units.map((u) => {
+                      const uid = String(u?.id || u?._id || "");
+                      if (!uid) return null;
+                      return (
+                        <option key={uid} value={uid}>
+                          {u?.name || u?.unitNumber || u?.code || "Unit"}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
+              </div>
+
+              <MediaAttachmentField
+                items={mediaItems}
+                onChange={setMediaItems}
+                onUploadingChange={setIsUploadingBatch}
+                disabled={isSubmitting}
+                organizationId={activePropOrgId}
+                heading="Upload or Select Multiple Media Assets"
+                description="Drag & drop images, floor plans, or documents, or open the Media Selection Modal."
+              />
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <label className="space-y-1.5 text-sm font-medium text-ink">
+                  Additional Media IDs <span className="font-normal text-mute">(Optional)</span>
+                  <input
+                    type="text"
+                    value={mediaId}
+                    onChange={(e) => setMediaId(e.target.value)}
+                    placeholder="Optional comma-separated Media IDs"
+                    className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 font-mono text-sm text-ink outline-none focus:border-primary"
+                  />
+                </label>
+
+                <label className="space-y-1.5 text-sm font-medium text-ink">
+                  Starting Sort Order
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={sortOrder}
+                    onChange={(e) => setSortOrder(e.target.value)}
+                    className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary"
+                  />
+                </label>
+
+                <label className="space-y-1.5 text-sm font-medium text-ink sm:col-span-2">
+                  Default Caption <span className="font-normal text-mute">(Optional)</span>
+                  <input
+                    type="text"
+                    value={caption}
+                    onChange={(e) => setCaption(e.target.value)}
+                    placeholder="Applied to queued items without their own caption"
+                    className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-3 border-t border-line bg-soft/30 px-5 py-4 sm:px-6">
+              <button
+                type="button"
+                disabled={isSubmitting || isUploadingBatch}
+                onClick={handleCloseUploadModal}
+                className="cursor-pointer rounded-lg border border-line bg-card px-4 py-2 text-sm font-semibold text-ink hover:bg-soft disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <option value="">Property-wide (No specific unit)</option>
-                {units.map((u) => {
-                  const uid = String(u?.id || u?._id || "");
-                  if (!uid) return null;
-                  return (
-                    <option key={uid} value={uid}>
-                      {u?.name || u?.unitNumber || u?.code || "Unit"}
-                    </option>
-                  );
-                })}
-              </select>
-            </label>
-          </div>
-
-          <MediaAttachmentField
-            items={mediaItems}
-            onChange={setMediaItems}
-            onUploadingChange={setIsUploadingBatch}
-            disabled={isSubmitting}
-            organizationId={activePropOrgId}
-            heading="Upload or Select Multiple Media Assets"
-            description="Drag & drop images, floor plans, or documents, or open the Media Selection Modal."
-          />
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <label className="space-y-1.5 text-sm font-medium text-ink">
-              Additional Media IDs <span className="font-normal text-mute">(Optional)</span>
-              <input
-                type="text"
-                value={mediaId}
-                onChange={(e) => setMediaId(e.target.value)}
-                placeholder="Optional comma-separated Media IDs"
-                className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 font-mono text-sm text-ink outline-none focus:border-primary"
-              />
-            </label>
-
-            <label className="space-y-1.5 text-sm font-medium text-ink">
-              Starting Sort Order
-              <input
-                type="number"
-                min="0"
-                step="1"
-                value={sortOrder}
-                onChange={(e) => setSortOrder(e.target.value)}
-                className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary"
-              />
-            </label>
-
-            <label className="space-y-1.5 text-sm font-medium text-ink sm:col-span-2">
-              Default Caption <span className="font-normal text-mute">(Optional)</span>
-              <input
-                type="text"
-                value={caption}
-                onChange={(e) => setCaption(e.target.value)}
-                placeholder="Applied to queued items without their own caption"
-                className="w-full rounded-lg border border-line bg-card px-3.5 py-2.5 text-sm text-ink outline-none focus:border-primary"
-              />
-            </label>
-          </div>
-
-          <div className="flex justify-end gap-3 border-t border-line pt-4">
-            <button
-              type="button"
-              onClick={() => {
-                resetUploadForm();
-                setUploadOpen(false);
-              }}
-              className="rounded-lg border border-line px-4 py-2 text-sm font-semibold text-ink hover:bg-soft cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={
-                isSubmitting ||
-                isUploadingBatch ||
-                (mediaItems.length === 0 && !mediaId.trim())
-              }
-              className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-primary px-5 py-2 text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-60"
-            >
-              {isSubmitting ? <SpinnerMini /> : <UploadCloud className="h-4 w-4" />}
-              <span>
-                {isSubmitting
-                  ? "Saving…"
-                  : mediaItems.length > 1
-                    ? `Save ${mediaItems.length} Media Items`
-                    : "Save Media"}
-              </span>
-            </button>
-          </div>
-        </form>
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  isSubmitting ||
+                  isUploadingBatch ||
+                  (mediaItems.length === 0 && !mediaId.trim())
+                }
+                className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-primary px-5 py-2 text-sm font-semibold text-white hover:bg-primary/90 disabled:opacity-60"
+              >
+                {isSubmitting ? <SpinnerMini /> : <UploadCloud className="h-4 w-4" />}
+                <span>
+                  {isSubmitting
+                    ? "Saving…"
+                    : mediaItems.length > 1
+                      ? `Save ${mediaItems.length} Media Items`
+                      : "Save Media"}
+                </span>
+              </button>
+            </div>
+          </form>
+        </Modal.Window>
       )}
 
       {/* Filter & View Bar */}
@@ -540,7 +605,7 @@ export default function FacilityMediaLibrary({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {properties.length > 1 && (
+            {!isPropertyScoped && properties.length > 1 && (
               <select
                 value={propertyFilter}
                 onChange={(e) => setPropertyFilter(e.target.value)}
@@ -672,7 +737,11 @@ export default function FacilityMediaLibrary({
             itemFileName || captionText || item?.title || "Untitled Media";
           const isImg = isImageMedia(item);
           const isVid = isVideoMedia(item);
-          const itemPropId = item?.propertyId || item?.property?.id || "";
+          const itemPropId =
+            item?.propertyId ||
+            item?.property?.id ||
+            normalizedLockedPropertyId ||
+            "";
           const isAttached = Boolean(itemPropId);
           const editHref =
             isAttached && (item?.id || item?._id)
@@ -680,7 +749,7 @@ export default function FacilityMediaLibrary({
                   item.id || item._id
                 )}&propertyId=${encodeURIComponent(
                   itemPropId
-                )}&returnTo=${encodeURIComponent(`${basePath}/media`)}`
+                )}&returnTo=${encodeURIComponent(returnToHref)}`
               : null;
           const formattedSize = formatFileSize(itemFileSize);
           const formattedCreated = formatMediaDate(createdAt, { withTime: true });
@@ -806,8 +875,13 @@ export default function FacilityMediaLibrary({
                     <span className="inline-flex items-center gap-1">
                       <Building2 className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                       <strong className="font-semibold text-ink">Property:</strong>{" "}
-                      {item?.propertyName || "Media Library · Unattached"}
-                      {item?.unitName ? ` · ${item.unitName}` : ""}
+                      {item?.propertyName ||
+                        item?.property?.name ||
+                        resolvedPropertyName ||
+                        "Media Library · Unattached"}
+                      {item?.unitName || item?.unit?.name || item?.unit?.unitNumber
+                        ? ` · ${item?.unitName || item?.unit?.name || item?.unit?.unitNumber}`
+                        : ""}
                     </span>
                     {formattedCreated !== "—" ? (
                       <span>
