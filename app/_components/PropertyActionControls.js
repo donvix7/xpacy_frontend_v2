@@ -42,15 +42,54 @@ function memberDisplayName(m) {
 /* -------------------------------------------------------------------------- */
 export function DeletePropertyButton({
     propertyId,
-    propertyName = "this property",
+    propertyName = "",
     redirectTo = "/dashboard/property-owner/properties",
+    open: controlledOpen,
+    onClose: controlledOnClose,
+    hideTrigger = false,
 }) {
     const router = useRouter();
-    const [open, setOpen] = useState(false);
+    const isControlled = controlledOpen !== undefined;
+    const [internalOpen, setInternalOpen] = useState(false);
+    const open = isControlled ? Boolean(controlledOpen) : internalOpen;
+    const [confirmInput, setConfirmInput] = useState("");
     const [isPending, setIsPending] = useState(false);
 
-    const handleDelete = () => {
-        if (!propertyId || isPending) return;
+    useEffect(() => {
+        if (isControlled && controlledOpen) {
+            setConfirmInput("");
+        }
+    }, [isControlled, controlledOpen]);
+
+    if (!propertyId) return null;
+
+    const cleanName = String(propertyName || "").trim();
+    const expectedName = cleanName.toUpperCase() || "DELETE";
+    const isMatch = confirmInput.trim() === expectedName;
+    const hasMismatch = confirmInput.trim().length > 0 && !isMatch;
+
+    const closeModal = () => {
+        setConfirmInput("");
+        if (isControlled) {
+            controlledOnClose?.();
+        } else {
+            setInternalOpen(false);
+        }
+    };
+
+    const handleOpen = () => {
+        setConfirmInput("");
+        if (!isControlled) setInternalOpen(true);
+    };
+
+    const handleClose = () => {
+        if (isPending) return;
+        closeModal();
+    };
+
+    const handleDelete = (e) => {
+        e.preventDefault();
+        if (!propertyId || !isMatch || isPending) return;
         setIsPending(true);
         toast.promise(archiveProperty(propertyId), {
             loading: "Deleting property...",
@@ -59,9 +98,11 @@ export function DeletePropertyButton({
                 if (!res?.success) {
                     throw new Error(res?.message || "Failed to delete property.");
                 }
-                setOpen(false);
+                closeModal();
                 router.refresh();
-                router.push(redirectTo);
+                if (redirectTo) {
+                    router.push(redirectTo);
+                }
                 return res?.message || "Property deleted successfully!";
             },
             error: (err) => {
@@ -73,81 +114,130 @@ export function DeletePropertyButton({
 
     return (
         <>
-            <button
-                type="button"
-                onClick={() => setOpen(true)}
-                className="inline-flex items-center gap-2 rounded-lg border border-red-400/35 bg-red-500/20 px-3.5 py-2 text-[12.5px] font-medium text-red-100 backdrop-blur-sm transition-colors hover:bg-red-500/35 cursor-pointer"
-            >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                Delete
-            </button>
-
-            {open && (
-                <div
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs"
-                    role="dialog"
-                    aria-modal="true"
-                    onClick={() => !isPending && setOpen(false)}
+            {!hideTrigger && (
+                <button
+                    type="button"
+                    disabled={isPending}
+                    onClick={handleOpen}
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-red-400/35 bg-red-500/20 px-3.5 py-2 text-[12.5px] font-medium text-red-100 backdrop-blur-sm transition-colors hover:bg-red-500/35 disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                    <div
-                        className="w-full max-w-md rounded-2xl border border-line bg-card p-6 text-left text-ink shadow-2xl"
-                        onClick={(e) => e.stopPropagation()}
-                    >
-                        <div className="flex items-start justify-between gap-4">
-                            <div className="flex items-center gap-3">
-                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-600 dark:bg-red-950/40 dark:text-red-400">
-                                    <AlertTriangle className="h-5 w-5" />
-                                </div>
-                                <div>
-                                    <h3 className="text-base font-semibold text-ink">
-                                        Delete Property
-                                    </h3>
-                                    <p className="text-xs text-mute">
-                                        This will archive and remove the property from active listings.
-                                    </p>
-                                </div>
-                            </div>
-                            <button
-                                type="button"
-                                disabled={isPending}
-                                onClick={() => setOpen(false)}
-                                className="rounded-lg p-1.5 text-mute hover:bg-soft hover:text-ink cursor-pointer"
-                            >
-                                <X className="h-4 w-4" />
-                            </button>
-                        </div>
-
-                        <p className="mt-4 rounded-xl border border-line bg-soft/60 p-3.5 text-xs text-ink">
-                            Are you sure you want to delete{" "}
-                            <span className="font-semibold capitalize">{propertyName}</span>?
-                        </p>
-
-                        <div className="mt-5 flex items-center justify-end gap-2 border-t border-line pt-4">
-                            <button
-                                type="button"
-                                disabled={isPending}
-                                onClick={() => setOpen(false)}
-                                className="rounded-lg border border-line bg-card px-4 py-2 text-xs font-semibold text-mute hover:bg-soft hover:text-ink cursor-pointer"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                type="button"
-                                disabled={isPending}
-                                onClick={handleDelete}
-                                className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700 cursor-pointer disabled:opacity-60"
-                            >
-                                {isPending ? (
-                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                )}
-                                <span>{isPending ? "Deleting..." : "Delete Property"}</span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    Delete
+                </button>
             )}
+
+            <Modal.Window
+                open={open}
+                onClose={handleClose}
+                hideCloseButton
+                closeOnOverlayClick={!isPending}
+                closeOnEscape={!isPending}
+                className="max-w-md"
+                ariaLabel="Delete property"
+            >
+                <form
+                    onSubmit={handleDelete}
+                    className="bg-card p-6 text-left text-ink"
+                >
+                    <div className="flex items-start justify-between gap-4">
+                        <div className="flex items-center gap-3">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-600 dark:bg-red-950/40 dark:text-red-400">
+                                <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+                            </div>
+                            <div>
+                                <h3 className="text-base font-semibold text-ink">
+                                    Delete Property
+                                </h3>
+                                <p className="text-xs text-mute">
+                                    This will archive and remove the property from active listings.
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            disabled={isPending}
+                            onClick={handleClose}
+                            aria-label="Close delete property modal"
+                            className="cursor-pointer rounded-lg p-1.5 text-mute hover:bg-soft hover:text-ink disabled:opacity-50"
+                        >
+                            <X className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                    </div>
+
+                    <div className="mt-4 space-y-1.5 rounded-xl border border-red-200 bg-red-50/70 p-3.5 text-xs text-ink dark:border-red-500/30 dark:bg-red-950/25">
+                        <p>
+                            {cleanName ? (
+                                <>
+                                    To confirm, type the exact property name in{" "}
+                                    <strong>ALL CAPS</strong>:
+                                </>
+                            ) : (
+                                <>
+                                    To confirm, type <strong>DELETE</strong> in{" "}
+                                    <strong>ALL CAPS</strong>:
+                                </>
+                            )}
+                        </p>
+                        <p className="select-all font-mono text-sm font-bold text-red-600 dark:text-red-400">
+                            {expectedName}
+                        </p>
+                    </div>
+
+                    <div className="mt-4 flex flex-col gap-1.5">
+                        <label
+                            htmlFor="confirm-delete-property-name"
+                            className="text-xs font-semibold text-ink"
+                        >
+                            {cleanName
+                                ? "Property name (ALL CAPS)"
+                                : "Confirmation text (ALL CAPS)"}
+                        </label>
+                        <input
+                            id="confirm-delete-property-name"
+                            type="text"
+                            value={confirmInput}
+                            onChange={(e) => setConfirmInput(e.target.value)}
+                            placeholder={expectedName}
+                            autoComplete="off"
+                            spellCheck={false}
+                            disabled={isPending}
+                            className={`rounded-lg border bg-canvas px-3 py-2.5 font-mono text-sm text-ink outline-none focus:border-red-500 disabled:opacity-60 ${
+                                hasMismatch ? "border-red-500" : "border-line"
+                            }`}
+                        />
+                        {hasMismatch && (
+                            <p className="text-[11px] font-medium text-red-600 dark:text-red-400">
+                                {cleanName
+                                    ? "Please type the exact property name in ALL CAPS to confirm."
+                                    : "Please type DELETE in ALL CAPS to confirm."}
+                            </p>
+                        )}
+                    </div>
+
+                    <div className="mt-5 flex items-center justify-end gap-2 border-t border-line pt-4">
+                        <button
+                            type="button"
+                            disabled={isPending}
+                            onClick={handleClose}
+                            className="cursor-pointer rounded-lg border border-line bg-card px-4 py-2 text-xs font-semibold text-mute hover:bg-soft hover:text-ink disabled:opacity-50"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={!isMatch || isPending}
+                            className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            {isPending ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                            ) : (
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                            <span>{isPending ? "Deleting..." : "Delete Property"}</span>
+                        </button>
+                    </div>
+                </form>
+            </Modal.Window>
         </>
     );
 }

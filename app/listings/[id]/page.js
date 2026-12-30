@@ -28,6 +28,9 @@ import PropertySavedIcon from "@/app/_components/ProperySavedIcon";
 import ListingMediaGallery from "@/app/_components/ListingMediaGallery";
 import ListingReviewsSection from "@/app/_components/ListingReviewsSection";
 import ListingBookingModal from "@/app/_components/ListingBookingModal";
+import ListingAmenitiesGrid, {
+  formatListingAmenities,
+} from "@/app/_components/ListingAmenitiesGrid";
 import VideoLinkPreview from "@/app/_components/VideoLinkPreview";
 import {
   getSingleListing,
@@ -89,35 +92,8 @@ function formatAvailability(avail) {
   return null;
 }
 
-function normalizeAmenities(amenities) {
-  if (!amenities) return [];
-  if (Array.isArray(amenities)) {
-    return amenities
-      .map((a) => (typeof a === "string" ? titleCase(a) : a?.name || null))
-      .filter(Boolean);
-  }
-  if (typeof amenities === "object") {
-    return Object.entries(amenities)
-      .filter(([, v]) => Boolean(v))
-      .map(([k, v]) =>
-        typeof v === "string"
-          ? `${titleCase(k.replace(/([A-Z])/g, " $1"))}: ${v}`
-          : titleCase(k.replace(/([A-Z])/g, " $1"))
-      );
-  }
-  return [];
-}
-
-function extractImages(listing, property, unitMedia = [], propertyMedia = []) {
-  const sources = [
-    ...(Array.isArray(unitMedia) ? unitMedia : []),
-    ...(Array.isArray(listing?.media) ? listing.media : []),
-    ...(Array.isArray(listing?.unit?.media) ? listing.unit.media : []),
-    ...(Array.isArray(listing?.images) ? listing.images : []),
-    ...(Array.isArray(property?.media) ? property.media : []),
-    ...(Array.isArray(propertyMedia) ? propertyMedia : []),
-    ...(Array.isArray(property?.images) ? property.images : []),
-  ];
+function extractImages(mediaList = []) {
+  const sources = Array.isArray(mediaList) ? mediaList : [];
   const urls = sources
     .map((item) => {
       if (!item) return null;
@@ -268,7 +244,7 @@ export default async function PublicListingDetailsPage({ params, searchParams })
         ? Number(unit.maxGuests)
         : null;
 
-  const amenities = normalizeAmenities(listing.amenities);
+  const amenities = formatListingAmenities(listing.amenities);
   const availability = formatAvailability(listing.availability);
   const backHref = organizationId
     ? `/listings?organizationId=${encodeURIComponent(organizationId)}`
@@ -352,31 +328,54 @@ export default async function PublicListingDetailsPage({ params, searchParams })
     }
   }
 
-  const unitSpecificMedia = resolvedUnitId
-    ? fetchedPropertyMedia.filter(
-        (m) => String(m?.unitId || m?.unit?.id || "").trim() === String(resolvedUnitId)
-      )
-    : [];
-  const otherPropertyMedia = resolvedUnitId
-    ? fetchedPropertyMedia.filter(
-        (m) => String(m?.unitId || m?.unit?.id || "").trim() !== String(resolvedUnitId)
-      )
-    : fetchedPropertyMedia;
-  const images = extractImages(
-    listing,
-    property,
-    unitSpecificMedia,
-    otherPropertyMedia
-  );
-  const allListingMedia = [
-    ...(Array.isArray(unitSpecificMedia) ? unitSpecificMedia : []),
-    ...(Array.isArray(listing?.media) ? listing.media : []),
-    ...(Array.isArray(unit?.media) ? unit.media : []),
-    ...(Array.isArray(listing?.images) ? listing.images : []),
-    ...(Array.isArray(otherPropertyMedia) ? otherPropertyMedia : []),
-    ...(Array.isArray(property?.media) ? property.media : []),
-    ...(Array.isArray(property?.images) ? property.images : []),
-  ].filter(Boolean);
+  const cleanUnitId = String(resolvedUnitId || "").trim();
+  const getMediaUnitId = (m) =>
+    String(m?.unitId || m?.unit_id || m?.unit?.id || m?.unit?._id || "").trim();
+  const dedupeMedia = (items) => {
+    const seen = new Set();
+    const out = [];
+    for (const item of items) {
+      if (!item) continue;
+      const key =
+        typeof item === "string"
+          ? item
+          : String(
+              item?.id ||
+                item?._id ||
+                item?.mediaId ||
+                item?.url ||
+                item?.media?.url ||
+                ""
+            ).trim();
+      if (key) {
+        if (seen.has(key)) continue;
+        seen.add(key);
+      }
+      out.push(item);
+    }
+    return out;
+  };
+  const allListingMedia = cleanUnitId
+    ? dedupeMedia([
+        ...fetchedPropertyMedia.filter((m) => getMediaUnitId(m) === cleanUnitId),
+        ...(Array.isArray(listing?.media)
+          ? listing.media.filter((m) => getMediaUnitId(m) === cleanUnitId)
+          : []),
+        ...(Array.isArray(unit?.media)
+          ? unit.media.filter((m) => {
+              const uid = getMediaUnitId(m);
+              return !uid || uid === cleanUnitId;
+            })
+          : []),
+      ])
+    : dedupeMedia([
+        ...fetchedPropertyMedia,
+        ...(Array.isArray(listing?.media) ? listing.media : []),
+        ...(Array.isArray(listing?.images) ? listing.images : []),
+        ...(Array.isArray(property?.media) ? property.media : []),
+        ...(Array.isArray(property?.images) ? property.images : []),
+      ]);
+  const images = extractImages(allListingMedia);
 
   const [unitReviews, unitReviewSummary] = await Promise.all([
     effectiveUnitId ? getUnitReviews(effectiveUnitId).catch(() => []) : Promise.resolve([]),
@@ -482,19 +481,7 @@ export default async function PublicListingDetailsPage({ params, searchParams })
                   <h2 className="text-lg font-semibold text-primary-900 sm:text-[1.375rem]">
                     Amenities
                   </h2>
-                  <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card shadow-sm">
-                    {amenities.map((label, idx) => (
-                      <li
-                        key={idx}
-                        className="flex items-center gap-3 px-4 py-3 text-sm font-medium text-ink"
-                      >
-                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
-                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                        </span>
-                        <span>{label}</span>
-                      </li>
-                    ))}
-                  </ul>
+                  <ListingAmenitiesGrid amenities={amenities} />
                 </div>
               </>
             )}

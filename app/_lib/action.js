@@ -6204,8 +6204,12 @@ export async function archiveProperty(id) {
     }
 
     revalidatePath("/dashboard/admin/properties");
+    revalidatePath("/dashboard/property-owner");
+    revalidatePath("/dashboard/property-owner/overview");
     revalidatePath("/dashboard/property-owner/properties");
+    revalidatePath("/dashboard/property-manager/overview");
     revalidatePath("/dashboard/property-manager/properties");
+    revalidatePath("/dashboard/facility-manager/overview");
     revalidatePath("/dashboard/facility-manager/properties");
 
     return {

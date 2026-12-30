@@ -2,16 +2,36 @@
 
 import FormInput from "@/app/_components/FormInput";
 import MediaAttachmentField from "@/app/_components/MediaAttachmentField";
+import Modal from "@/app/_components/Modal";
 import VideoLinkPreview from "@/app/_components/VideoLinkPreview";
 import { parseVideoUrl } from "@/app/_lib/video-preview";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import toast from "react-hot-toast";
 import SpinnerMini from "@/app/_components/SpinnerMini";
-import { createMedia, createUnit, updateUnit } from "@/app/_lib/action";
+import {
+    createMedia,
+    createUnit,
+    deleteMedia,
+    updateUnit,
+} from "@/app/_lib/action";
+import {
+    formatMediaFileSize,
+    resolveMediaUrl,
+    resolvePropertyImage,
+} from "@/app/_lib/media-url";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight } from "lucide-react";
+import {
+    AlertTriangle,
+    ArrowRight,
+    ExternalLink,
+    Film,
+    Layers,
+    Loader2,
+    Trash2,
+    X,
+} from "lucide-react";
 import AdminHeader from "@/app/_components/AdminHeader";
 
 const UNIT_TYPES = [ 
@@ -40,6 +60,70 @@ const inputClass = (hasError) =>
 const selectClass =
     "rounded-lg border px-4 py-3 focus:outline-none focus:border-primary bg-card text-ink border-line";
 
+function getMediaItemUrl(item) {
+    if (typeof item === "string") {
+        const trimmed = item.trim();
+        if (!trimmed) return "";
+        return /\.(mp4|webm|mov|m4v|avi|mkv)(\?.*)?$/i.test(trimmed)
+            ? resolveMediaUrl(trimmed)
+            : resolvePropertyImage(trimmed, "") || resolveMediaUrl(trimmed);
+    }
+    const raw =
+        item?.url || item?.media?.url || item?.image_url || item?.src || "";
+    if (!raw) return "";
+    const mime = String(item?.mimeType || item?.media?.mimeType || "").toLowerCase();
+    const kind = String(item?.kind || item?.media?.kind || item?.type || "").toUpperCase();
+    const isVideo =
+        mime.startsWith("video/") ||
+        kind === "VIDEO" ||
+        /\.(mp4|webm|mov|m4v|avi|mkv)(\?.*)?$/i.test(String(raw));
+    return isVideo
+        ? resolveMediaUrl(raw)
+        : resolvePropertyImage(raw, "") || resolveMediaUrl(raw);
+}
+
+function isVideoMediaItem(item) {
+    const mime = String(item?.mimeType || item?.media?.mimeType || "").toLowerCase();
+    const kind = String(item?.kind || item?.media?.kind || item?.type || "").toUpperCase();
+    const url = getMediaItemUrl(item);
+    return (
+        mime.startsWith("video/") ||
+        kind === "VIDEO" ||
+        /\.(mp4|webm|mov|m4v|avi|mkv)(\?.*)?$/i.test(url)
+    );
+}
+
+function isImageMediaItem(item) {
+    if (isVideoMediaItem(item)) return false;
+    const mime = String(item?.mimeType || item?.media?.mimeType || "").toLowerCase();
+    const kind = String(item?.kind || item?.media?.kind || item?.type || "").toUpperCase();
+    const url = getMediaItemUrl(item);
+    return (
+        mime.startsWith("image/") ||
+        kind === "IMAGE" ||
+        /\.(png|jpe?g|webp|gif|svg)(\?.*)?$/i.test(url)
+    );
+}
+
+function getMediaTitle(item, index = 0) {
+    return (
+        item?.caption ||
+        item?.fileName ||
+        item?.media?.fileName ||
+        item?.title ||
+        item?.name ||
+        `Media ${index + 1}`
+    );
+}
+
+function formatKindLabel(value) {
+    if (!value) return "Media";
+    return String(value)
+        .replace(/[_-]+/g, " ")
+        .toLowerCase()
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 export default function UnitForm({
     initialData = null,
     isEditMode = false,
@@ -47,6 +131,8 @@ export default function UnitForm({
     buildings = [],
     defaultBuildingId = "",
     propertyName = "",
+    existingMedia = [],
+    organizationId = "",
 }) {
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -82,7 +168,45 @@ export default function UnitForm({
     const [submittingMode, setSubmittingMode] = useState("continue");
     const [mediaItems, setMediaItems] = useState([]);
     const [isUploadingMedia, setIsUploadingMedia] = useState(false);
+    const [unitMedia, setUnitMedia] = useState(() =>
+        Array.isArray(existingMedia) ? existingMedia : []
+    );
+    const [deleteTarget, setDeleteTarget] = useState(null);
+    const [isDeletingMedia, setIsDeletingMedia] = useState(false);
     const buildingsList = Array.isArray(buildings) ? buildings : [];
+
+    useEffect(() => {
+        setUnitMedia(Array.isArray(existingMedia) ? existingMedia : []);
+    }, [existingMedia]);
+
+    const handleConfirmDeleteMedia = () => {
+        const recordId = String(deleteTarget?.id || deleteTarget?._id || "").trim();
+        if (!recordId || isDeletingMedia) return;
+
+        setIsDeletingMedia(true);
+        toast.promise(deleteMedia(recordId, propertyId), {
+            loading: "Deleting media...",
+            success: (res) => {
+                setIsDeletingMedia(false);
+                if (!res?.success) {
+                    throw new Error(res?.message || "Failed to delete media.");
+                }
+                setUnitMedia((prev) =>
+                    prev.filter(
+                        (item) =>
+                            String(item?.id || item?._id || "").trim() !== recordId
+                    )
+                );
+                setDeleteTarget(null);
+                router.refresh();
+                return res?.message || "Media deleted successfully!";
+            },
+            error: (err) => {
+                setIsDeletingMedia(false);
+                return err?.message || "Failed to delete media.";
+            },
+        });
+    };
 
     const {
         register,
@@ -555,13 +679,164 @@ export default function UnitForm({
                         </div>
                     </div>
 
+                    {isEditMode && (
+                        <div className="flex flex-col gap-4">
+                            <div className="border-b border-line pb-3">
+                                <p className="text-base font-semibold text-ink">
+                                    Existing Unit Media ({unitMedia.length})
+                                </p>
+                                <p className="mt-0.5 text-xs text-mute">
+                                    Photos and videos currently attached to this unit. Remove unwanted items or attach more below.
+                                </p>
+                            </div>
+
+                            {unitMedia.length === 0 ? (
+                                <div className="rounded-xl border border-dashed border-line bg-soft/40 px-4 py-6 text-center text-xs text-mute">
+                                    No media is currently attached to this unit.
+                                </div>
+                            ) : (
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
+                                    {unitMedia.map((item, idx) => {
+                                        const recordId = String(
+                                            item?.id || item?._id || ""
+                                        ).trim();
+                                        const mediaUrl = getMediaItemUrl(item);
+                                        const isVid = isVideoMediaItem(item);
+                                        const isImg = isImageMediaItem(item);
+                                        const title = getMediaTitle(item, idx);
+                                        const sizeText = formatMediaFileSize(
+                                            item?.fileSize ?? item?.media?.fileSize
+                                        );
+                                        const kindLabel = formatKindLabel(
+                                            item?.kind ||
+                                                item?.media?.kind ||
+                                                item?.type ||
+                                                (isVid ? "VIDEO" : "IMAGE")
+                                        );
+
+                                        return (
+                                            <div
+                                                key={
+                                                    recordId ||
+                                                    item?.mediaId ||
+                                                    mediaUrl ||
+                                                    `unit-media-${idx}`
+                                                }
+                                                className="flex flex-col overflow-hidden rounded-xl border border-line bg-canvas"
+                                            >
+                                                <div className="relative aspect-16/10 w-full overflow-hidden bg-soft">
+                                                    {isImg && mediaUrl ? (
+                                                        /* eslint-disable-next-line @next/next/no-img-element */
+                                                        <img
+                                                            src={mediaUrl}
+                                                            alt={title}
+                                                            className="h-full w-full object-cover"
+                                                        />
+                                                    ) : isVid && mediaUrl ? (
+                                                        <>
+                                                            <video
+                                                                src={mediaUrl}
+                                                                muted
+                                                                playsInline
+                                                                preload="metadata"
+                                                                className="h-full w-full object-cover"
+                                                            />
+                                                            <span className="pointer-events-none absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-white backdrop-blur-xs">
+                                                                <Film
+                                                                    className="h-3.5 w-3.5"
+                                                                    aria-hidden="true"
+                                                                />
+                                                            </span>
+                                                        </>
+                                                    ) : (
+                                                        <div className="flex h-full w-full items-center justify-center text-mute">
+                                                            {isVid ? (
+                                                                <Film
+                                                                    className="h-6 w-6"
+                                                                    aria-hidden="true"
+                                                                />
+                                                            ) : (
+                                                                <Layers
+                                                                    className="h-6 w-6"
+                                                                    aria-hidden="true"
+                                                                />
+                                                            )}
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                <div className="flex flex-1 flex-col gap-2 p-3">
+                                                    <div className="min-w-0">
+                                                        <p
+                                                            className="truncate text-xs font-semibold text-ink"
+                                                            title={title}
+                                                        >
+                                                            {title}
+                                                        </p>
+                                                        <p className="mt-0.5 text-[11px] text-mute">
+                                                            {kindLabel}
+                                                            {sizeText !== "—"
+                                                                ? ` · ${sizeText}`
+                                                                : ""}
+                                                        </p>
+                                                    </div>
+
+                                                    <div className="mt-auto flex items-center justify-between gap-2 border-t border-line/70 pt-2">
+                                                        {mediaUrl ? (
+                                                            <a
+                                                                href={mediaUrl}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                className="inline-flex items-center gap-1 rounded-md border border-line bg-card px-2 py-1 text-[11px] font-semibold text-ink transition-colors hover:border-primary hover:text-primary"
+                                                            >
+                                                                <ExternalLink
+                                                                    className="h-3 w-3"
+                                                                    aria-hidden="true"
+                                                                />
+                                                                Open
+                                                            </a>
+                                                        ) : (
+                                                            <span />
+                                                        )}
+
+                                                        {!isReadOnly && recordId ? (
+                                                            <button
+                                                                type="button"
+                                                                disabled={isDeletingMedia}
+                                                                onClick={() =>
+                                                                    setDeleteTarget(item)
+                                                                }
+                                                                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-red-200 bg-red-50/70 px-2 py-1 text-[11px] font-semibold text-red-600 transition-colors hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-400"
+                                                            >
+                                                                <Trash2
+                                                                    className="h-3 w-3"
+                                                                    aria-hidden="true"
+                                                                />
+                                                                Delete
+                                                            </button>
+                                                        ) : null}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
                     {!isReadOnly && (
                         <MediaAttachmentField
                             items={mediaItems}
                             onChange={setMediaItems}
                             onUploadingChange={setIsUploadingMedia}
                             disabled={isPending}
-                            heading="Unit Media (Optional)"
+                            organizationId={organizationId}
+                            heading={
+                                isEditMode
+                                    ? "Add More Unit Media (Optional)"
+                                    : "Unit Media (Optional)"
+                            }
                             description="Upload photos or select from your Media Library to attach to this unit."
                         />
                     )}
@@ -618,6 +893,88 @@ export default function UnitForm({
                     )}
                 </form>
             </main>
+
+            <Modal.Window
+                open={Boolean(deleteTarget)}
+                onClose={() => !isDeletingMedia && setDeleteTarget(null)}
+                hideCloseButton
+                closeOnOverlayClick={!isDeletingMedia}
+                closeOnEscape={!isDeletingMedia}
+                className="max-w-md"
+                ariaLabel="Delete unit media"
+            >
+                <div className="bg-card p-6 text-left text-ink">
+                    <div className="flex items-start justify-between gap-4">
+                        <div className="flex items-center gap-3">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-600 dark:bg-red-950/40 dark:text-red-400">
+                                <AlertTriangle
+                                    className="h-5 w-5"
+                                    aria-hidden="true"
+                                />
+                            </div>
+                            <div>
+                                <h3 className="text-base font-semibold text-ink">
+                                    Delete Unit Media
+                                </h3>
+                                <p className="text-xs text-mute">
+                                    This action cannot be undone.
+                                </p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            disabled={isDeletingMedia}
+                            onClick={() => setDeleteTarget(null)}
+                            aria-label="Close delete media modal"
+                            className="cursor-pointer rounded-lg p-1.5 text-mute hover:bg-soft hover:text-ink disabled:opacity-50"
+                        >
+                            <X className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                    </div>
+
+                    <p className="mt-4 rounded-xl border border-line bg-soft/60 p-3.5 text-xs text-ink">
+                        Are you sure you want to permanently delete{" "}
+                        <span className="font-semibold">
+                            {deleteTarget
+                                ? getMediaTitle(deleteTarget)
+                                : "this media item"}
+                        </span>{" "}
+                        from this unit?
+                    </p>
+
+                    <div className="mt-5 flex items-center justify-end gap-2 border-t border-line pt-4">
+                        <button
+                            type="button"
+                            disabled={isDeletingMedia}
+                            onClick={() => setDeleteTarget(null)}
+                            className="cursor-pointer rounded-lg border border-line bg-card px-4 py-2 text-xs font-semibold text-mute hover:bg-soft hover:text-ink disabled:opacity-50"
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="button"
+                            disabled={isDeletingMedia}
+                            onClick={handleConfirmDeleteMedia}
+                            className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                            {isDeletingMedia ? (
+                                <Loader2
+                                    className="h-3.5 w-3.5 animate-spin"
+                                    aria-hidden="true"
+                                />
+                            ) : (
+                                <Trash2
+                                    className="h-3.5 w-3.5"
+                                    aria-hidden="true"
+                                />
+                            )}
+                            <span>
+                                {isDeletingMedia ? "Deleting..." : "Delete Media"}
+                            </span>
+                        </button>
+                    </div>
+                </div>
+            </Modal.Window>
         </div>
     );
 }

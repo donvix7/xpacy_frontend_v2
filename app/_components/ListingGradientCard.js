@@ -10,6 +10,7 @@ import { ArrowUpRight, Building2, Eye, Globe, Loader2, PauseCircle, Pencil } fro
 import StatusChips from "./StatusChips";
 import FilterMenu from "./FilterMenu";
 import Modal from "./Modal";
+import ListingAmenitiesGrid from "./ListingAmenitiesGrid";
 import { pauseListing, publishListing } from "@/app/_lib/action";
 import {
   DEFAULT_PROPERTY_IMAGE,
@@ -519,16 +520,7 @@ export default function ListingGradientCard({
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-mute">
                   Amenities
                 </p>
-                <div className="flex flex-wrap gap-2">
-                  {resolvedAmenities.map((amenity, idx) => (
-                    <span
-                      key={`${amenity}-${idx}`}
-                      className="rounded-full border border-line bg-card px-3 py-1 text-[11px] font-medium capitalize text-ink"
-                    >
-                      {amenity}
-                    </span>
-                  ))}
-                </div>
+                <ListingAmenitiesGrid amenities={resolvedAmenities} compact />
               </div>
             )}
           </div>

@@ -5,10 +5,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SlOptions } from "react-icons/sl";
 import { FaMapMarkerAlt } from "react-icons/fa";
-import { ArrowUpRight, Building2, Eye, Info } from "lucide-react";
+import { ArrowUpRight, Building2, Eye, Info, LayoutList, Trash2 } from "lucide-react";
 import StatusChips from "./StatusChips";
 import FilterMenu from "./FilterMenu";
 import Modal from "./Modal";
+import { DeletePropertyButton } from "./PropertyActionControls";
 import { getEntityImageUrl } from "@/app/_lib/media-url";
 import { formatCurrency } from "@/app/_lib/utils";
 
@@ -39,7 +40,7 @@ function formatCreatedDate(value) {
   });
 }
 
-function MobilePropertyMenuPanel({ detailHref, onPreview, onClose }) {
+function MobilePropertyMenuPanel({ detailHref, listingsHref, onPreview, onDelete, onClose }) {
   return (
     <div className="flex min-w-[180px] flex-col rounded-xl bg-card p-1.5 text-ink">
       <button
@@ -56,11 +57,38 @@ function MobilePropertyMenuPanel({ detailHref, onPreview, onClose }) {
       <Link
         href={detailHref}
         onClick={() => onClose?.()}
-        className="flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left transition-colors hover:bg-soft"
+        className={`flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left transition-colors hover:bg-soft ${
+          listingsHref || onDelete ? "border-b border-line/60" : ""
+        }`}
       >
         <ArrowUpRight className="h-4 w-4 shrink-0 text-mute" aria-hidden="true" />
         <span className="text-[13px] font-medium text-ink">View property</span>
       </Link>
+      {listingsHref ? (
+        <Link
+          href={listingsHref}
+          onClick={() => onClose?.()}
+          className={`flex w-full items-center gap-3 rounded-lg px-3.5 py-2.5 text-left transition-colors hover:bg-soft ${
+            onDelete ? "border-b border-line/60" : ""
+          }`}
+        >
+          <LayoutList className="h-4 w-4 shrink-0 text-mute" aria-hidden="true" />
+          <span className="text-[13px] font-medium text-ink">View listings</span>
+        </Link>
+      ) : null}
+      {onDelete ? (
+        <button
+          type="button"
+          onClick={() => {
+            onClose?.();
+            onDelete();
+          }}
+          className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5 text-left text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/30"
+        >
+          <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="text-[13px] font-medium">Delete property</span>
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -71,6 +99,7 @@ export default function MobilePropertyCard({
   isOrganizationProperty = false,
 }) {
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const pathname = usePathname() || "";
 
   const propId = property?.id || property?._id;
@@ -81,6 +110,13 @@ export default function MobilePropertyCard({
 
   const name = property?.property_name || property?.name || "Untitled property";
   const status = property?.status || property?.property_status || "N/A";
+  const isAdmin = pathname.startsWith("/dashboard/admin");
+  const isUser = pathname.startsWith("/dashboard/user");
+  const listingsHref = propId && !isUser && !isAdmin ? `${detailHref}/listings` : null;
+  const isArchived =
+    ["ARCHIVED", "DELETED"].includes(String(status || "").toUpperCase()) ||
+    Boolean(property?.archivedAt || property?.deletedAt);
+  const canDelete = Boolean(propId) && !isUser && !isArchived;
   const location =
     [property?.city, property?.state].filter(Boolean).join(", ") ||
     property?.address ||
@@ -146,7 +182,9 @@ export default function MobilePropertyCard({
               <FilterMenu.Window name={menuId}>
                 <MobilePropertyMenuPanel
                   detailHref={detailHref}
+                  listingsHref={listingsHref}
                   onPreview={() => setPreviewOpen(true)}
+                  onDelete={canDelete ? () => setDeleteOpen(true) : undefined}
                 />
               </FilterMenu.Window>
             </FilterMenu>
@@ -360,6 +398,17 @@ export default function MobilePropertyCard({
           </div>
         </div>
       </Modal.Window>
+
+      {canDelete ? (
+        <DeletePropertyButton
+          propertyId={String(propId)}
+          propertyName={name}
+          redirectTo={null}
+          open={deleteOpen}
+          onClose={() => setDeleteOpen(false)}
+          hideTrigger
+        />
+      ) : null}
     </>
   );
 }

@@ -15,7 +15,7 @@ import EmptyState from "@/app/_components/EmptyState";
 import StatusChips from "@/app/_components/StatusChips";
 import ListingGradientCard from "@/app/_components/ListingGradientCard";
 import ListingOptionsMenu from "@/app/_components/ListingOptionsMenu";
-import { fetchAllDashboardListings } from "@/app/_lib/dashboard-listings";
+import { fetchPropertyDashboardListings } from "@/app/_lib/dashboard-listings";
 import { DEFAULT_PROPERTY_IMAGE, getEntityImageUrl } from "@/app/_lib/media-url";
 import { formatCurrency } from "@/app/_lib/utils";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
@@ -122,23 +122,18 @@ export default async function UserListingsPage({ params, searchParams }) {
 
     const cookieStore = await cookies();
     const token = cookieStore.get("token")?.value;
-    const organizationId = String(
-        cookieStore.get("organizationId")?.value ||
-            cookieStore.get("organization_id")?.value ||
-            ""
-    ).trim();
 
     const {
-        listings: allListings,
-        propertyCount,
+        listings: propertyListings,
+        property,
         errorMessages: dataErrorMessages,
-    } = await fetchAllDashboardListings({
-        fallbackPropertyId: id,
-        organizationId,
+    } = await fetchPropertyDashboardListings({
+        propertyId: id,
         token,
     });
+    const propertyName = property?.name || property?.property_name || null;
     const list = unitId
-        ? allListings.filter(
+        ? propertyListings.filter(
               (listing) =>
                   String(
                       listing?.unitId ||
@@ -147,7 +142,7 @@ export default async function UserListingsPage({ params, searchParams }) {
                           ""
                   ).trim() === unitId
           )
-        : allListings;
+        : propertyListings;
     const heroImage = getEntityImageUrl(list[0], DEFAULT_PROPERTY_IMAGE);
 
     const normalizedStatus = (listing) => statusOf(listing).toLowerCase();
@@ -182,7 +177,7 @@ export default async function UserListingsPage({ params, searchParams }) {
         {
             label: "All listings",
             value: list.length,
-            hint: `Across ${propertyCount} propert${propertyCount === 1 ? "y" : "ies"}`,
+            hint: unitId ? "Filtered to this unit" : "For this property",
         },
         {
             label: "Published",
@@ -325,7 +320,7 @@ export default async function UserListingsPage({ params, searchParams }) {
                     className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.2em] text-gray-500 transition-colors hover:text-primary"
                 >
                     <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                    Back to property
+                    Back to {propertyName || "property"}
                 </Link>
                 {unitId && (
                     <Link
@@ -362,10 +357,12 @@ export default async function UserListingsPage({ params, searchParams }) {
                                 Listings console · {today}
                             </p>
                             <h1 className="mt-2 font-sans text-[26px] font-semibold leading-tight text-white sm:text-[30px]">
-                                My Listings
+                                {propertyName ? `${propertyName} — Listings` : "Property Listings"}
                             </h1>
                             <p className="mt-2 max-w-xl text-[13.5px] leading-relaxed text-side-mute">
-                                View listings across all your properties.
+                                {propertyName
+                                    ? `View listings for ${propertyName}.`
+                                    : "View listings for this property."}
                             </p>
                         </div>
 
@@ -402,7 +399,7 @@ export default async function UserListingsPage({ params, searchParams }) {
                         message={
                             unitId
                                 ? "No listings found for this unit."
-                                : "No listings found across your properties."
+                                : "No listings found for this property."
                         }
                         cta="Back to property"
                         link={baseHref}

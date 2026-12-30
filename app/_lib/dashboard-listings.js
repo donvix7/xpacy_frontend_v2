@@ -28,6 +28,132 @@ function getRecordTimestamp(record) {
   return Number.isFinite(ts) ? ts : 0;
 }
 
+function enrichListingForProperty(listing, propId, property, propertyMedia) {
+  const resolvedPropertyId = String(
+    listing.propertyId ||
+      listing.property?.id ||
+      listing.property?._id ||
+      propId
+  ).trim();
+
+  const listingUnitId = String(
+    listing?.unitId || listing?.unit?.id || listing?.unit?._id || ""
+  ).trim();
+  const unitSpecificMedia = listingUnitId
+    ? propertyMedia.filter(
+        (m) => String(m?.unitId || m?.unit?.id || "").trim() === listingUnitId
+      )
+    : [];
+  const otherPropertyMedia = listingUnitId
+    ? propertyMedia.filter(
+        (m) => String(m?.unitId || m?.unit?.id || "").trim() !== listingUnitId
+      )
+    : propertyMedia;
+
+  return {
+    ...listing,
+    propertyId: resolvedPropertyId,
+    media: [
+      ...unitSpecificMedia,
+      ...(Array.isArray(listing?.media) ? listing.media : []),
+      ...(Array.isArray(listing?.unit?.media) ? listing.unit.media : []),
+      ...otherPropertyMedia,
+    ],
+    property: {
+      ...(property && typeof property === "object" ? property : {}),
+      ...(listing?.property &&
+      typeof listing.property === "object" &&
+      !Array.isArray(listing.property)
+        ? listing.property
+        : {}),
+      media: [
+        ...(Array.isArray(listing?.property?.media)
+          ? listing.property.media
+          : []),
+        ...(Array.isArray(property?.media) ? property.media : []),
+        ...propertyMedia,
+      ],
+    },
+  };
+}
+
+export async function fetchPropertyDashboardListings({
+  propertyId = "",
+  token = "",
+} = {}) {
+  const cleanPropertyId = String(propertyId || "").trim();
+  if (!cleanPropertyId) {
+    return {
+      listings: [],
+      property: null,
+      errorMessages: [],
+    };
+  }
+
+  const [listingRes, mediaRes, propertyRes] = await Promise.allSettled([
+    getListingById(cleanPropertyId, token, { includeAllStatuses: true }),
+    getAllMedia(cleanPropertyId).catch(() => []),
+    getPropertyById(cleanPropertyId).catch(() => null),
+  ]);
+
+  const rawProp = propertyRes.status === "fulfilled" ? propertyRes.value : null;
+  const property = rawProp?.data ?? rawProp?.property ?? rawProp ?? null;
+  const propertyMedia =
+    mediaRes.status === "fulfilled" && Array.isArray(mediaRes.value)
+      ? mediaRes.value
+      : [];
+
+  if (listingRes.status !== "fulfilled") {
+    return {
+      listings: [],
+      property:
+        property && typeof property === "object" && !Array.isArray(property)
+          ? property
+          : null,
+      errorMessages: getSettledErrorMessages([listingRes]),
+    };
+  }
+
+  const rawListings = unwrapListingsArray(listingRes.value);
+  const listingsMap = new Map();
+
+  for (const listing of rawListings) {
+    if (!listing || typeof listing !== "object") continue;
+
+    const explicitPropertyId = String(
+      listing.propertyId || listing.property?.id || listing.property?._id || ""
+    ).trim();
+    if (explicitPropertyId && explicitPropertyId !== cleanPropertyId) {
+      continue;
+    }
+
+    const listingId = String(listing.id || listing._id || "").trim();
+    if (listingId && listingsMap.has(listingId)) continue;
+
+    const enriched = enrichListingForProperty(
+      listing,
+      cleanPropertyId,
+      property,
+      propertyMedia
+    );
+    const key = listingId || `${cleanPropertyId}-${listingsMap.size}`;
+    listingsMap.set(key, enriched);
+  }
+
+  const listings = Array.from(listingsMap.values()).sort(
+    (a, b) => getRecordTimestamp(b) - getRecordTimestamp(a)
+  );
+
+  return {
+    listings,
+    property:
+      property && typeof property === "object" && !Array.isArray(property)
+        ? property
+        : null,
+    errorMessages: [],
+  };
+}
+
 export async function fetchAllDashboardListings({
   fallbackPropertyId = "",
   organizationId = "",

@@ -130,6 +130,9 @@ export default function PropertiesTableList({ properties, bookings = [], paginat
         const location = [property?.city, property?.state].filter(Boolean).join(", ") || property?.address || "Location unavailable";
         const Views = property?.views || "N/A";
         const Featured = property?.featured ? "Yes" : "No";
+        const isArchived =
+            ["ARCHIVED", "DELETED"].includes(String(status || "").toUpperCase()) ||
+            Boolean(property?.archivedAt || property?.deletedAt);
          
         return (
             <tr key={property.id || property._id} className="text-ink text-sm font-mono border-b border-line hover:bg-soft/60 transition-colors last:border-0">
@@ -177,7 +180,11 @@ export default function PropertiesTableList({ properties, bookings = [], paginat
                 )}
                 <td className="p-4 relative text-center">
                     <div className="flex justify-center">
-                        <PropertyOptionsMenu id={property.id || property._id} />
+                        <PropertyOptionsMenu
+                            id={property.id || property._id}
+                            propertyName={name}
+                            isArchived={isArchived}
+                        />
                     </div>
                 </td>
             </tr>

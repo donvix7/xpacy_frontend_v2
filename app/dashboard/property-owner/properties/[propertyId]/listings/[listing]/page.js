@@ -36,6 +36,9 @@ import UnitBlockedDatesSection from "@/app/_components/UnitBlockedDatesSection";
 import UnitVideoModalButton from "@/app/_components/UnitVideoModalButton";
 import UnitVideoSection from "@/app/_components/UnitVideoSection";
 import ListingReviewsSection from "@/app/_components/ListingReviewsSection";
+import ListingAmenitiesGrid, {
+    formatListingAmenities,
+} from "@/app/_components/ListingAmenitiesGrid";
 import { getAllMedia, getSingleListing, getListingById, getUnitById, getUnitInventory, getUnitUtilityReadings, getUnitBlockedDates, getUnitReviews, getUnitReviewSummary } from "@/app/_lib/data-services";
 import { DEFAULT_PROPERTY_IMAGE, getEntityImageUrl } from "@/app/_lib/media-url";
 import { formatCurrency } from "@/app/_lib/utils";
@@ -95,25 +98,6 @@ const formatAvailability = (avail) => {
             .join(" · ");
     }
     return null;
-};
-
-const normalizeAmenities = (amenities) => {
-    if (!amenities) return [];
-    if (Array.isArray(amenities)) {
-        return amenities
-            .map((a) => (typeof a === "string" ? titleCase(a) : a?.name || null))
-            .filter(Boolean);
-    }
-    if (typeof amenities === "object") {
-        return Object.entries(amenities)
-            .filter(([, v]) => Boolean(v))
-            .map(([k, v]) =>
-                typeof v === "string"
-                    ? `${titleCase(k.replace(/([A-Z])/g, " $1"))}: ${v}`
-                    : titleCase(k.replace(/([A-Z])/g, " $1"))
-            );
-    }
-    return [];
 };
 
 const keyValueColumns = [
@@ -303,7 +287,7 @@ export default async function ViewListingDetailsPage({ params }) {
     const createdDate = formatDate(listing.createdAt);
     const updatedDate = formatDate(listing.updatedAt);
     const availabilityText = formatAvailability(listing.availability);
-    const amenitiesList = normalizeAmenities(listing.amenities);
+    const amenitiesList = formatListingAmenities(listing.amenities);
     const maxGuestsCount =
         listing.maxGuests != null && Number(listing.maxGuests) > 0
             ? Number(listing.maxGuests)
@@ -401,25 +385,58 @@ export default async function ViewListingDetailsPage({ params }) {
     ).trim();
     const listingPagePath = `${baseHref}/listings/${encodeURIComponent(listing.id || listingId)}`;
     const inventoryUnitLabel = unitNumber !== "—" ? unitNumber : listingTitle;
-    const unitSpecificMedia = resolvedUnitId
-        ? fetchedPropertyMedia.filter(
-              (m) => String(m?.unitId || m?.unit?.id || "").trim() === resolvedUnitId
-          )
-        : [];
-    const otherPropertyMedia = resolvedUnitId
-        ? fetchedPropertyMedia.filter(
-              (m) => String(m?.unitId || m?.unit?.id || "").trim() !== resolvedUnitId
-          )
-        : fetchedPropertyMedia;
-    const listingMedia = [
-        ...unitSpecificMedia,
-        ...(Array.isArray(listing?.media) ? listing.media : []),
-        ...(Array.isArray(unit?.media) ? unit.media : []),
-        ...otherPropertyMedia,
-        ...(Array.isArray(property?.media) ? property.media : []),
-    ];
+    const getMediaUnitId = (m) =>
+        String(m?.unitId || m?.unit_id || m?.unit?.id || m?.unit?._id || "").trim();
+    const dedupeMedia = (items) => {
+        const seen = new Set();
+        const out = [];
+        for (const item of items) {
+            if (!item) continue;
+            const key =
+                typeof item === "string"
+                    ? item
+                    : String(
+                          item?.id ||
+                              item?._id ||
+                              item?.mediaId ||
+                              item?.url ||
+                              item?.media?.url ||
+                              ""
+                      ).trim();
+            if (key) {
+                if (seen.has(key)) continue;
+                seen.add(key);
+            }
+            out.push(item);
+        }
+        return out;
+    };
+    const listingMedia = resolvedUnitId
+        ? dedupeMedia([
+              ...fetchedPropertyMedia.filter(
+                  (m) => getMediaUnitId(m) === resolvedUnitId
+              ),
+              ...(Array.isArray(listing?.media)
+                  ? listing.media.filter((m) => getMediaUnitId(m) === resolvedUnitId)
+                  : []),
+              ...(Array.isArray(unit?.media)
+                  ? unit.media.filter((m) => {
+                        const uid = getMediaUnitId(m);
+                        return !uid || uid === resolvedUnitId;
+                    })
+                  : []),
+          ])
+        : dedupeMedia([
+              ...fetchedPropertyMedia,
+              ...(Array.isArray(listing?.media) ? listing.media : []),
+              ...(Array.isArray(property?.media) ? property.media : []),
+          ]);
     const heroImage = getEntityImageUrl(
-        { ...listing, media: listingMedia },
+        {
+            ...listing,
+            media: listingMedia,
+            unit: unit ? { ...unit, media: listingMedia } : unit,
+        },
         DEFAULT_PROPERTY_IMAGE
     );
 
@@ -519,15 +536,7 @@ export default async function ViewListingDetailsPage({ params }) {
             {/* Amenities */}
             {amenitiesList.length > 0 && (
                 <DashboardGridItem title={`Amenities (${amenitiesList.length})`}>
-                    <ul className="flex flex-wrap gap-2">
-                        {amenitiesList.map((label, idx) => (
-                            <li key={idx}>
-                                <span className="inline-flex items-center rounded-full border border-line bg-soft px-3 py-1 text-xs font-medium text-ink">
-                                    {label}
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
+                    <ListingAmenitiesGrid amenities={amenitiesList} />
                 </DashboardGridItem>
             )}
 
