@@ -72,7 +72,6 @@ export default function ConfirmAndPayClient({
   listingId,
   propertyId,
   unitId,
-  organizationId,
   listingTitle,
   locationLabel,
   thumbnail,

@@ -139,16 +139,11 @@ export async function generateMetadata({ params }) {
 /* -------------------------------------------------------------------------- */
 /* Page                                                                       */
 /* -------------------------------------------------------------------------- */
-export default async function PublicListingDetailsPage({ params, searchParams }) {
+export default async function PublicListingDetailsPage({ params }) {
   const resolvedParams = await params;
-  const resolvedQuery = await searchParams;
   const id = Array.isArray(resolvedParams?.id)
     ? resolvedParams.id[0]
     : resolvedParams?.id;
-  const organizationId =
-    typeof resolvedQuery?.organizationId === "string"
-      ? resolvedQuery.organizationId.trim()
-      : "";
 
   if (!id) notFound();
 
@@ -211,9 +206,7 @@ export default async function PublicListingDetailsPage({ params, searchParams })
 
   const amenities = formatListingAmenities(listing.amenities);
   const availability = formatAvailability(listing.availability);
-  const backHref = organizationId
-    ? `/listings?organizationId=${encodeURIComponent(organizationId)}`
-    : "/listings";
+  const backHref = "/listings";
 
   const resolvedListingId = listing.id || listing._id || id;
   const cleanUnitId = String(listing.unitId || unit?.id || unit?._id || "").trim();
@@ -648,7 +641,6 @@ export default async function PublicListingDetailsPage({ params, searchParams })
                         listingId={String(resolvedListingId || "")}
                         unitId={cleanUnitId}
                         propertyId={String(resolvedPropertyId || "")}
-                        organizationId={organizationId}
                         listingType={kind}
                         price={listing.price ?? null}
                         currency={currency}

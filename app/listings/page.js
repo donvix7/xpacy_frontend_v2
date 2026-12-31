@@ -1,22 +1,17 @@
-import { cookies } from "next/headers";
 import {
   getAllMedia,
   getAllMediaForListing,
   getAllPublicListings,
-  getOrganizationById,
-  getPublicOrganizationById,
 } from "@/app/_lib/data-services";
 import AdminListingsClient from "./AdminListingsClient";
 import AppHeader from "../_components/AppHeader";
-import { isValidOrganizationId } from "../_lib/public-navigation";
-import { notFound } from "next/navigation";
 import Footer from "../_components/Footer";
 import DataErrorNotice from "../_components/DataErrorNotice";
 import { getSettledErrorMessages } from "../_lib/api-error";
 
 export const metadata = {
-  title: "Explore Organization Properties & Listings",
-  description: "Browse all properties and listings for this organization.",
+  title: "Explore Listings | Xpacy",
+  description: "Browse all published properties and listings on Xpacy.",
 };
 
 function toListingArray(payload) {
@@ -46,28 +41,6 @@ function isPublishedListing(listing) {
 
 export default async function AdminListingsPage({ searchParams }) {
   const params = (await searchParams) || {};
-  const cookieStore = await cookies();
-  const token = cookieStore.get("token")?.value;
-
-  // 1. Resolve organizationId from URL query params OR signed-in organization cookie
-  const rawQueryOrgId = params?.organizationId || params?.orgId;
-  const organizationIdFromQuery =
-    typeof rawQueryOrgId === "string"
-      ? rawQueryOrgId.trim()
-      : Array.isArray(rawQueryOrgId)
-        ? String(rawQueryOrgId[0] || "").trim()
-        : "";
-  const cookieOrganizationId = String(
-    cookieStore.get("organizationId")?.value ||
-      cookieStore.get("organization_id")?.value ||
-      ""
-  ).trim();
-
-  const organizationId = organizationIdFromQuery || cookieOrganizationId || "";
-
-  // 2. Fetch published listings directly + organization details in parallel
-  const hasValidOrgId = isValidOrganizationId(organizationId);
-
   const rawPage = Array.isArray(params?.page) ? params.page[0] : params?.page;
   const rawLimit = Array.isArray(params?.limit) ? params.limit[0] : params?.limit;
   const currentPage = Math.max(1, Math.floor(Number(rawPage) || 1));
@@ -80,60 +53,19 @@ export default async function AdminListingsPage({ searchParams }) {
       sortBy: "createdAt",
       sortOrder: "desc",
     }),
-    hasValidOrgId
-      ? getPublicOrganizationById(organizationId).catch(() => null)
-      : Promise.resolve(null),
   ]);
 
-  const dataErrorMessages = getSettledErrorMessages(results.slice(0, 1));
-
+  const dataErrorMessages = getSettledErrorMessages(results);
   const listingsPayload =
     results[0].status === "fulfilled" ? results[0].value : null;
-  let organization =
-    results[1].status === "fulfilled" ? results[1].value : null;
-
-  if (hasValidOrgId && !organization && token) {
-    try {
-      const orgRes = await getOrganizationById(organizationId);
-      organization = orgRes?.organization || orgRes?.data || orgRes || null;
-    } catch {
-      organization = null;
-    }
-  }
 
   const rawListings = toListingArray(
     listingsPayload?.listings ?? listingsPayload
   );
   const publishedListings = rawListings.filter(isPublishedListing);
 
-  const scopedListings =
-    organizationIdFromQuery && hasValidOrgId
-      ? publishedListings.filter((listing) => {
-          const listingOrgId =
-            listing?.organizationId ||
-            listing?.organization_id ||
-            listing?.organization?.id ||
-            listing?.organization?._id ||
-            listing?.property?.organizationId ||
-            listing?.property?.organization_id ||
-            listing?.property?.organization?.id ||
-            listing?.property?.organization?._id ||
-            "";
-          return String(listingOrgId).trim() === organizationIdFromQuery;
-        })
-      : publishedListings;
-
-  if (
-    organizationIdFromQuery &&
-    hasValidOrgId &&
-    !organization &&
-    scopedListings.length === 0
-  ) {
-    notFound();
-  }
-
   const seenListingIds = new Set();
-  const baseListings = scopedListings.filter((listing) => {
+  const baseListings = publishedListings.filter((listing) => {
     const lid = String(listing?.id || listing?._id || "").trim();
     if (lid && seenListingIds.has(lid)) return false;
     if (lid) seenListingIds.add(lid);
@@ -259,8 +191,6 @@ export default async function AdminListingsPage({ searchParams }) {
       ) : null}
       <AdminListingsClient
         listings={listings}
-        organization={organization}
-        organizationId={organizationId}
         pagination={pagination}
       />
       <Footer />

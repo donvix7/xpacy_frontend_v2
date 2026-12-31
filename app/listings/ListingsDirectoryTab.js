@@ -19,7 +19,6 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import ListingGradientCard from "@/app/_components/ListingGradientCard";
-import { getBusinessHref } from "@/app/_lib/public-navigation";
 import {
   DEFAULT_PROPERTY_IMAGE,
   getEntityImageUrl,
@@ -194,8 +193,6 @@ function buildPageNumbers(currentPage, totalPages) {
 
 export default function ListingsDirectoryTab({
   listings = [],
-  organization = null,
-  organizationId = "",
   pagination = null,
 }) {
   const router = useRouter();
@@ -326,14 +323,11 @@ export default function ListingsDirectoryTab({
               : categoryName === "For Sale"
                 ? "buy"
                 : "rent";
-          const orgQuery = organizationId
-            ? `?organizationId=${encodeURIComponent(organizationId)}`
-            : "";
           const href = listingId
-            ? `/listings/${encodeURIComponent(listingId)}${orgQuery}`
+            ? `/listings/${encodeURIComponent(listingId)}`
             : slug
-              ? `/${route}/${slug}${orgQuery}`
-              : `/listings${orgQuery}`;
+              ? `/${route}/${slug}`
+              : "/listings";
 
           const formatAvailabilityText = (avail) => {
             if (avail == null || avail === "") return "Not specified";
@@ -405,7 +399,7 @@ export default function ListingsDirectoryTab({
             ),
           };
         }),
-    [listings, organizationId]
+    [listings]
   );
 
   const areaChips = useMemo(() => {
@@ -456,7 +450,6 @@ export default function ListingsDirectoryTab({
     };
 
     const params = new URLSearchParams();
-    if (organizationId) params.set("organizationId", organizationId);
     if (next.type && next.type !== "all") params.set("type", next.type);
     if (next.where?.trim()) params.set("where", next.where.trim());
     if (next.q?.trim()) params.set("q", next.q.trim());
@@ -522,7 +515,6 @@ export default function ListingsDirectoryTab({
     setAvailability("all");
 
     const params = new URLSearchParams();
-    if (organizationId) params.set("organizationId", organizationId);
     const qs = params.toString();
     router.replace(qs ? `${basePath}?${qs}` : basePath, { scroll: false });
   };
@@ -639,10 +631,8 @@ export default function ListingsDirectoryTab({
         : `Find your next stay in ${where.trim()}.`
     : `${activeCopy.titlePrefix}.`;
 
-  const statsHref = organizationId
-    ? `/listings/statistics?organizationId=${encodeURIComponent(organizationId)}`
-    : "/listings/statistics";
-  const businessHref = getBusinessHref(organizationId);
+  const statsHref = "/listings/statistics";
+  const businessHref = "/business";
 
   const currentPage = Math.max(1, Number(pagination?.page) || 1);
   const pageLimit = Math.max(1, Number(pagination?.limit) || 20);
@@ -659,6 +649,8 @@ export default function ListingsDirectoryTab({
     const safePage = Math.min(totalPages, Math.max(1, Number(nextPage) || 1));
     if (safePage === currentPage) return;
     const params = new URLSearchParams(searchParams.toString());
+    params.delete("organizationId");
+    params.delete("orgId");
     if (safePage <= 1) {
       params.delete("page");
     } else {
@@ -686,13 +678,7 @@ export default function ListingsDirectoryTab({
       >
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            {organization?.name ? (
-              <span className="inline-flex items-center rounded-full border border-line bg-card px-3 py-1 text-xs font-semibold text-ink">
-                {organization.name} Listings
-              </span>
-            ) : (
-              <span className="sr-only">Xpacy Marketplace</span>
-            )}
+            <span className="sr-only">Xpacy Marketplace</span>
             <Link
               href={statsHref}
               className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-3.5 py-1.5 text-xs font-semibold text-ink transition hover:bg-soft"

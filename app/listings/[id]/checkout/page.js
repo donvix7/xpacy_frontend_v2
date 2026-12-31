@@ -71,16 +71,6 @@ export default async function ListingCheckoutPage({ params, searchParams }) {
       ""
   );
 
-  const organizationId = String(
-    listing.organizationId ||
-      listing.organization?.id ||
-      listing.organization?._id ||
-      listing.property?.organizationId ||
-      listing.property?.organization?.id ||
-      listing.property?.organization?._id ||
-      ""
-  );
-
   const [mediaRes, unitsRes, walletRes] = await Promise.all([
     resolvedPropertyId ? getAllMedia(resolvedPropertyId).catch(() => []) : [],
     !listing.unit && resolvedPropertyId
@@ -204,7 +194,6 @@ export default async function ListingCheckoutPage({ params, searchParams }) {
         listingId={resolvedListingId}
         propertyId={resolvedPropertyId}
         unitId={effectiveUnitId}
-        organizationId={organizationId}
         listingTitle={listingTitle}
         locationLabel={locationLabel}
         thumbnail={thumbnail}

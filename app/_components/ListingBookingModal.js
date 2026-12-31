@@ -68,7 +68,6 @@ function ListingBookingDayPicker({
   listingId,
   unitId,
   propertyId,
-  organizationId,
   listingType,
   price,
   currency = "NGN",
@@ -809,7 +808,6 @@ export default function ListingBookingModal({
   listingId = "",
   unitId = "",
   propertyId = "",
-  organizationId = "",
   listingType = "RENT",
   price = null,
   currency = "NGN",
@@ -858,7 +856,6 @@ export default function ListingBookingModal({
           listingId={listingId}
           unitId={unitId}
           propertyId={propertyId}
-          organizationId={organizationId}
           listingType={listingType}
           price={price}
           currency={currency}
