@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import {
   ArrowLeft,
+  BadgeCheck,
   ChevronLeft,
   Building2,
   MapPin,
@@ -13,9 +14,7 @@ import {
   Calendar,
   Shield,
   Tag,
-  Check,
-  Sparkles,
-  ArrowUpRight,
+  Star,
   Users,
 } from "lucide-react";
 import { RiHotelBedLine } from "react-icons/ri";
@@ -33,14 +32,11 @@ import ListingAmenitiesGrid, {
 } from "@/app/_components/ListingAmenitiesGrid";
 import VideoLinkPreview from "@/app/_components/VideoLinkPreview";
 import {
-  getSingleListing,
-  getPropertyById,
-  getAllUnits,
-  getUnitById,
+  getListingsById,
   getUnitReviews,
   getUnitReviewSummary,
   getAllMedia,
-  getPublicListingsForProperty,
+  getAllMediaForListing,
 } from "@/app/_lib/data-services";
 import { formatCurrency } from "@/app/_lib/utils";
 import {
@@ -127,7 +123,7 @@ export async function generateMetadata({ params }) {
   const resolved = await params;
   const id = Array.isArray(resolved?.id) ? resolved.id[0] : resolved?.id;
   try {
-    const listing = await getSingleListing(id);
+    const listing = await getListingsById(id);
     return {
       title: listing?.title ? `${listing.title} | Xpacy Listings` : "Listing | Xpacy",
       description: listing?.description || "View published property listing details.",
@@ -172,47 +168,16 @@ export default async function PublicListingDetailsPage({ params, searchParams })
 
   let listing = null;
   try {
-    listing = await getSingleListing(id);
+    listing = await getListingsById(id);
   } catch {
     listing = null;
-  }
-
-  if (!listing || typeof listing !== "object") {
-    try {
-      const propRes = await getPropertyById(id);
-      const prop = propRes?.data ?? propRes?.property ?? propRes ?? null;
-      if (prop && typeof prop === "object" && (prop.id || prop._id || prop.name)) {
-        listing = {
-          id: prop.id || prop._id || id,
-          propertyId: prop.id || prop._id || id,
-          title: prop.name || prop.property_name || "Property",
-          description: prop.description || prop.property_description || "",
-          status: prop.status || prop.property_status || "ACTIVE",
-          listingType: prop.propertyType || prop.property_type || "RESIDENTIAL",
-          price: prop.price ?? prop.property_price ?? null,
-          currency: prop.currency || "NGN",
-          property: prop,
-        };
-      }
-    } catch {
-      listing = null;
-    }
   }
 
   if (!listing || typeof listing !== "object") {
     notFound();
   }
 
-  // Enrich with property if not embedded
-  let property = listing.property || null;
-  if (!property && listing.propertyId) {
-    try {
-      const propRes = await getPropertyById(listing.propertyId);
-      property = propRes?.data ?? propRes?.property ?? propRes ?? null;
-    } catch {
-      property = null;
-    }
-  }
+  const property = listing.property || null;
 
   const unit = listing.unit || null;
   const title = listing.title || property?.name || "Property Listing";
@@ -251,84 +216,29 @@ export default async function PublicListingDetailsPage({ params, searchParams })
     : "/listings";
 
   const resolvedListingId = listing.id || listing._id || id;
-  const resolvedUnitId = listing.unitId || unit?.id || unit?._id || "";
+  const cleanUnitId = String(listing.unitId || unit?.id || unit?._id || "").trim();
   const resolvedPropertyId =
     listing.propertyId || property?.id || property?._id || unit?.propertyId || "";
 
-  // Fetch all units, listings, and media belonging to this property
-  let propertyUnits = Array.isArray(property?.units) ? property.units : [];
-  let propertyListings = [];
-  let fetchedPropertyMedia = [];
-  if (resolvedPropertyId) {
-    const [unitsResult, listingsResult, mediaResult] = await Promise.allSettled([
-      getAllUnits(resolvedPropertyId),
-      getPublicListingsForProperty(resolvedPropertyId),
-      getAllMedia(resolvedPropertyId).catch(() => []),
-    ]);
-
-    if (unitsResult.status === "fulfilled") {
-      const unitsRes = unitsResult.value;
-      const fetchedUnits = Array.isArray(unitsRes)
-        ? unitsRes
-        : Array.isArray(unitsRes?.data)
-          ? unitsRes.data
-          : [];
-      if (fetchedUnits.length > 0) {
-        propertyUnits = fetchedUnits;
-      }
-    }
-
-    if (listingsResult.status === "fulfilled") {
-      const fetchedListings = Array.isArray(listingsResult.value?.listings)
-        ? listingsResult.value.listings
-        : [];
-      const seenIds = new Set();
-      for (const item of [listing, ...fetchedListings]) {
-        const lid = String(item?.id || item?._id || "").trim();
-        if (!lid || seenIds.has(lid)) continue;
-        seenIds.add(lid);
-        propertyListings.push(item);
-      }
-    } else if (listing?.id || listing?._id) {
-      propertyListings = [listing];
-    }
-
-    if (mediaResult.status === "fulfilled" && Array.isArray(mediaResult.value)) {
-      fetchedPropertyMedia = mediaResult.value;
-    }
-  } else if (listing?.id || listing?._id) {
-    propertyListings = [listing];
-  }
-
-  const effectiveUnitId =
-    resolvedUnitId || propertyUnits[0]?.id || propertyUnits[0]?._id || "";
-  const matchedUnit =
-    propertyUnits.find(
-      (u) => String(u?.id || u?._id || "").trim() === String(effectiveUnitId).trim()
-    ) || null;
-  let videoUrl = String(
+  const videoUrl = String(
     unit?.videoUrl ||
-      matchedUnit?.videoUrl ||
-      listing?.videoUrl ||
-      property?.videoUrl ||
-      property?.virtual_tour_url ||
+     
       ""
   ).trim();
-  if (!videoUrl && effectiveUnitId) {
-    try {
-      const fetchedUnit = await getUnitById(effectiveUnitId).catch(() => null);
-      videoUrl = String(
-        fetchedUnit?.data?.videoUrl ||
-          fetchedUnit?.unit?.videoUrl ||
-          fetchedUnit?.videoUrl ||
-          ""
-      ).trim();
-    } catch {
-      videoUrl = "";
-    }
-  }
 
-  const cleanUnitId = String(resolvedUnitId || "").trim();
+  const [fetchedPropertyMedia, unitReviews, unitReviewSummary] =
+    await Promise.all([
+      resolvedPropertyId && cleanUnitId
+        ? getAllMediaForListing(resolvedPropertyId, cleanUnitId).catch(() => [])
+        : resolvedPropertyId
+          ? getAllMedia(resolvedPropertyId).catch(() => [])
+          : Promise.resolve([]),
+      cleanUnitId ? getUnitReviews(cleanUnitId).catch(() => []) : Promise.resolve([]),
+      cleanUnitId
+        ? getUnitReviewSummary(cleanUnitId).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
   const getMediaUnitId = (m) =>
     String(m?.unitId || m?.unit_id || m?.unit?.id || m?.unit?._id || "").trim();
   const dedupeMedia = (items) => {
@@ -377,10 +287,25 @@ export default async function PublicListingDetailsPage({ params, searchParams })
       ]);
   const images = extractImages(allListingMedia);
 
-  const [unitReviews, unitReviewSummary] = await Promise.all([
-    effectiveUnitId ? getUnitReviews(effectiveUnitId).catch(() => []) : Promise.resolve([]),
-    effectiveUnitId ? getUnitReviewSummary(effectiveUnitId).catch(() => null) : Promise.resolve(null),
-  ]);
+  const effectiveReviewSummary = unitReviewSummary || listing?.reviewSummary || null;
+  const summaryCount =
+    Number(
+      effectiveReviewSummary?.totalReviews ??
+        effectiveReviewSummary?.reviewCount ??
+        effectiveReviewSummary?.count ??
+        (Array.isArray(unitReviews) ? unitReviews.length : 0)
+    ) || 0;
+  const rawSummaryAvg =
+    effectiveReviewSummary?.averageRating ??
+    effectiveReviewSummary?.average ??
+    effectiveReviewSummary?.avgRating ??
+    null;
+  const summaryAverage =
+    rawSummaryAvg !== null &&
+    rawSummaryAvg !== undefined &&
+    Number.isFinite(Number(rawSummaryAvg))
+      ? Number(rawSummaryAvg)
+      : null;
 
   const bedrooms = unit?.bedrooms ?? property?.total_bedrooms ?? null;
   const bathrooms = unit?.bathrooms ?? property?.total_bathrooms ?? null;
@@ -392,6 +317,45 @@ export default async function PublicListingDetailsPage({ params, searchParams })
       : unit?.furnished === false
         ? "Unfurnished"
         : null;
+  const unitStatus = unit?.status ? titleCase(unit.status) : null;
+  const unitTypeLabel = unit?.unitType ? titleCase(unit.unitType) : null;
+  const specItems = [
+    bedrooms != null && {
+      label: "Bedrooms",
+      value: `${bedrooms} Bedroom${Number(bedrooms) === 1 ? "" : "s"}`,
+      Icon: RiHotelBedLine,
+    },
+    bathrooms != null && {
+      label: "Bathrooms",
+      value: `${bathrooms} Bathroom${Number(bathrooms) === 1 ? "" : "s"}`,
+      Icon: LuBath,
+    },
+    maxGuests && {
+      label: "Max Guests",
+      value: `Up to ${maxGuests} Guest${maxGuests === 1 ? "" : "s"}`,
+      Icon: Users,
+    },
+    floor != null && {
+      label: "Floor",
+      value: `Floor ${floor}`,
+      Icon: Layers,
+    },
+    sqm != null && {
+      label: "Area",
+      value: `${sqm} m²`,
+      Icon: FaRegSquare,
+    },
+    unitTypeLabel && {
+      label: "Unit Type",
+      value: unitTypeLabel,
+      Icon: Building2,
+    },
+    furnished && {
+      label: "Furnishing",
+      value: furnished,
+      Icon: Sofa,
+    },
+  ].filter(Boolean);
 
   return (
     <>
@@ -441,7 +405,28 @@ export default async function PublicListingDetailsPage({ params, searchParams })
           {/* Left 3 Columns */}
           <div className="flex min-w-0 flex-col gap-10 md:col-span-3">
             {/* Specification Bar */}
-           
+            {specItems.length > 0 && (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {specItems.map(({ label, value, Icon }) => (
+                  <div
+                    key={label}
+                    className="flex items-center gap-3 rounded-xl border border-line bg-card px-3.5 py-3 shadow-xs"
+                  >
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[10.5px] font-semibold uppercase tracking-wider text-mute">
+                        {label}
+                      </p>
+                      <p className="truncate text-sm font-semibold text-ink">
+                        {value}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div className="border-b border-neutral-200" />
 
@@ -452,6 +437,7 @@ export default async function PublicListingDetailsPage({ params, searchParams })
               </h2>
               <p className="text-sm sm:text-base leading-relaxed text-gray-700 whitespace-pre-line">
                 {listing.description ||
+                  unit?.description ||
                   property?.description ||
                   "No detailed description provided for this listing yet."}
               </p>
@@ -469,10 +455,6 @@ export default async function PublicListingDetailsPage({ params, searchParams })
               </>
             )}
 
-            {/* Units in this Property */}
-            <div className="border-b border-neutral-200" />
-           
-
             {/* Amenities */}
             {amenities.length > 0 && (
               <>
@@ -488,9 +470,9 @@ export default async function PublicListingDetailsPage({ params, searchParams })
 
             {/* Reviews section */}
             <ListingReviewsSection
-              unitId={String(effectiveUnitId || "")}
+              unitId={cleanUnitId}
               initialReviews={unitReviews}
-              initialSummary={unitReviewSummary}
+              initialSummary={effectiveReviewSummary}
               isAuthenticated={isAuthenticated}
               currentUserId={currentUserId}
               currentUserEmail={userEmail}
@@ -530,10 +512,34 @@ export default async function PublicListingDetailsPage({ params, searchParams })
             <div className="sticky top-28 space-y-6">
               <div className="space-y-5 rounded-2xl border border-line bg-card p-6 shadow-lg">
                 <div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
-                    <Tag className="h-3.5 w-3.5" />
-                    {categoryLabel}
-                  </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
+                      <Tag className="h-3.5 w-3.5" />
+                      {categoryLabel}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-xs font-medium text-mute">
+                      <Star
+                        className={`h-3.5 w-3.5 ${
+                          summaryCount > 0 && summaryAverage != null
+                            ? "fill-amber-400 text-amber-400"
+                            : "text-mute"
+                        }`}
+                        aria-hidden="true"
+                      />
+                      {summaryCount > 0 && summaryAverage != null ? (
+                        <>
+                          <span className="font-semibold text-ink tabular-nums">
+                            {summaryAverage.toFixed(1)}
+                          </span>
+                          <span>
+                            ({summaryCount} review{summaryCount === 1 ? "" : "s"})
+                          </span>
+                        </>
+                      ) : (
+                        <span>New · No reviews yet</span>
+                      )}
+                    </span>
+                  </div>
                   <p className="mt-3 font-mono text-2xl font-extrabold text-primary sm:text-3xl">
                     {priceText}
                   </p>
@@ -640,7 +646,7 @@ export default async function PublicListingDetailsPage({ params, searchParams })
                     return (
                       <ListingBookingModal
                         listingId={String(resolvedListingId || "")}
-                        unitId={String(effectiveUnitId || "")}
+                        unitId={cleanUnitId}
                         propertyId={String(resolvedPropertyId || "")}
                         organizationId={organizationId}
                         listingType={kind}
@@ -709,7 +715,64 @@ export default async function PublicListingDetailsPage({ params, searchParams })
                         </p>
                         <p className="mt-0.5 text-sm font-semibold text-ink">
                           Unit {unit.unitNumber}
-                          {unit.unitType ? ` · ${titleCase(unit.unitType)}` : ""}
+                          {unitTypeLabel ? ` · ${unitTypeLabel}` : ""}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {(bedrooms != null || bathrooms != null) && (
+                    <div className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <RiHotelBedLine className="h-4 w-4" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-mute">
+                          Layout
+                        </p>
+                        <p className="mt-0.5 text-sm font-semibold text-ink">
+                          {[
+                            bedrooms != null
+                              ? `${bedrooms} Bedroom${Number(bedrooms) === 1 ? "" : "s"}`
+                              : null,
+                            bathrooms != null
+                              ? `${bathrooms} Bathroom${Number(bathrooms) === 1 ? "" : "s"}`
+                              : null,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {floor != null && (
+                    <div className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <Layers className="h-4 w-4" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-mute">
+                          Floor
+                        </p>
+                        <p className="mt-0.5 text-sm font-semibold text-ink">
+                          Floor {floor}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {unitStatus && (
+                    <div className="flex items-start gap-3 py-3 first:pt-0 last:pb-0">
+                      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <BadgeCheck className="h-4 w-4" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-mute">
+                          Unit Status
+                        </p>
+                        <p className="mt-0.5 text-sm font-semibold text-ink">
+                          {unitStatus}
                         </p>
                       </div>
                     </div>

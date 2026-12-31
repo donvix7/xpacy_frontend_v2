@@ -6,6 +6,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   BarChart3,
+  ChevronLeft,
+  ChevronRight,
   CreditCard,
   Headphones,
   LayoutGrid,
@@ -174,10 +176,27 @@ const TRUST_PILLARS = [
   },
 ];
 
+function buildPageNumbers(currentPage, totalPages) {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1);
+  }
+  const pages = [1];
+  const start = Math.max(2, currentPage - 1);
+  const end = Math.min(totalPages - 1, currentPage + 1);
+  if (start > 2) pages.push("ellipsis-start");
+  for (let p = start; p <= end; p += 1) {
+    pages.push(p);
+  }
+  if (end < totalPages - 1) pages.push("ellipsis-end");
+  pages.push(totalPages);
+  return pages;
+}
+
 export default function ListingsDirectoryTab({
   listings = [],
   organization = null,
   organizationId = "",
+  pagination = null,
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -624,6 +643,30 @@ export default function ListingsDirectoryTab({
     ? `/listings/statistics?organizationId=${encodeURIComponent(organizationId)}`
     : "/listings/statistics";
   const businessHref = getBusinessHref(organizationId);
+
+  const currentPage = Math.max(1, Number(pagination?.page) || 1);
+  const pageLimit = Math.max(1, Number(pagination?.limit) || 20);
+  const rawTotal = Number(pagination?.total);
+  const totalCount =
+    Number.isFinite(rawTotal) && rawTotal >= 0 ? rawTotal : cards.length;
+  const totalPages = Math.max(1, Number(pagination?.totalPages) || 1);
+  const startItem = totalCount > 0 ? (currentPage - 1) * pageLimit + 1 : 0;
+  const endItem =
+    totalCount > 0 ? Math.min(startItem + cards.length - 1, totalCount) : 0;
+  const pageNumbers = buildPageNumbers(currentPage, totalPages);
+
+  const handlePageChange = (nextPage) => {
+    const safePage = Math.min(totalPages, Math.max(1, Number(nextPage) || 1));
+    if (safePage === currentPage) return;
+    const params = new URLSearchParams(searchParams.toString());
+    if (safePage <= 1) {
+      params.delete("page");
+    } else {
+      params.set("page", String(safePage));
+    }
+    const qs = params.toString();
+    router.push(qs ? `${basePath}?${qs}` : basePath, { scroll: true });
+  };
 
   const getPriceSuffix = (listing) => {
     if (listing.categoryName === "Shortlet") return " / night";
@@ -1182,31 +1225,45 @@ export default function ListingsDirectoryTab({
                 </div>
               ) : (
                 <div className="flex flex-col gap-6">
-                  {visible.map((listing) => (
-                    <ListingGradientCard
-                      key={listing.key}
-                      listing={listing}
-                      href={listing.href}
-                      title={listing.title || listing.name}
-                      propertyName={listing.name}
-                      location={listing.address || "Location available on request"}
-                      listingType={listing.categoryName}
-                      status={listing.status || "PUBLISHED"}
-                      price={listing.price}
-                      deposit={listing.deposit}
-                      maxGuests={listing.maxGuests}
-                      currency={listing.currency}
-                      unitDisplay={
-                        listing.unit?.unitNumber
-                          ? `Unit ${listing.unit.unitNumber}`
-                          : listing.resolvedUnitType
-                      }
-                      availabilityText={listing.availabilityText}
-                      amenities={listing.amenityItems}
-                      image={listing.image}
-                      size="full"
-                    />
-                  ))}
+                  {visible.map((listing) => {
+                    const isManaged = listing.categoryName === "Shortlet";
+                    return (
+                      <ListingGradientCard
+                        key={listing.key}
+                        listing={listing}
+                        href={listing.href}
+                        title={listing.title || listing.name}
+                        propertyName={listing.name}
+                        location={listing.address || "Location available on request"}
+                        listingType={listing.categoryName}
+                        status={listing.status || "PUBLISHED"}
+                        badge={
+                          <span
+                            className={`inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-semibold tracking-wide shadow-xs ${
+                              isManaged
+                                ? "bg-[#0F223A] text-white"
+                                : "border border-line bg-card/90 text-ink backdrop-blur-xs"
+                            }`}
+                          >
+                            {isManaged ? "Managed by Xpacy" : "Verified"}
+                          </span>
+                        }
+                        price={listing.price}
+                        deposit={listing.deposit}
+                        maxGuests={listing.maxGuests}
+                        currency={listing.currency}
+                        unitDisplay={
+                          listing.unit?.unitNumber
+                            ? `Unit ${listing.unit.unitNumber}`
+                            : listing.resolvedUnitType
+                        }
+                        availabilityText={listing.availabilityText}
+                        amenities={listing.amenityItems}
+                        image={listing.image}
+                        size="full"
+                      />
+                    );
+                  })}
                 </div>
               )
             ) : (
@@ -1226,6 +1283,86 @@ export default function ListingsDirectoryTab({
                   </button>
                 )}
               </div>
+            )}
+
+            {(totalCount > 0 || totalPages > 1) && (
+              <nav
+                aria-label="Listings pagination"
+                className="flex flex-col items-center justify-between gap-4 border-t border-line pt-6 sm:flex-row"
+              >
+                <p className="text-xs text-mute">
+                  {totalCount > 0 ? (
+                    <>
+                      Showing{" "}
+                      <span className="font-semibold text-ink tabular-nums">
+                        {startItem.toLocaleString()}–{endItem.toLocaleString()}
+                      </span>{" "}
+                      of{" "}
+                      <span className="font-semibold text-ink tabular-nums">
+                        {totalCount.toLocaleString()}
+                      </span>{" "}
+                      listing{totalCount === 1 ? "" : "s"}
+                      {activeFilterCount > 0 && visible.length !== cards.length
+                        ? ` (${visible.length} shown on this page after filters)`
+                        : ""}
+                    </>
+                  ) : (
+                    <>
+                      Page {currentPage} of {totalPages}
+                    </>
+                  )}
+                </p>
+
+                {totalPages > 1 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={currentPage <= 1}
+                      onClick={() => handlePageChange(currentPage - 1)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-line bg-card px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Previous</span>
+                    </button>
+
+                    {pageNumbers.map((entry) =>
+                      typeof entry === "number" ? (
+                        <button
+                          key={entry}
+                          type="button"
+                          onClick={() => handlePageChange(entry)}
+                          aria-current={entry === currentPage ? "page" : undefined}
+                          className={`inline-flex h-8 min-w-8 cursor-pointer items-center justify-center rounded-full px-2.5 text-xs font-semibold tabular-nums transition ${
+                            entry === currentPage
+                              ? "bg-[#0F223A] text-white dark:bg-white dark:text-[#0F223A]"
+                              : "border border-line bg-card text-ink hover:bg-soft"
+                          }`}
+                        >
+                          {entry}
+                        </button>
+                      ) : (
+                        <span
+                          key={entry}
+                          aria-hidden="true"
+                          className="px-1 text-xs text-mute"
+                        >
+                          …
+                        </span>
+                      )
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={currentPage >= totalPages}
+                      onClick={() => handlePageChange(currentPage + 1)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-line bg-card px-3.5 py-2 text-xs font-semibold text-ink transition hover:bg-soft disabled:cursor-not-allowed disabled:opacity-45"
+                    >
+                      <span>Next</span>
+                      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+              </nav>
             )}
           </section>
         </div>

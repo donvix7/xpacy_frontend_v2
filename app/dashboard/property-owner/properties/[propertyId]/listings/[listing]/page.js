@@ -39,7 +39,7 @@ import ListingReviewsSection from "@/app/_components/ListingReviewsSection";
 import ListingAmenitiesGrid, {
     formatListingAmenities,
 } from "@/app/_components/ListingAmenitiesGrid";
-import { getAllMedia, getSingleListing, getListingById, getUnitById, getUnitInventory, getUnitUtilityReadings, getUnitBlockedDates, getUnitReviews, getUnitReviewSummary } from "@/app/_lib/data-services";
+import { getAllMedia, getAllMediaForListing, getListingsById, getUnitInventory, getUnitUtilityReadings, getUnitBlockedDates, getUnitReviews, getUnitReviewSummary } from "@/app/_lib/data-services";
 import { DEFAULT_PROPERTY_IMAGE, getEntityImageUrl } from "@/app/_lib/media-url";
 import { formatCurrency } from "@/app/_lib/utils";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
@@ -141,30 +141,18 @@ const keyValueColumns = [
     },
 ];
 
-async function fetchListingData(listingId, propertyId) {
-    let listing = null;
+async function fetchListingData(listingId) {
+    if (!listingId) return null;
     try {
-        const res = await getSingleListing(listingId);
-        listing = res?.data ?? res?.listing ?? res ?? null;
-    } catch {
-        listing = null;
-    }
-
-    if (listing && typeof listing === "object" && (listing.id || listing._id)) {
-        return listing;
-    }
-
-    if (propertyId) {
-        const all = await getListingById(propertyId);
-        if (Array.isArray(all)) {
-            return (
-                all.find((l) => l.id === listingId || l._id === listingId) ||
-                null
-            );
+        const res = await getListingsById(listingId);
+        const listing = res?.data ?? res?.listing ?? res ?? null;
+        if (listing && typeof listing === "object" && (listing.id || listing._id)) {
+            return listing;
         }
+        return null;
+    } catch {
+        return null;
     }
-
-    return null;
 }
 
 /* ---------------- metadata ---------------- */
@@ -172,10 +160,9 @@ async function fetchListingData(listingId, propertyId) {
 export async function generateMetadata({ params }) {
     const resolved = await params;
     const listingId = resolved?.listing;
-    const id = resolved?.propertyId || resolved?.id;
     let listing = null;
     try {
-        listing = await fetchListingData(listingId, id);
+        listing = await fetchListingData(listingId);
     } catch {
         listing = null;
     }
@@ -195,19 +182,14 @@ export default async function ViewListingDetailsPage({ params }) {
 
     const dataErrorMessages = [];
     let listing = null;
-    let fetchedPropertyMedia = [];
 
-    const [listingRes, mediaRes] = await Promise.allSettled([
-        fetchListingData(listingId, id),
-        id ? getAllMedia(id).catch(() => []) : Promise.resolve([]),
+    const [listingRes] = await Promise.allSettled([
+        fetchListingData(listingId),
     ]);
     if (listingRes.status === "fulfilled") {
         listing = listingRes.value;
     } else {
-        dataErrorMessages.push(toDataServiceError(listingRes.reason, "getSingleListing").message);
-    }
-    if (mediaRes.status === "fulfilled" && Array.isArray(mediaRes.value)) {
-        fetchedPropertyMedia = mediaRes.value;
+        dataErrorMessages.push(toDataServiceError(listingRes.reason, "getListingsById").message);
     }
 
     if (!listing) {
@@ -291,7 +273,9 @@ export default async function ViewListingDetailsPage({ params }) {
     const maxGuestsCount =
         listing.maxGuests != null && Number(listing.maxGuests) > 0
             ? Number(listing.maxGuests)
-            : null;
+            : unit?.maxGuests != null && Number(unit.maxGuests) > 0
+              ? Number(unit.maxGuests)
+              : null;
     const maxGuestsDisplay = maxGuestsCount
         ? `${maxGuestsCount} guest${maxGuestsCount === 1 ? "" : "s"}`
         : null;
@@ -363,25 +347,25 @@ export default async function ViewListingDetailsPage({ params }) {
         : [];
 
     const resolvedUnitId = String(listing.unitId || unit?.id || unit?._id || "").trim();
-    const [unitInventory, utilityReadings, unitBlockedDates, fetchedUnit, unitReviews, unitReviewSummary] = resolvedUnitId
-        ? await Promise.all([
-              getUnitInventory(resolvedUnitId).catch(() => []),
-              getUnitUtilityReadings(resolvedUnitId).catch(() => []),
-              getUnitBlockedDates(resolvedUnitId).catch(() => []),
-              !(listing?.videoUrl || unit?.videoUrl)
-                  ? getUnitById(resolvedUnitId).catch(() => null)
-                  : Promise.resolve(null),
-              getUnitReviews(resolvedUnitId).catch(() => []),
-              getUnitReviewSummary(resolvedUnitId).catch(() => null),
-          ])
-        : [[], [], [], null, [], null];
+    const resolvedPropertyId = String(
+        listing.propertyId || property?.id || id || ""
+    ).trim();
+    const [unitInventory, utilityReadings, unitBlockedDates, unitReviews, unitReviewSummary, fetchedPropertyMedia] =
+        await Promise.all([
+            resolvedUnitId ? getUnitInventory(resolvedUnitId).catch(() => []) : Promise.resolve([]),
+            resolvedUnitId ? getUnitUtilityReadings(resolvedUnitId).catch(() => []) : Promise.resolve([]),
+            resolvedUnitId ? getUnitBlockedDates(resolvedUnitId).catch(() => []) : Promise.resolve([]),
+            resolvedUnitId ? getUnitReviews(resolvedUnitId).catch(() => []) : Promise.resolve([]),
+            resolvedUnitId ? getUnitReviewSummary(resolvedUnitId).catch(() => null) : Promise.resolve(null),
+            resolvedPropertyId && resolvedUnitId
+                ? getAllMediaForListing(resolvedPropertyId, resolvedUnitId).catch(() => [])
+                : resolvedPropertyId
+                  ? getAllMedia(resolvedPropertyId).catch(() => [])
+                  : Promise.resolve([]),
+        ]);
+    const effectiveReviewSummary = unitReviewSummary || listing?.reviewSummary || null;
     const resolvedVideoUrl = String(
-        listing?.videoUrl ||
-            unit?.videoUrl ||
-            fetchedUnit?.data?.videoUrl ||
-            fetchedUnit?.unit?.videoUrl ||
-            fetchedUnit?.videoUrl ||
-            ""
+        listing?.videoUrl || unit?.videoUrl || ""
     ).trim();
     const listingPagePath = `${baseHref}/listings/${encodeURIComponent(listing.id || listingId)}`;
     const inventoryUnitLabel = unitNumber !== "—" ? unitNumber : listingTitle;
@@ -522,9 +506,9 @@ export default async function ViewListingDetailsPage({ params }) {
 
             {/* Description */}
             <DashboardGridItem title="Description">
-                {listing.description ? (
+                {listing.description || unit?.description ? (
                     <p className="text-sm leading-relaxed text-ink whitespace-pre-line">
-                        {listing.description}
+                        {listing.description || unit?.description}
                     </p>
                 ) : (
                     <p className="text-sm italic text-mute">
@@ -583,7 +567,7 @@ export default async function ViewListingDetailsPage({ params }) {
                 <ListingReviewsSection
                     unitId={resolvedUnitId}
                     initialReviews={unitReviews}
-                    initialSummary={unitReviewSummary}
+                    initialSummary={effectiveReviewSummary}
                     revalidateTarget={listingPagePath}
                     allowCreate={false}
                     allowManageAll

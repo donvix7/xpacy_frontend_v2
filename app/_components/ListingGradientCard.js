@@ -6,12 +6,12 @@ import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { SlOptions } from "react-icons/sl";
 import { FaMapMarkerAlt } from "react-icons/fa";
-import { ArrowUpRight, Building2, Eye, Globe, Loader2, PauseCircle, Pencil } from "lucide-react";
+import { Archive, ArrowUpRight, Building2, Eye, Globe, Loader2, PauseCircle, Pencil } from "lucide-react";
 import StatusChips from "./StatusChips";
 import FilterMenu from "./FilterMenu";
 import Modal from "./Modal";
 import ListingAmenitiesGrid from "./ListingAmenitiesGrid";
-import { pauseListing, publishListing } from "@/app/_lib/action";
+import { archiveListing, pauseListing, publishListing } from "@/app/_lib/action";
 import {
   DEFAULT_PROPERTY_IMAGE,
   getEntityImageUrl,
@@ -42,6 +42,7 @@ function ListingCardMenuPanel({
   const normalizedStatus = String(status || "").trim().toUpperCase();
   const isPublished =
     normalizedStatus === "PUBLISHED" || normalizedStatus === "ACTIVE";
+  const isArchived = normalizedStatus === "ARCHIVED";
   const isDashboardMenu = Boolean(showPublishAction || editHref);
 
   const handlePublish = () => {
@@ -86,6 +87,27 @@ function ListingCardMenuPanel({
     });
   };
 
+  const handleArchive = () => {
+    if (!listingId || pendingAction || isArchived) return;
+    onClose?.();
+    setPendingAction("archive");
+    toast.promise(archiveListing(listingId, propertyId), {
+      loading: "Archiving listing...",
+      success: (res) => {
+        setPendingAction(null);
+        if (!res?.success) {
+          throw new Error(res?.message || "Failed to archive listing.");
+        }
+        router.refresh();
+        return res?.message || "Listing archived successfully!";
+      },
+      error: (err) => {
+        setPendingAction(null);
+        return err?.message || "Failed to archive listing.";
+      },
+    });
+  };
+
   if (isDashboardMenu) {
     return (
       <div className="flex min-w-[180px] flex-col rounded-xl bg-card p-1.5 text-ink">
@@ -124,6 +146,19 @@ function ListingCardMenuPanel({
                 <PauseCircle className="h-4 w-4 shrink-0 text-mute" aria-hidden="true" />
               )}
               <span className="text-[13px] font-medium text-ink">Pause listing</span>
+            </button>
+            <button
+              type="button"
+              disabled={Boolean(pendingAction) || isArchived}
+              onClick={handleArchive}
+              className="flex w-full cursor-pointer items-center gap-3 rounded-lg px-3.5 py-2.5 text-left transition-colors hover:bg-soft disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {pendingAction === "archive" ? (
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin text-mute" aria-hidden="true" />
+              ) : (
+                <Archive className="h-4 w-4 shrink-0 text-mute" aria-hidden="true" />
+              )}
+              <span className="text-[13px] font-medium text-ink">Archive listing</span>
             </button>
           </>
         )}
@@ -178,6 +213,7 @@ export default function ListingGradientCard({
   location,
   listingType,
   status,
+  badge = null,
   price,
   deposit,
   showPropertyName = true,
@@ -325,7 +361,7 @@ export default function ListingGradientCard({
 
         {/* Top bar: status badge + options menu */}
         <div className="relative z-10 flex items-start justify-between gap-2 p-3.5">
-          <StatusChips status={resolvedStatus} />
+          {badge ?? <StatusChips status={resolvedStatus} />}
           <div
             onClick={(event) => event.stopPropagation()}
             onKeyDown={(event) => event.stopPropagation()}
@@ -399,7 +435,7 @@ export default function ListingGradientCard({
               className="pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent from-5% via-side/70 via-55% to-side to-90%"
             />
             <div className="relative z-10 flex flex-wrap items-center gap-2">
-              <StatusChips status={resolvedStatus} />
+              {badge ?? <StatusChips status={resolvedStatus} />}
               <span className="inline-flex items-center rounded-full border border-white/20 bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold capitalize text-white backdrop-blur-sm">
                 {resolvedType}
               </span>

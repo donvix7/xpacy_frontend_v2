@@ -32,7 +32,7 @@ import UnitInventorySection from "@/app/_components/UnitInventorySection";
 import UnitHeroModals from "@/app/_components/UnitHeroModals";
 import UnitVideoModalButton from "@/app/_components/UnitVideoModalButton";
 import UnitVideoSection from "@/app/_components/UnitVideoSection";
-import { getAllMedia, getUnitById, getPropertyById, getUnitInventory, getUnitUtilityReadings, getListingById } from "@/app/_lib/data-services";
+import { getAllMediaForListing, getUnitById, getPropertyById, getUnitInventory, getUnitUtilityReadings, getListingById } from "@/app/_lib/data-services";
 import { DEFAULT_UNIT_IMAGE, getEntityImageUrl } from "@/app/_lib/media-url";
 import { formatCurrency } from "@/app/_lib/utils";
 import DataErrorNotice from "@/app/_components/DataErrorNotice";
@@ -158,7 +158,7 @@ export default async function ViewUnitDetailsPage({ params }) {
     const [unitRes, propertyRes, mediaRes, inventoryRes, readingsRes, listingsRes] = await Promise.allSettled([
         fetchUnitData(unitId),
         id ? getPropertyById(id) : Promise.resolve(null),
-        id && unitId ? getAllMedia(id, unitId).catch(() => []) : Promise.resolve([]),
+        id && unitId ? getAllMediaForListing(id, unitId).catch(() => []) : Promise.resolve([]),
         unitId ? getUnitInventory(unitId).catch(() => []) : Promise.resolve([]),
         unitId ? getUnitUtilityReadings(unitId).catch(() => []) : Promise.resolve([]),
         id ? getListingById(id, token, { includeAllStatuses: true }).catch(() => []) : Promise.resolve([]),

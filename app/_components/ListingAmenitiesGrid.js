@@ -27,6 +27,10 @@ function formatAmenityKey(rawKey) {
   if (PRESET_AMENITY_LABELS[lookup]) {
     return PRESET_AMENITY_LABELS[lookup];
   }
+  // Preserve human-entered labels that already contain spaces, slashes, or hyphens
+  if (/[\s/\-]/.test(key)) {
+    return key.charAt(0).toUpperCase() + key.slice(1);
+  }
   return toTitleCase(key);
 }
 

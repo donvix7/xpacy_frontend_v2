@@ -1,6 +1,7 @@
 import { fetchScopedDashboardProperties } from "@/app/_lib/dashboard-properties";
 import {
   getAllMedia,
+  getAllMediaForListing,
   getListingById,
   getPropertyById,
 } from "@/app/_lib/data-services";
@@ -28,7 +29,13 @@ function getRecordTimestamp(record) {
   return Number.isFinite(ts) ? ts : 0;
 }
 
-function enrichListingForProperty(listing, propId, property, propertyMedia) {
+function getMediaUnitId(item) {
+  return String(
+    item?.unitId || item?.unit_id || item?.unit?.id || item?.unit?._id || ""
+  ).trim();
+}
+
+function enrichListingForProperty(listing, propId, property, unitMedia) {
   const resolvedPropertyId = String(
     listing.propertyId ||
       listing.property?.id ||
@@ -39,26 +46,38 @@ function enrichListingForProperty(listing, propId, property, propertyMedia) {
   const listingUnitId = String(
     listing?.unitId || listing?.unit?.id || listing?.unit?._id || ""
   ).trim();
-  const unitSpecificMedia = listingUnitId
-    ? propertyMedia.filter(
-        (m) => String(m?.unitId || m?.unit?.id || "").trim() === listingUnitId
-      )
-    : [];
-  const otherPropertyMedia = listingUnitId
-    ? propertyMedia.filter(
-        (m) => String(m?.unitId || m?.unit?.id || "").trim() !== listingUnitId
-      )
-    : propertyMedia;
+  const safeMedia = Array.isArray(unitMedia) ? unitMedia : [];
+  const scopedMedia = listingUnitId
+    ? [
+        ...safeMedia.filter((m) => getMediaUnitId(m) === listingUnitId),
+        ...(Array.isArray(listing?.media)
+          ? listing.media.filter((m) => getMediaUnitId(m) === listingUnitId)
+          : []),
+        ...(Array.isArray(listing?.unit?.media)
+          ? listing.unit.media.filter((m) => {
+              const uid = getMediaUnitId(m);
+              return !uid || uid === listingUnitId;
+            })
+          : []),
+      ]
+    : [
+        ...safeMedia,
+        ...(Array.isArray(listing?.media) ? listing.media : []),
+        ...(Array.isArray(listing?.unit?.media) ? listing.unit.media : []),
+      ];
 
   return {
     ...listing,
     propertyId: resolvedPropertyId,
-    media: [
-      ...unitSpecificMedia,
-      ...(Array.isArray(listing?.media) ? listing.media : []),
-      ...(Array.isArray(listing?.unit?.media) ? listing.unit.media : []),
-      ...otherPropertyMedia,
-    ],
+    media: scopedMedia,
+    ...(listing?.unit && typeof listing.unit === "object"
+      ? {
+          unit: {
+            ...listing.unit,
+            media: scopedMedia,
+          },
+        }
+      : {}),
     property: {
       ...(property && typeof property === "object" ? property : {}),
       ...(listing?.property &&
@@ -66,13 +85,6 @@ function enrichListingForProperty(listing, propId, property, propertyMedia) {
       !Array.isArray(listing.property)
         ? listing.property
         : {}),
-      media: [
-        ...(Array.isArray(listing?.property?.media)
-          ? listing.property.media
-          : []),
-        ...(Array.isArray(property?.media) ? property.media : []),
-        ...propertyMedia,
-      ],
     },
   };
 }
@@ -90,18 +102,13 @@ export async function fetchPropertyDashboardListings({
     };
   }
 
-  const [listingRes, mediaRes, propertyRes] = await Promise.allSettled([
+  const [listingRes, propertyRes] = await Promise.allSettled([
     getListingById(cleanPropertyId, token, { includeAllStatuses: true }),
-    getAllMedia(cleanPropertyId).catch(() => []),
     getPropertyById(cleanPropertyId).catch(() => null),
   ]);
 
   const rawProp = propertyRes.status === "fulfilled" ? propertyRes.value : null;
   const property = rawProp?.data ?? rawProp?.property ?? rawProp ?? null;
-  const propertyMedia =
-    mediaRes.status === "fulfilled" && Array.isArray(mediaRes.value)
-      ? mediaRes.value
-      : [];
 
   if (listingRes.status !== "fulfilled") {
     return {
@@ -115,7 +122,8 @@ export async function fetchPropertyDashboardListings({
   }
 
   const rawListings = unwrapListingsArray(listingRes.value);
-  const listingsMap = new Map();
+  const validListings = [];
+  const seenIds = new Set();
 
   for (const listing of rawListings) {
     if (!listing || typeof listing !== "object") continue;
@@ -128,21 +136,55 @@ export async function fetchPropertyDashboardListings({
     }
 
     const listingId = String(listing.id || listing._id || "").trim();
-    if (listingId && listingsMap.has(listingId)) continue;
-
-    const enriched = enrichListingForProperty(
-      listing,
-      cleanPropertyId,
-      property,
-      propertyMedia
-    );
-    const key = listingId || `${cleanPropertyId}-${listingsMap.size}`;
-    listingsMap.set(key, enriched);
+    if (listingId) {
+      if (seenIds.has(listingId)) continue;
+      seenIds.add(listingId);
+    }
+    validListings.push(listing);
   }
 
-  const listings = Array.from(listingsMap.values()).sort(
-    (a, b) => getRecordTimestamp(b) - getRecordTimestamp(a)
-  );
+  const uniqueUnitIds = [
+    ...new Set(
+      validListings.map((listing) =>
+        String(
+          listing?.unitId || listing?.unit?.id || listing?.unit?._id || ""
+        ).trim()
+      )
+    ),
+  ];
+
+  const mediaByUnitId = new Map();
+  if (uniqueUnitIds.length > 0) {
+    const mediaResults = await Promise.allSettled(
+      uniqueUnitIds.map((uid) =>
+        uid
+          ? getAllMediaForListing(cleanPropertyId, uid).catch(() => [])
+          : getAllMedia(cleanPropertyId).catch(() => [])
+      )
+    );
+    uniqueUnitIds.forEach((uid, index) => {
+      const res = mediaResults[index];
+      mediaByUnitId.set(
+        uid,
+        res.status === "fulfilled" && Array.isArray(res.value) ? res.value : []
+      );
+    });
+  }
+
+  const listings = validListings
+    .map((listing) => {
+      const listingUnitId = String(
+        listing?.unitId || listing?.unit?.id || listing?.unit?._id || ""
+      ).trim();
+      const unitMedia = mediaByUnitId.get(listingUnitId) || [];
+      return enrichListingForProperty(
+        listing,
+        cleanPropertyId,
+        property,
+        unitMedia
+      );
+    })
+    .sort((a, b) => getRecordTimestamp(b) - getRecordTimestamp(a));
 
   return {
     listings,

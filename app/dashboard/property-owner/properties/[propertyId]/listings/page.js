@@ -410,7 +410,8 @@ export default async function UserListingsPage({ params, searchParams }) {
                         data={list}
                         renderRow={renderRow}
                         renderMobileCard={renderMobileCard}
-                        showPagination={false}
+                        showPagination={list.length > 10}
+                        pageSize={10}
                         className="p-0! border-none shadow-none"
                         emptyMessage="No listings found."
                     />

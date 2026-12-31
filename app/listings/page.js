@@ -1,8 +1,9 @@
 import { cookies } from "next/headers";
 import {
   getAllMedia,
+  getAllMediaForListing,
+  getAllPublicListings,
   getOrganizationById,
-  getPublicListingsForProperty,
   getPublicOrganizationById,
 } from "@/app/_lib/data-services";
 import AdminListingsClient from "./AdminListingsClient";
@@ -67,8 +68,18 @@ export default async function AdminListingsPage({ searchParams }) {
   // 2. Fetch published listings directly + organization details in parallel
   const hasValidOrgId = isValidOrganizationId(organizationId);
 
+  const rawPage = Array.isArray(params?.page) ? params.page[0] : params?.page;
+  const rawLimit = Array.isArray(params?.limit) ? params.limit[0] : params?.limit;
+  const currentPage = Math.max(1, Math.floor(Number(rawPage) || 1));
+  const pageLimit = Math.min(100, Math.max(1, Math.floor(Number(rawLimit) || 20)));
+
   const results = await Promise.allSettled([
-    getPublicListingsForProperty(),
+    getAllPublicListings({
+      page: currentPage,
+      limit: pageLimit,
+      sortBy: "createdAt",
+      sortOrder: "desc",
+    }),
     hasValidOrgId
       ? getPublicOrganizationById(organizationId).catch(() => null)
       : Promise.resolve(null),
@@ -130,42 +141,50 @@ export default async function AdminListingsPage({ searchParams }) {
   });
 
   // Enrich media only for published listings that don't already include images
-  const propertyIdsNeedingMedia = [
-    ...new Set(
-      baseListings
-        .filter((listing) => {
-          const hasListingMedia =
-            Array.isArray(listing?.media) && listing.media.length > 0;
-          const hasUnitMedia =
-            Array.isArray(listing?.unit?.media) && listing.unit.media.length > 0;
-          const hasDirectImage = Boolean(listing?.image || listing?.coverImage);
-          return !hasListingMedia && !hasUnitMedia && !hasDirectImage;
-        })
-        .map((listing) =>
-          String(
-            listing?.propertyId ||
-              listing?.property_id ||
-              listing?.property?.id ||
-              listing?.unit?.propertyId ||
-              ""
-          ).trim()
-        )
-        .filter(Boolean)
-    ),
-  ];
+  const mediaTargetsMap = new Map();
+  for (const listing of baseListings) {
+    const hasListingMedia =
+      Array.isArray(listing?.media) && listing.media.length > 0;
+    const hasUnitMedia =
+      Array.isArray(listing?.unit?.media) && listing.unit.media.length > 0;
+    const hasDirectImage = Boolean(listing?.image || listing?.coverImage);
+    if (hasListingMedia || hasUnitMedia || hasDirectImage) continue;
 
-  const mediaByPropertyId = new Map();
-  if (propertyIdsNeedingMedia.length > 0) {
+    const propId = String(
+      listing?.propertyId ||
+        listing?.property_id ||
+        listing?.property?.id ||
+        listing?.unit?.propertyId ||
+        ""
+    ).trim();
+    if (!propId) continue;
+
+    const listingUnitId = String(
+      listing?.unitId || listing?.unit?.id || listing?.unit?._id || ""
+    ).trim();
+    const targetKey = `${propId}::${listingUnitId}`;
+    if (!mediaTargetsMap.has(targetKey)) {
+      mediaTargetsMap.set(targetKey, { propId, unitId: listingUnitId });
+    }
+  }
+
+  const mediaTargets = Array.from(mediaTargetsMap.entries());
+  const mediaByTargetKey = new Map();
+  if (mediaTargets.length > 0) {
     const mediaResults = await Promise.allSettled(
-      propertyIdsNeedingMedia.map((propId) => getAllMedia(propId).catch(() => []))
+      mediaTargets.map(([, { propId, unitId }]) =>
+        unitId
+          ? getAllMediaForListing(propId, unitId).catch(() => [])
+          : getAllMedia(propId).catch(() => [])
+      )
     );
-    propertyIdsNeedingMedia.forEach((propId, index) => {
+    mediaTargets.forEach(([targetKey], index) => {
       const result = mediaResults[index];
       const items =
         result.status === "fulfilled" && Array.isArray(result.value)
           ? result.value
           : [];
-      mediaByPropertyId.set(propId, items);
+      mediaByTargetKey.set(targetKey, items);
     });
   }
 
@@ -177,33 +196,58 @@ export default async function AdminListingsPage({ searchParams }) {
         listing?.unit?.propertyId ||
         ""
     ).trim();
-    const fetchedPropertyMedia = mediaByPropertyId.get(propId) || [];
-    if (fetchedPropertyMedia.length === 0) return listing;
-
     const listingUnitId = String(
       listing?.unitId || listing?.unit?.id || listing?.unit?._id || ""
     ).trim();
-    const unitSpecificMedia = listingUnitId
-      ? fetchedPropertyMedia.filter(
-          (m) => String(m?.unitId || m?.unit?.id || "").trim() === listingUnitId
-        )
-      : [];
-    const otherPropertyMedia = listingUnitId
-      ? fetchedPropertyMedia.filter(
-          (m) => String(m?.unitId || m?.unit?.id || "").trim() !== listingUnitId
-        )
-      : fetchedPropertyMedia;
+    const fetchedMedia = mediaByTargetKey.get(`${propId}::${listingUnitId}`) || [];
+    if (fetchedMedia.length === 0) return listing;
+
+    const getMediaUnitId = (m) =>
+      String(m?.unitId || m?.unit_id || m?.unit?.id || m?.unit?._id || "").trim();
+
+    if (listingUnitId) {
+      const unitSpecificMedia = fetchedMedia.filter(
+        (m) => getMediaUnitId(m) === listingUnitId
+      );
+      return {
+        ...listing,
+        media: [
+          ...unitSpecificMedia,
+          ...(Array.isArray(listing?.media)
+            ? listing.media.filter((m) => getMediaUnitId(m) === listingUnitId)
+            : []),
+          ...(Array.isArray(listing?.unit?.media) ? listing.unit.media : []),
+        ],
+      };
+    }
 
     return {
       ...listing,
       media: [
-        ...unitSpecificMedia,
+        ...fetchedMedia,
         ...(Array.isArray(listing?.media) ? listing.media : []),
         ...(Array.isArray(listing?.unit?.media) ? listing.unit.media : []),
-        ...otherPropertyMedia,
       ],
     };
   });
+
+  const rawMeta = listingsPayload?.meta || null;
+  const totalFromMeta = Number(rawMeta?.total);
+  const totalPagesFromMeta = Number(rawMeta?.totalPages);
+  const pagination = {
+    page: Math.max(1, Number(rawMeta?.page) || currentPage),
+    limit: Math.max(1, Number(rawMeta?.limit) || pageLimit),
+    total:
+      Number.isFinite(totalFromMeta) && totalFromMeta >= 0
+        ? totalFromMeta
+        : listings.length,
+    totalPages: Math.max(
+      1,
+      Number.isFinite(totalPagesFromMeta) && totalPagesFromMeta > 0
+        ? totalPagesFromMeta
+        : 1
+    ),
+  };
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
@@ -217,6 +261,7 @@ export default async function AdminListingsPage({ searchParams }) {
         listings={listings}
         organization={organization}
         organizationId={organizationId}
+        pagination={pagination}
       />
       <Footer />
     </div>

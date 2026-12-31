@@ -1636,6 +1636,61 @@ export async function getAllMedia(propertyId = "", unitId = "") {
   }
 }
 
+export async function getAllMediaForListing(propertyId = "", unitId = "") {
+
+  const isObj = propertyId && typeof propertyId === "object";
+  const resolvedPropertyId = String(
+    isObj ? propertyId?.propertyId || propertyId?.id || "" : propertyId || ""
+  ).trim();
+  const resolvedUnitId = String(
+    isObj ? propertyId?.unitId || unitId || "" : unitId || ""
+  ).trim();
+
+  if (!resolvedPropertyId || !resolvedUnitId) return [];
+
+  const token = await getRawToken();
+  const endpoint = `https://services.xpacy.com/api/v1/property-media/property/${encodeURIComponent(resolvedPropertyId)}?unitId=${encodeURIComponent(resolvedUnitId)}`;
+
+  try {
+    const response = await safeFetch(endpoint, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      cache: "no-store",
+    });
+
+    if (!token && !response.ok) return [];
+    await ensureApiSuccess(response, "getAllMediaForListing");
+    const payload = await response.json();
+
+    const list =
+      [
+        payload,
+        payload?.data,
+        payload?.media,
+        payload?.items,
+        payload?.data?.media,
+        payload?.data?.items,
+        payload?.data?.data,
+      ].find(Array.isArray) || [];
+
+    return list.map((item) =>
+      normalizeMediaRecord(
+        {
+          ...item,
+          unitId: item?.unitId || item?.unit?.id || resolvedUnitId,
+        },
+        { id: resolvedPropertyId }
+      )
+    );
+  } catch (error) {
+    throw toDataServiceError(error, "getAllMediaForListing");
+  }
+}
+
 export async function getUploadedMediaLibrary() {
   const token = await getRawToken();
   if (!token) return [];
@@ -3478,8 +3533,60 @@ export async function getListingById(id, passedToken, options = {}) {
   return merged;
 }
 
-export async function getPublicListingsForProperty(propertyId = "") {
-  const targetPropertyId = String(propertyId || "").trim();
+export async function getPublicListingsForProperty(propertyId = "", options = {}) {
+  const isFirstArgOptions =
+    propertyId && typeof propertyId === "object" && !Array.isArray(propertyId);
+  const opts = isFirstArgOptions ? propertyId : options && typeof options === "object" ? options : {};
+  const targetPropertyId = String(
+    isFirstArgOptions ? opts.propertyId || "" : propertyId || ""
+  ).trim();
+  const hasExplicitPage = opts.page !== undefined && opts.page !== null && opts.page !== "";
+  const requestedPage = hasExplicitPage
+    ? Math.max(1, Math.floor(Number(opts.page) || 1))
+    : 1;
+  const limit = Math.min(100, Math.max(1, Math.floor(Number(opts.limit) || 20)));
+  const sortBy = String(opts.sortBy || "createdAt").trim() || "createdAt";
+  const sortOrder = String(opts.sortOrder || "desc").trim() || "desc";
+
+  const extractListings = (payload) => {
+    if (Array.isArray(payload)) return payload;
+    if (Array.isArray(payload?.data)) return payload.data;
+    if (Array.isArray(payload?.listings)) return payload.listings;
+    if (Array.isArray(payload?.items)) return payload.items;
+    if (Array.isArray(payload?.data?.listings)) return payload.data.listings;
+    if (Array.isArray(payload?.data?.records)) return payload.data.records;
+    if (Array.isArray(payload?.data?.items)) return payload.data.items;
+    if (Array.isArray(payload?.data?.data)) return payload.data.data;
+    return [];
+  };
+
+  const normalizeMeta = (payload, fallbackPage, fallbackCount) => {
+    const raw =
+      payload?.meta ||
+      payload?.pagination ||
+      payload?.data?.meta ||
+      payload?.data?.pagination ||
+      null;
+    const pageNum = Math.max(1, Number(raw?.page) || fallbackPage);
+    const limitNum = Math.max(1, Number(raw?.limit) || limit);
+    const totalRaw = Number(raw?.total);
+    const totalNum =
+      Number.isFinite(totalRaw) && totalRaw >= 0 ? totalRaw : fallbackCount;
+    const totalPagesRaw = Number(raw?.totalPages);
+    const totalPagesNum = Math.max(
+      1,
+      Number.isFinite(totalPagesRaw) && totalPagesRaw > 0
+        ? totalPagesRaw
+        : Math.ceil(totalNum / limitNum) || 1
+    );
+    return {
+      page: pageNum,
+      limit: limitNum,
+      total: totalNum,
+      totalPages: totalPagesNum,
+    };
+  };
+
   try {
     const token = await getRawToken();
     const headers = {
@@ -3488,30 +3595,42 @@ export async function getPublicListingsForProperty(propertyId = "") {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     };
     const fetchPage = async (page) => {
-      const response = await safeFetch(
-        `${SERVICE_URL}/listings?page=${page}&limit=20&sortBy=createdAt&sortOrder=desc`,
-        { method: "GET", headers, cache: "no-store" }
-      );
+      const params = new URLSearchParams({
+        page: String(page),
+        limit: String(limit),
+        sortBy,
+        sortOrder,
+      });
+      const endpoint = targetPropertyId
+        ? `${SERVICE_URL}/properties/${encodeURIComponent(targetPropertyId)}/listings?${params.toString()}`
+        : `${SERVICE_URL}/listings?${params.toString()}`;
+      const response = await safeFetch(endpoint, {
+        method: "GET",
+        headers,
+        cache: "no-store",
+      });
       await logApiFailure(response, "getPublicListingsForProperty");
       if (!response.ok) return null;
       return safeJson(response);
     };
+
+    if (hasExplicitPage) {
+      const payload = await fetchPage(requestedPage);
+      if (!payload) {
+        return {
+          listings: [],
+          meta: { page: requestedPage, limit, total: 0, totalPages: 1 },
+        };
+      }
+      const pageListings = extractListings(payload);
+      const meta = normalizeMeta(payload, requestedPage, pageListings.length);
+      return { listings: pageListings, meta };
+    }
+
     const firstPage = await fetchPage(1);
-    console.log(firstPage)
     if (!firstPage) return { listings: [], meta: null };
-    const extractListings = (payload) => {
-      if (Array.isArray(payload)) return payload;
-      if (Array.isArray(payload?.data)) return payload.data;
-      if (Array.isArray(payload?.listings)) return payload.listings;
-      if (Array.isArray(payload?.items)) return payload.items;
-      if (Array.isArray(payload?.data?.listings)) return payload.data.listings;
-      if (Array.isArray(payload?.data?.records)) return payload.data.records;
-      if (Array.isArray(payload?.data?.items)) return payload.data.items;
-      if (Array.isArray(payload?.data?.data)) return payload.data.data;
-      return [];
-    };
     const listings = [...extractListings(firstPage)];
-    const meta = firstPage.meta || firstPage.pagination || firstPage.data?.meta || firstPage.data?.pagination || null;
+    const meta = normalizeMeta(firstPage, 1, listings.length);
     const totalPages = Math.max(1, Number(meta?.totalPages) || 1);
     for (let page = 2; page <= totalPages; page += 1) {
       const payload = await fetchPage(page);
@@ -3536,24 +3655,49 @@ export async function getPublicListingsForProperty(propertyId = "") {
     return { listings: [], meta: null };
   }
 }
-export async function getSingleListing(id) {
-  const token = await getRawToken();
+
+export async function getAllPublicListings(options = {}, limitArg) {
+  const opts =
+    typeof options === "number" || typeof options === "string"
+      ? { page: options, limit: limitArg }
+      : options && typeof options === "object"
+        ? options
+        : {};
+  return getPublicListingsForProperty("", {
+    page: opts.page ?? 1,
+    limit: opts.limit ?? 20,
+    sortBy: opts.sortBy || "createdAt",
+    sortOrder: opts.sortOrder || "desc",
+  });
+}
+export async function getListingsById(id, passedToken) {
+  const cleanId = String(id || "").trim();
+  if (!cleanId) return null;
+  const token = await getRawToken(passedToken);
   try {
-    const response = await safeFetch(`${SERVICE_URL}/listings/${id}`,
-    {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      cache: "no-store",
-    });
-    await ensureApiSuccess(response, "getSingleListing");
+    const response = await safeFetch(
+      `https://services.xpacy.com/api/v1/listings/${encodeURIComponent(cleanId)}`,
+      {
+        method: "GET",
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        cache: "no-store",
+      }
+    );
+    
+    await ensureApiSuccess(response, "getListingsById");
     const json = await safeJson(response);
     return json?.data ?? json?.listing ?? json ?? null;
   } catch (error) {
-    throw toDataServiceError(error, "getSingleListing");
+    throw toDataServiceError(error, "getListingsById");
   }
+}
+
+export async function getSingleListing(id, passedToken) {
+  return getListingsById(id, passedToken);
 }
 
 export async function getTrialPlans(){
