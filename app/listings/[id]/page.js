@@ -1,5 +1,4 @@
 import Link from "next/link";
-import Image from "next/image";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import {
@@ -24,7 +23,7 @@ import AppHeader from "@/app/_components/AppHeader";
 import Footer from "@/app/_components/Footer";
 import PropertyDetailsHeader from "@/app/_components/PropertyDetailsHeader";
 import PropertySavedIcon from "@/app/_components/ProperySavedIcon";
-import ListingMediaGallery from "@/app/_components/ListingMediaGallery";
+import ListingHeroMedia from "@/app/_components/ListingHeroMedia";
 import ListingReviewsSection from "@/app/_components/ListingReviewsSection";
 import ListingBookingModal from "@/app/_components/ListingBookingModal";
 import ListingAmenitiesGrid, {
@@ -374,24 +373,11 @@ export default async function PublicListingDetailsPage({ params }) {
         </PropertyDetailsHeader>
 
         {/* Hero Image + Side Media Gallery */}
-        <div className="grid min-w-0 grid-cols-1 gap-4 sm:gap-5 md:grid-cols-4 md:gap-6">
-          <div className="relative h-[280px] overflow-hidden rounded-2xl border border-line bg-soft sm:h-[360px] md:col-span-3 md:h-[520px]">
-            <Image
-              fill
-              src={images[0] || DEFAULT_PROPERTY_IMAGE}
-              unoptimized
-              alt={title}
-              className="object-cover"
-            />
-          </div>
-          <div className="md:col-span-1 md:h-[520px]">
-            <ListingMediaGallery
-              media={allListingMedia}
-              title={title}
-              className="h-full"
-            />
-          </div>
-        </div>
+        <ListingHeroMedia
+          defaultImage={images[0] || DEFAULT_PROPERTY_IMAGE}
+          media={allListingMedia}
+          title={title}
+        />
 
         {/* Main 4-Column Layout matching Shortlet page */}
         <div className="md:grid md:grid-cols-5 gap-12 py-12 flex flex-col">

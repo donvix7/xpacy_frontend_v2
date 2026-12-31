@@ -48,6 +48,8 @@ export default function ListingMediaGallery({
   media = [],
   title = "Listing",
   className = "",
+  selectedUrl = "",
+  onSelectImage = null,
 }) {
   const [activeIndex, setActiveIndex] = useState(null);
 
@@ -164,37 +166,59 @@ export default function ListingMediaGallery({
             </div>
           ) : (
             <div className="grid grid-cols-3 gap-2.5 md:grid-cols-2">
-              {items.map((item, idx) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setActiveIndex(idx)}
-                  aria-label={`Preview ${item.caption}`}
-                  className="group relative aspect-square cursor-pointer overflow-hidden rounded-xl border border-line bg-soft focus:outline-none focus:ring-2 focus:ring-primary"
-                >
-                  {item.isVideo ? (
-                    <>
-                      <video
+              {items.map((item, idx) => {
+                const isImageSelectMode = Boolean(onSelectImage && !item.isVideo);
+                const isSelected = Boolean(
+                  isImageSelectMode && selectedUrl && item.url === selectedUrl
+                );
+
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      if (isImageSelectMode) {
+                        onSelectImage({ url: item.url, caption: item.caption });
+                      } else {
+                        setActiveIndex(idx);
+                      }
+                    }}
+                    aria-label={
+                      isImageSelectMode
+                        ? `Show ${item.caption} as main image`
+                        : `Preview ${item.caption}`
+                    }
+                    aria-pressed={isImageSelectMode ? isSelected : undefined}
+                    className={`group relative aspect-square cursor-pointer overflow-hidden rounded-xl border bg-soft focus:outline-none focus:ring-2 focus:ring-primary ${
+                      isSelected
+                        ? "border-primary ring-2 ring-primary ring-offset-1"
+                        : "border-line"
+                    }`}
+                  >
+                    {item.isVideo ? (
+                      <>
+                        <video
+                          src={item.url}
+                          muted
+                          playsInline
+                          preload="metadata"
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                        <span className="pointer-events-none absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-xs">
+                          <Play className="h-3 w-3 fill-current" aria-hidden="true" />
+                        </span>
+                      </>
+                    ) : (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
                         src={item.url}
-                        muted
-                        playsInline
-                        preload="metadata"
+                        alt={item.caption}
                         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
-                      <span className="pointer-events-none absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white backdrop-blur-xs">
-                        <Play className="h-3 w-3 fill-current" aria-hidden="true" />
-                      </span>
-                    </>
-                  ) : (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
-                      src={item.url}
-                      alt={item.caption}
-                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                    />
-                  )}
-                </button>
-              ))}
+                    )}
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>

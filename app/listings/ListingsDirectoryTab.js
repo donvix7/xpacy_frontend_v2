@@ -1384,7 +1384,7 @@ export default function ListingsDirectoryTab({
             <article className="flex flex-col overflow-hidden rounded-2xl border border-line bg-card shadow-xs">
               <div className="aspect-[16/9] w-full overflow-hidden bg-soft">
                 <img
-                  src="/image1.png"
+                  src="/service-img02.jpeg"
                   alt="Long stays and annual rental homes"
                   className="h-full w-full object-cover"
                 />
@@ -1415,7 +1415,7 @@ export default function ListingsDirectoryTab({
             <article className="flex flex-col overflow-hidden rounded-2xl border border-line bg-card shadow-xs">
               <div className="aspect-[16/9] w-full overflow-hidden bg-soft">
                 <img
-                  src="/image2.png"
+                  src="/service-img03.jpeg"
                   alt="Homes for sale"
                   className="h-full w-full object-cover"
                 />
